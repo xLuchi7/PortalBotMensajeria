@@ -45,15 +45,15 @@ function Formulario({ clienteId, inicial, onClose, onGuardado }) {
         </p>
       )}
       <label>
-        Cuando pregunten
+        Ante esta pregunta o situación
         <textarea rows={2} maxLength={300} required autoFocus value={pregunta} onChange={e => setPregunta(e.target.value)}
-                  placeholder="Ej: ¿Hacen envíos al interior?" />
+                  placeholder="Ej: Preguntan si hacen envíos a su ciudad o si llega a donde viven" />
         <span className="field-hint">{pregunta.length}/300</span>
       </label>
       <label>
-        El bot responde
+        El bot responde o hace esto
         <textarea rows={4} maxLength={1000} required value={respuesta} onChange={e => setRespuesta(e.target.value)}
-                  placeholder="Ej: Sí, enviamos a todo el país por Andreani. Tarda de 3 a 5 días hábiles y el costo se calcula al confirmar el pedido." />
+                  placeholder="Ej: Decile que sí, que enviamos a todo el país, y ofrecele mandarle el link de compra para que vea el costo del envío." />
         <span className="field-hint">{respuesta.length}/1000</span>
       </label>
       <div className="modal-actions">

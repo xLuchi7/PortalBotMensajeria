@@ -297,6 +297,7 @@ function calcular(s, m, p, cfg, dias, conMp) {
     ordenes: s.ordenes,
     ordenesConValor: s.ordenesConValor,
     canceladas: s.canceladas,
+    reembolsadas: s.reembolsadas,
     unidades: s.unidades,
     ventas,
     ventasNetas: ventas - s.impuestos - s.envioCobrado,
@@ -341,7 +342,7 @@ function calcular(s, m, p, cfg, dias, conMp) {
   };
 }
 
-const CAMPOS_SHOPIFY = ['ordenes', 'ordenesConValor', 'canceladas', 'unidades', 'bruto', 'reembolsado', 'impuestos', 'envioCobrado',
+const CAMPOS_SHOPIFY = ['ordenes', 'ordenesConValor', 'canceladas', 'reembolsadas', 'unidades', 'bruto', 'reembolsado', 'impuestos', 'envioCobrado',
   'descuentos', 'costoProductos', 'ventasSinCosto', 'ordenesWhatsapp', 'ventasWhatsapp'];
 const PLATA_SHOPIFY = ['bruto', 'reembolsado', 'impuestos', 'envioCobrado', 'descuentos', 'costoProductos', 'ventasSinCosto', 'ventasWhatsapp'];
 const CAMPOS_META = ['gasto', 'impresiones', 'clics', 'compras', 'valorCompras', 'conversaciones'];
@@ -359,6 +360,22 @@ function convertir(fila, campos, factor) {
   for (const c of campos) r[c] = (Number(fila[c]) || 0) * factor;
   return r;
 }
+// Factor para pasar 1 unidad de `moneda` a USD un día dado (cotización del día o la fija de Costos).
+async function conversor(monedas, desde, hasta, cotFija, monedaTienda) {
+  const tabla = await cotizaciones.tabla(monedas, desde, hasta)
+    .catch((err) => { console.warn('[dashboard] Cotizaciones:', err.message); return { valor: () => null, completando: false }; });
+  const sinCotizacion = new Set();
+  const factor = (moneda, fecha) => {
+    if (!moneda || moneda === 'USD') return 1;
+    // La cotización fija de Costos vale para la moneda de la tienda (y la misma moneda en Meta o Mercado Pago).
+    if (cotFija && (moneda === monedaTienda || !monedaTienda)) return 1 / cotFija;
+    const v = tabla.valor(moneda, fecha);
+    if (!v) { sinCotizacion.add(moneda); return 1; }
+    return 1 / v;
+  };
+  return { factor, tabla, sinCotizacion };
+}
+
 const promedio = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 1);
 
 async function datos(clienteId, { desde, hasta }) {
@@ -400,18 +417,7 @@ async function datos(clienteId, { desde, hasta }) {
   const monedaAds = conexionMeta?.moneda || null;
   const monedasMp = [...new Set(porDiaMp.map(f => f.moneda).filter(Boolean))];
   const cotFija = Number(cfg.cotizacionUsd) || null;
-  const tabla = await cotizaciones.tabla([monedaTienda, monedaAds, ...monedasMp], previoDesde, hasta)
-    .catch((err) => { console.warn('[dashboard] Cotizaciones:', err.message); return { valor: () => null, completando: false }; });
-  const sinCotizacion = new Set();
-  // Factor para pasar 1 unidad de `moneda` a USD ese día.
-  const factor = (moneda, fecha) => {
-    if (!moneda || moneda === 'USD') return 1;
-    // La cotización fija de Costos vale para la moneda de la tienda (y la misma moneda en Meta o Mercado Pago).
-    if (cotFija && (moneda === monedaTienda || !monedaTienda)) return 1 / cotFija;
-    const v = tabla.valor(moneda, fecha);
-    if (!v) { sinCotizacion.add(moneda); return 1; }
-    return 1 / v;
-  };
+  const { factor, tabla, sinCotizacion } = await conversor([monedaTienda, monedaAds, ...monedasMp], previoDesde, hasta, cotFija, monedaTienda);
 
   const sPorDia = new Map(porDiaShopify.map(f => [iso(f.fecha), f]));
   const mPorDia = new Map(porDiaMeta.map(f => [iso(f.fecha), f]));
@@ -550,5 +556,64 @@ async function datos(clienteId, { desde, hasta }) {
   };
 }
 
-module.exports = { datos, actualizar, guardarConfig, programarSync, sincronizarMeta, sincronizarMp, diasEntre };
+// ── Movimientos detallados (modal de cada tarjeta) ─────────────────────────
+// fuente: 'ordenes' | 'meta' | 'mp'. Cada fila trae los montos en USD (y el
+// total en la moneda original, para cruzarlo con Shopify / Meta / Mercado Pago).
+
+const FUENTES_DETALLE = new Set(['ordenes', 'meta', 'mp']);
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+
+async function detalle(clienteId, { desde, hasta, fuente }) {
+  if (!FUENTES_DETALLE.has(fuente)) return null;
+  const [conexionShopify, conexionMeta, r] = await Promise.all([
+    shopify.obtenerConexion(clienteId),
+    fuente === 'meta' ? metaAds.obtenerConexion(clienteId) : null,
+    ejecutar('dbo.usp_Portal_DashboardDetalle', {
+      clienteId: [sql.Int, clienteId],
+      desde: [sql.Date, desde],
+      hasta: [sql.Date, hasta],
+      fuente: [sql.VarChar(10), fuente],
+    }),
+  ]);
+  const [filas = [], [cuenta] = [], [cfgFila] = []] = r.recordsets;
+  const cotFija = Number(cfgFila?.cotizacionUsd) || null;
+  const monedaTienda = conexionShopify?.moneda || null;
+  const monedaFila = f => (fuente === 'mp' ? f.moneda : fuente === 'meta' ? conexionMeta?.moneda : monedaTienda) || null;
+  const monedas = [...new Set([monedaTienda, ...filas.map(monedaFila)].filter(Boolean))];
+  const { factor } = await conversor(monedas, desde, hasta, cotFija, monedaTienda);
+
+  const movimientos = filas.map((f) => {
+    const fecha = iso(f.fecha);
+    const moneda = monedaFila(f);
+    const k = factor(moneda, fecha);
+    const usd = n => r2(Number(n) * k);
+    if (fuente === 'ordenes') {
+      const reembolsado = Number(f.reembolsado);
+      return {
+        id: String(f.id), nombre: f.nombre, fecha, hora: f.hora, canal: f.canal, productos: f.productos || null,
+        unidades: f.unidades, moneda, cuenta: Boolean(f.cuenta),
+        estado: f.cancelada ? 'cancelada' : !f.cuenta ? 'reembolsada' : reembolsado > 0 ? 'parcial' : 'ok',
+        totalLocal: Number(f.total), total: usd(f.total), reembolsado: usd(reembolsado),
+        ventas: f.cancelada ? 0 : usd(Number(f.total) - reembolsado),
+        impuestos: usd(f.impuestos), envio: usd(f.envio), descuentos: usd(f.descuentos),
+        costo: usd(f.costo), sinCosto: Number(f.ventasSinCosto) > 0,
+      };
+    }
+    if (fuente === 'meta') {
+      return {
+        fecha, campaniaId: f.campaniaId, campania: f.campania || 'Sin nombre', moneda,
+        gastoLocal: Number(f.gasto), gasto: usd(f.gasto), impresiones: Number(f.impresiones), clics: f.clics,
+        compras: f.compras, valorCompras: usd(f.valorCompras), conversaciones: f.conversaciones,
+      };
+    }
+    return {
+      id: String(f.id), fecha, hora: f.hora, estado: f.estado, tipoMedio: f.tipoMedio, medioPago: f.medioPago, cuotas: f.cuotas,
+      moneda, montoLocal: Number(f.monto), monto: usd(f.monto), reembolsado: usd(f.reembolsado), costo: usd(f.costo), neto: usd(f.neto),
+      descripcion: f.descripcion || f.referencia || null,
+    };
+  });
+  return { fuente, desde, hasta, total: cuenta?.total ?? movimientos.length, movimientos };
+}
+
+module.exports = { datos, detalle, actualizar, guardarConfig, programarSync, sincronizarMeta, sincronizarMp, diasEntre };
 

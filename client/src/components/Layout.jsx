@@ -26,6 +26,7 @@ const GRUPOS = [
   { titulo: 'Ventas', items: [
     { ruta: 'pedidos', label: 'Pedidos', icono: 'truck', contador: 'pedidos', ayuda: 'por confirmar' },
     { ruta: 'links-compra', label: 'Links de Compra', icono: 'link' },
+    { ruta: 'carritos-abandonados', label: 'Carritos Abandonados', icono: 'shoppingCart' },
     { ruta: 'articulos', label: 'Artículos', icono: 'package' },
   ] },
   { titulo: 'Configuración', items: [

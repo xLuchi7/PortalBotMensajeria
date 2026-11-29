@@ -343,8 +343,9 @@ function Conectar({ clienteId, conexion, shopPendiente }) {
           <li><strong>Ver productos</strong>: para que el bot ofrezca tu catálogo con precios reales.</li>
           <li><strong>Ver inventario</strong>: para no vender lo que no tenés.</li>
           <li><strong>Crear y ver pedidos</strong>: para cargar en tu tienda los pedidos que confirmás acá, sin duplicarlos.</li>
+          <li><strong>Ver clientes</strong>: para mandarle por mail el link a quien dejó un carrito abandonado.</li>
         </ul>
-        <p>No tocamos tus pagos, tus clientes ni la configuración de tu tienda. Podés desconectar cuando quieras.</p>
+        <p>No tocamos tus pagos ni la configuración de tu tienda, y no modificamos tus clientes. Podés desconectar cuando quieras.</p>
       </details>
       <details className="ayuda">
         <summary>¿Quién tiene que hacerlo?</summary>

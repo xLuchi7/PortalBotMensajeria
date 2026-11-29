@@ -18,12 +18,28 @@ const TIPOS_COMPRA = ['omni_purchase', 'purchase', 'offsite_conversion.fb_pixel_
 const TIPO_CONVERSACION = 'onsite_conversion.messaging_conversation_started_7d';
 
 class MetaAdsError extends Error {
-  constructor(message, { tokenInvalido = false } = {}) {
+  constructor(message, { tokenInvalido = false, ilegible = false } = {}) {
     super(message);
     this.name = 'MetaAdsError';
     this.tokenInvalido = tokenInvalido;
+    this.ilegible = ilegible;
   }
 }
+
+const MSG_ILEGIBLE = 'No se pudo leer el token guardado. Volvé a conectar la cuenta.';
+
+// La base es compartida entre entornos (Railway y `npm run dev` local): si uno
+// tiene otra TOKEN_ENC_KEY / SESSION_SECRET no puede leer el token que guardó el
+// otro. Eso es un problema de ese servidor, no de la conexión: nunca se guarda
+// como error en la base (si no, un entorno le "rompía" la conexión al otro).
+function tokenLegible(tokenEnc) {
+  if (!tokenEnc) return true;
+  try { return Boolean(descifrar(tokenEnc)); } catch { return false; }
+}
+
+// Error de lectura que quedó guardado de antes (por otro entorno o versión):
+// si acá el token se lee bien, no vale.
+const errorDeLecturaViejo = c => c.estado === 'error' && /no se pudo leer el token/i.test(c.ultimoError || '') && tokenLegible(c.tokenEnc);
 
 function normalizarCuenta(valor) {
   const id = String(valor || '').trim().replace(/^act_/i, '');
@@ -70,13 +86,16 @@ async function obtenerConexion(clienteId) {
   const c = await obtenerConexionInterna(clienteId);
   if (!c) return null;
   const { tokenEnc, ...resto } = c;
+  if (!tokenLegible(tokenEnc)) return { ...resto, estado: 'error', ultimoError: MSG_ILEGIBLE, tokenPropio: false, tokenIlegible: true };
+  if (errorDeLecturaViejo(c)) return { ...resto, estado: 'activa', ultimoError: null, tokenPropio: Boolean(tokenEnc) };
   return { ...resto, tokenPropio: Boolean(tokenEnc) };
 }
 
 function tokenDe(conexion) {
   if (conexion.tokenEnc) {
-    try { return descifrar(conexion.tokenEnc); } catch {
-      throw new MetaAdsError('No se pudo leer el token guardado. Volvé a conectar la cuenta.', { tokenInvalido: true });
+    try { return descifrar(conexion.tokenEnc); } catch (err) {
+      console.warn('[meta-ads] No se pudo descifrar el token guardado (¿TOKEN_ENC_KEY distinta en este entorno?):', err.message);
+      throw new MetaAdsError(MSG_ILEGIBLE, { tokenInvalido: true, ilegible: true });
     }
   }
   if (!config.meta.whatsappToken) throw new MetaAdsError('Falta el token de Meta. Cargalo al conectar la cuenta.', { tokenInvalido: true });
@@ -98,6 +117,9 @@ async function conectar(clienteId, { adAccountId, token, expiraSeg = null }) {
     tokenUsado = nuevo;
     tokenEnc = cifrar(nuevo);
   } else if (anterior?.tokenEnc && anterior.adAccountId === cuenta) {
+    if (!tokenLegible(anterior.tokenEnc)) {
+      throw new MetaAdsError('El token guardado no se puede leer: pegalo de nuevo o usá "Conectar con Facebook".');
+    }
     tokenEnc = anterior.tokenEnc;
     tokenUsado = tokenDe(anterior);
     mismoToken = true;
@@ -257,12 +279,22 @@ async function sincronizarRango(clienteId, conexion, desde, hasta) {
 const REFRESCO_MS = 15 * 60 * 1000;
 const DIAS_A_REFRESCAR = 3; // Meta sigue ajustando los últimos días (atribución)
 
+// Una conexión con error se vuelve a probar cada tanto (el error puede ser
+// pasajero: Meta caído, límite de consultas, un arranque con otra clave...). Si
+// la sync sale bien, usp_Portal_MetaAdsDiarioGuardar la vuelve a 'activa'.
+const REINTENTO_ERROR_MS = 30 * 60 * 1000;
+const ultimoIntento = new Map(); // clienteId → ms del último intento fallido
+
+const puedeReintentar = clienteId => Date.now() - (ultimoIntento.get(clienteId) || 0) > REINTENTO_ERROR_MS;
+
 // Se asegura de tener [desde, hoy] guardado: completa lo que falta hacia atrás y
 // refresca los últimos días si pasó un rato. `forzar` refresca aunque sea reciente.
 async function sincronizar(clienteId, desdeNecesario, { forzar = false } = {}) {
   const conexion = await obtenerConexionInterna(clienteId);
   if (!conexion) return false;
-  if (conexion.estado === 'error' && !forzar) return false;
+  const conError = conexion.estado === 'error' && !errorDeLecturaViejo(conexion);
+  if (conError && !forzar && !puedeReintentar(clienteId)) return false;
+  if (conError || conexion.estado === 'error') forzar = true; // reintento: refresca aunque la última sync sea reciente
   const hoy = hoyDeCuenta(conexion);
   const syncDesde = conexion.syncDesde ? new Date(conexion.syncDesde).toISOString().slice(0, 10) : null;
   const ultima = conexion.ultimaSync ? new Date(conexion.ultimaSync).getTime() + 3 * 3600 * 1000 : 0; // hora Argentina → UTC
@@ -280,15 +312,18 @@ async function sincronizar(clienteId, desdeNecesario, { forzar = false } = {}) {
       await sincronizarRango(clienteId, conexion, [sumarDias(hoy, -DIAS_A_REFRESCAR), syncDesde].sort().pop(), hoy);
       hizoAlgo = true;
     }
+    ultimoIntento.delete(clienteId);
     return hizoAlgo;
   } catch (err) {
-    await marcarError(clienteId, err.message).catch(() => {});
+    ultimoIntento.set(clienteId, Date.now());
+    if (!err.ilegible) await marcarError(clienteId, err.message).catch(() => {});
     throw err;
   }
 }
 
-function necesitaSync(conexion, desdeNecesario) {
-  if (!conexion || conexion.estado === 'error') return false;
+function necesitaSync(clienteId, conexion, desdeNecesario) {
+  if (!conexion) return false;
+  if (conexion.estado === 'error') return !conexion.tokenIlegible && puedeReintentar(clienteId);
   const syncDesde = conexion.syncDesde ? new Date(conexion.syncDesde).toISOString().slice(0, 10) : null;
   const ultima = conexion.ultimaSync ? new Date(conexion.ultimaSync).getTime() + 3 * 3600 * 1000 : 0;
   return !syncDesde || desdeNecesario < syncDesde || Date.now() - ultima > REFRESCO_MS;

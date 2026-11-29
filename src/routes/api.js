@@ -942,13 +942,14 @@ router.post('/clientes/:clienteId/carritos/config', resolveClienteAccess, h(asyn
   ok(res, mensaje, { config: carritos.configPublica(cfg) });
 }));
 
-// "Revisar ahora": copia de Shopify y manda los links que ya tocan (si está activa).
+// Botón "Revisar y enviar ahora": lo mismo que la vuelta automática de cada hora,
+// en el momento (copia de Shopify + links que ya tocan, si está activa).
 router.post('/clientes/:clienteId/carritos/revisar', resolveClienteAccess, h(async (req, res) => {
   const cfg = await carritos.leerConfig(req.clienteId);
   if (!cfg) return falla(res, 503, SIN_SQL_CARRITOS);
   if (!cfg.conectado) return falla(res, 409, 'Primero Conectá Tu Tienda De Shopify');
   carritos.revisar(req.clienteId, { conEnvios: true }).catch(() => {});
-  ok(res, cfg.activo ? 'Revisando Carritos Y Mandando Los Links Pendientes' : 'Actualizando Carritos Desde Shopify', { sincronizando: true });
+  ok(res, cfg.activo ? 'Revisando Carritos Y Mandando Los Links Que Ya Tocan' : 'Trayendo Los Carritos Nuevos De Shopify', { sincronizando: true });
 }));
 
 router.post('/clientes/:clienteId/carritos/:id/enviar', resolveClienteAccess, h(async (req, res) => {

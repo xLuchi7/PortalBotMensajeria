@@ -90,7 +90,7 @@ export default function Carritos() {
     <>
       <PageHead titulo="Carritos Abandonados" sub="Las compras que quedaron a un paso de pagar en tu tienda, y cuánta plata recuperaste mandándoles el link." />
       <PageHelp titulo="¿Cómo funciona?">
-        <p>Cuando alguien completa sus datos en el checkout de tu tienda y no paga, Shopify guarda ese <strong>carrito abandonado</strong>. Cada 6 hs los revisamos y, cuando pasaron las horas de espera que elijas (23 hs por defecto), le mandamos <strong>una sola vez</strong> el link para terminar la compra, por mail y por WhatsApp.</p>
+        <p>Cuando alguien completa sus datos en el checkout de tu tienda y no paga, Shopify guarda ese <strong>carrito abandonado</strong>. Cada 1 hora los revisamos solos y, cuando pasaron las horas de espera que elijas (23 hs por defecto), le mandamos <strong>una sola vez</strong> el link para terminar la compra, por mail y por WhatsApp.</p>
         <p>El link abre el checkout con todo lo que había elegido. Si compra en los 7 días siguientes, el carrito pasa a <strong>Recuperado</strong> y suma a la plata recuperada. Si terminó la compra antes de que le escribamos, queda como <strong>Compró solo</strong> y no se le manda nada.</p>
         <p>Por WhatsApp sale con una plantilla aprobada por Meta (la podés crear desde acá). El mail sale con el nombre de tu tienda, y si te responden, la respuesta llega al email de tu negocio.</p>
       </PageHelp>
@@ -226,7 +226,6 @@ function Embudo({ resumen: r, periodo }) {
 function Recuperacion({ clienteId, cfg, sincronizando, onCambio }) {
   const avisar = useAvisar();
   const [guardando, setGuardando] = useState(false);
-  const [revisando, setRevisando] = useState(false);
 
   const guardar = async (cambios) => {
     setGuardando(true);
@@ -241,6 +240,7 @@ function Recuperacion({ clienteId, cfg, sincronizando, onCambio }) {
     setGuardando(false);
   };
 
+  const [revisando, setRevisando] = useState(false);
   const revisar = async () => {
     setRevisando(true);
     try {
@@ -261,18 +261,30 @@ function Recuperacion({ clienteId, cfg, sincronizando, onCambio }) {
           <h2>Recuperación automática</h2>
           <p>
             {cfg.activo
-              ? <>Activa · próxima revisión {relativo(cfg.proximaRevision)}{cfg.ultimaRevision ? ` · última ${relativo(cfg.ultimaRevision)}` : ''}</>
+              ? sincronizando
+                ? <><span className="spinner spinner-sm" /> Revisando carritos…</>
+                : <>Activa · se revisa sola cada 1 hora · próxima {relativo(cfg.proximaRevision)}{cfg.ultimaRevision ? ` · última ${relativo(cfg.ultimaRevision)}` : ''}</>
               : 'Pausada: los carritos se ven acá, pero no se manda ningún link.'}
           </p>
         </div>
-        <button type="button" className="btn btn-outline btn-sm" onClick={revisar} disabled={revisando || sincronizando}>
-          {sincronizando ? <><span className="spinner spinner-sm" /> Revisando…</> : <><Icon name="refresh" /> Revisar ahora</>}
+        <button type="button" className="btn btn-outline btn-sm" onClick={revisar} disabled={revisando || sincronizando}
+                title={cfg.activo
+                  ? 'Trae ya los carritos nuevos de Shopify y manda los links que ya cumplieron las horas de espera, sin esperar a la próxima revisión automática.'
+                  : 'Trae ya los carritos nuevos de Shopify. Con la recuperación pausada no se manda ningún link.'}>
+          {sincronizando
+            ? <><span className="spinner spinner-sm" /> Revisando…</>
+            : <><Icon name="refresh" /> {cfg.activo ? 'Revisar y enviar ahora' : 'Actualizar desde Shopify'}</>}
         </button>
         <button type="button" role="switch" aria-checked={cfg.activo} aria-label={cfg.activo ? 'Pausar la recuperación' : 'Activar la recuperación'}
                 className="mini-switch" disabled={guardando} onClick={() => guardar({ activo: !cfg.activo })}>
           <span />
         </button>
       </div>
+      <p className="field-hint">
+        {cfg.activo
+          ? <>No hace falta tocar nada: esto pasa solo cada 1 hora. <strong>Revisar y enviar ahora</strong> hace lo mismo en el momento: trae los carritos nuevos de Shopify y manda el link a los que ya pasaron las {cfg.horasEspera} hs de espera. A los que todavía no llegaron no les manda nada, y nadie recibe el link dos veces. La próxima revisión automática queda para 1 hora después.</>
+          : <><strong>Actualizar desde Shopify</strong> trae en el momento los carritos nuevos para verlos en la lista. Con la recuperación pausada no se manda ningún link.</>}
+      </p>
 
       <div className="carritos-canales">
         <div className={`aviso-item ${cfg.email ? 'is-on' : ''}`}>
@@ -311,7 +323,7 @@ function Recuperacion({ clienteId, cfg, sincronizando, onCambio }) {
         </select>
         de abandonado el carrito
       </label>
-      <p className="field-hint">Se revisa cada 6 hs, así que el link sale entre las {cfg.horasEspera} y las {cfg.horasEspera + 6} hs. Los carritos de más de 72 hs ya no se mandan solos.</p>
+      <p className="field-hint">Se revisa sola cada 1 hora, así que el link sale entre las {cfg.horasEspera} y las {cfg.horasEspera + 1} hs. Los carritos de más de 72 hs ya no se mandan solos.</p>
     </div>
   );
 }

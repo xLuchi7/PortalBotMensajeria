@@ -6,7 +6,7 @@ const eventos = require('./eventosService');
 const { armarEmail } = require('./carritoEmail');
 
 // Carritos abandonados de Shopify (checkouts donde la persona dejó sus datos y no
-// pagó). Cada 6 hs se copian a CarritosAbandonados y, a las `horasEspera` (23 por
+// pagó). Cada 1 hora se copian a CarritosAbandonados y, a las `horasEspera` (23 por
 // defecto) de abandonado, se le manda el link de recuperación por mail y por
 // WhatsApp, una sola vez (usp_Portal_CarritoReservar lo garantiza). Si después
 // compra (el checkout se completa, o hace otra orden con el mismo cliente/email
@@ -14,8 +14,8 @@ const { armarEmail } = require('./carritoEmail');
 // página muestra como plata recuperada.
 
 const PAGE_SIZE = 20;
-const REVISION_CADA_MS = 6 * 60 * 60 * 1000;
-const TICK_MS = 30 * 60 * 1000;
+const REVISION_CADA_MS = 60 * 60 * 1000; // vuelta automática por Cliente (copia + envíos)
+const TICK_MS = 5 * 60 * 1000; // cada cuánto se fija a quién le toca
 const SYNC_VIEJA_MS = 30 * 60 * 1000; // al abrir la página, se copia de nuevo si pasó más que esto
 const HORAS_MAX = 72; // pasado esto sin enviarse, ya no se manda solo (queda "vencido")
 const DIAS_PRIMERA_SYNC = 30;
@@ -448,22 +448,29 @@ function refrescarSiHaceFalta(clienteId, cfg) {
 }
 
 function iniciarRevisionPeriodica() {
+  let corriendo = false; // si una vuelta tarda más que el tick, no se superponen
   const tick = async () => {
-    let clientes;
+    if (corriendo) return;
+    corriendo = true;
     try {
-      clientes = (await ejecutar('dbo.usp_Portal_CarritosPorRevisar')).recordset;
-    } catch (err) {
-      if (!sinProcedure(err)) console.error('[carritos] Chequeo periódico falló:', err.message);
-      return;
-    }
-    for (const c of clientes) {
-      const ultima = c.ultimaRevision ? desdeArgentina(c.ultimaRevision).getTime() : 0;
-      // 5 min de margen: si no, el tick de cada 30 min la correría cada 6,5 hs.
-      if (Date.now() - ultima < REVISION_CADA_MS - 5 * 60 * 1000) continue;
-      await revisar(c.clienteId, { conEnvios: true }).catch(err => console.error(`[carritos] Cliente ${c.clienteId}:`, err.message));
+      let clientes;
+      try {
+        clientes = (await ejecutar('dbo.usp_Portal_CarritosPorRevisar')).recordset;
+      } catch (err) {
+        if (!sinProcedure(err)) console.error('[carritos] Chequeo periódico falló:', err.message);
+        return;
+      }
+      for (const c of clientes) {
+        const ultima = c.ultimaRevision ? desdeArgentina(c.ultimaRevision).getTime() : 0;
+        // Margen de un tick: si no, con ticks de 5 min la correría cada 65 min.
+        if (Date.now() - ultima < REVISION_CADA_MS - TICK_MS) continue;
+        await revisar(c.clienteId, { conEnvios: true }).catch(err => console.error(`[carritos] Cliente ${c.clienteId}:`, err.message));
+      }
+    } finally {
+      corriendo = false;
     }
   };
-  setTimeout(tick, 2 * 60 * 1000).unref();
+  setTimeout(tick, 60 * 1000).unref();
   setInterval(tick, TICK_MS).unref();
 }
 

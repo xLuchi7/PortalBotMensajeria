@@ -38,7 +38,7 @@ export default function Aprendizajes() {
 
   return (
     <>
-      <PageHead titulo="Aprendizajes" sub="Respuestas que le enseñás al bot para las preguntas que le hacen tus clientes.">
+      <PageHead titulo="Aprendizajes" sub="Lo que le enseñás al bot: ante tal pregunta o situación, qué tiene que responder o hacer.">
         <button type="button" className="btn btn-primary" onClick={() => setEditando({})} disabled={activos >= tope}
                 title={activos >= tope ? `Llegaste al tope de ${tope} activos` : undefined}>
           <Icon name="plus" /> Nuevo aprendizaje
@@ -47,7 +47,7 @@ export default function Aprendizajes() {
 
       <PageHelp titulo="¿Cómo aprende el bot?">
         <p>El bot no aprende solo de los chats: cada vez que responde lee sus instrucciones, lo que cargaste en <Link to={`/clientes/${clienteId}/negocio`}>Mi Negocio</Link> y esta lista. Así nadie le puede &quot;enseñar&quot; algo falso por WhatsApp.</p>
-        <p>Cargá acá las preguntas que se repiten y que el bot no sabe contestar. También podés crearlas desde un chat: en tus respuestas en <strong>Atención Humana</strong> aparece <strong>Enseñarle esto al bot</strong>. El bot las usa desde el próximo mensaje.</p>
+        <p>Cargá acá las preguntas o situaciones que se repiten y qué tiene que hacer el bot (ej: &quot;si preguntan por la calidad de un producto → decí que son de muy buena calidad&quot;). Lo que cargues acá el bot lo toma como información confirmada por vos y lo responde con seguridad, sin derivarlo. También podés crearlas desde un chat: en tus respuestas en <strong>Atención Humana</strong> aparece <strong>Enseñarle esto al bot</strong>. El bot las usa desde el próximo mensaje.</p>
         <p>Precios, stock y pedidos no hace falta cargarlos: el bot siempre los consulta en tus artículos. Escribí respuestas cortas y generales (sin datos de un cliente en particular). Máximo {tope} activos.</p>
       </PageHelp>
 
@@ -67,7 +67,7 @@ export default function Aprendizajes() {
             <div className="table-wrap">
               <table className="aprendizajes-tabla">
                 <thead>
-                  <tr><th>Cuando pregunten</th><th>El bot responde</th><th className="col-center">Activo</th><th /></tr>
+                  <tr><th>Ante esta pregunta o situación</th><th>El bot responde o hace esto</th><th className="col-center">Activo</th><th /></tr>
                 </thead>
                 <tbody>
                   {data.rows.map(a => (

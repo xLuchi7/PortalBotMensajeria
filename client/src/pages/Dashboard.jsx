@@ -89,7 +89,7 @@ const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const M = {
   ventas: { label: 'Facturación', fmt: dinero, bueno: 'sube', ayuda: 'Lo que cobraste en el período: total de las órdenes (con envío e impuestos) menos reembolsos. No cuenta las canceladas.' },
-  ordenes: { label: 'Órdenes', fmt: entero, bueno: 'sube', ayuda: 'Órdenes de tu tienda en el período, sin las canceladas.' },
+  ordenes: { label: 'Órdenes', fmt: entero, bueno: 'sube', ayuda: 'Órdenes de tu tienda en el período, sin las canceladas ni las reembolsadas enteras.' },
   inversion: { label: 'Inversión publicitaria', fmt: dinero, bueno: null, ayuda: 'Lo que gastaste en anuncios de Meta (Facebook e Instagram).' },
   ganancia: { label: 'Ganancia', fmt: dinero, bueno: 'sube', ayuda: 'Facturación menos impuestos, costo de productos, envíos, comisiones (las reales de Mercado Pago, si está conectado), publicidad y costos fijos. Lo que te queda en el bolsillo.' },
   margen: { label: 'Margen de ganancia', fmt: porc, bueno: 'sube', pp: true, ayuda: 'Qué parte de cada venta es ganancia (ganancia ÷ facturación).' },
@@ -178,6 +178,7 @@ export default function Dashboard() {
   // Vuelta del OAuth de Meta con varias cuentas publicitarias: se abre el selector.
   const elegirCuentaMeta = params.get('meta') === 'elegir';
   const [modal, setModal] = useState(() => (elegirCuentaMeta ? 'meta' : null)); // 'costos' | 'meta' | 'mp'
+  const [detalle, setDetalle] = useState(null); // clave de la métrica cuyo detalle está abierto
   const [ocultas, setOcultas] = useState(() => {
     try { return JSON.parse(localStorage.getItem(CLAVE_OCULTAS)) || []; } catch { return []; }
   });
@@ -247,7 +248,7 @@ export default function Dashboard() {
             <Avisos data={data} clienteId={clienteId} onCostos={() => setModal('costos')} onMeta={() => setModal('meta')} onMp={() => setModal('mp')} />
 
             {ver('principales') && (
-              <Seccion seccion={SECCIONES[0]} data={data} oculta={ocultas.includes('principales')} onAlternar={alternarSeccion} />
+              <Seccion seccion={SECCIONES[0]} data={data} oculta={ocultas.includes('principales')} onAlternar={alternarSeccion} onDetalle={setDetalle} />
             )}
 
             {ver('resultado') && (
@@ -259,7 +260,7 @@ export default function Dashboard() {
             {ver('resultado') && data && <Conclusiones data={data} />}
 
             {ver('tienda') && (
-              <Seccion seccion={SECCIONES[1]} data={data} oculta={ocultas.includes('tienda')} onAlternar={alternarSeccion}
+              <Seccion seccion={SECCIONES[1]} data={data} oculta={ocultas.includes('tienda')} onAlternar={alternarSeccion} onDetalle={setDetalle}
                        vacia={data && !data.shopify ? <SinShopify clienteId={clienteId} /> : null}>
                 <div className="dash-dos">
                   <Productos data={data} />
@@ -269,14 +270,14 @@ export default function Dashboard() {
             )}
 
             {ver('meta') && (
-              <Seccion seccion={SECCIONES[2]} data={data} oculta={ocultas.includes('meta')} onAlternar={alternarSeccion}
+              <Seccion seccion={SECCIONES[2]} data={data} oculta={ocultas.includes('meta')} onAlternar={alternarSeccion} onDetalle={setDetalle}
                        vacia={data && !data.meta ? <SinMeta onConectar={() => setModal('meta')} /> : null}>
                 <Campanias data={data} />
               </Seccion>
             )}
 
             {ver('mp') && (
-              <Seccion seccion={SECCIONES[3]} data={data} oculta={ocultas.includes('mp')} onAlternar={alternarSeccion}
+              <Seccion seccion={SECCIONES[3]} data={data} oculta={ocultas.includes('mp')} onAlternar={alternarSeccion} onDetalle={setDetalle}
                        vacia={data && !data.mercadoPago ? <SinMp onConectar={() => setModal('mp')} /> : null}>
                 <MediosMp data={data} />
               </Seccion>
@@ -284,6 +285,9 @@ export default function Dashboard() {
           </div>
         )}
 
+      <Modal open={Boolean(detalle && data)} onClose={() => setDetalle(null)} wide className="dash-detalle-modal">
+        {detalle && data && <DetalleMetrica clave={detalle} data={data} clienteId={clienteId} onClose={() => setDetalle(null)} />}
+      </Modal>
       <Modal open={modal === 'costos'} onClose={cerrarModal} wide>
         {modal === 'costos' && data && <FormCostos clienteId={clienteId} data={data} onClose={cerrarModal} onGuardado={reload} />}
       </Modal>
@@ -294,6 +298,303 @@ export default function Dashboard() {
         {modal === 'mp' && <FormMp clienteId={clienteId} data={data} onClose={cerrarModal} onGuardado={reload} />}
       </Modal>
     </div>
+  );
+}
+
+// ── Detalle de una tarjeta ──────────────────────────────────────────────────
+// El ícono de info de cada tarjeta abre este modal: cómo sale el número (con
+// los totales del período) y los movimientos uno por uno de cada fuente que lo
+// forma (GET .../dashboard/detalle?fuente=ordenes|meta|mp).
+
+const FUENTES = {
+  ordenes: { label: 'Órdenes de Shopify', icono: 'shoppingBag', conectada: d => Boolean(d.shopify) },
+  meta: { label: 'Gasto en Meta Ads', icono: 'megaphone', conectada: d => Boolean(d.meta) },
+  mp: { label: 'Pagos de Mercado Pago', icono: 'wallet', conectada: d => Boolean(d.mercadoPago) },
+};
+
+// Qué fuentes forman cada métrica, qué columna se resalta y qué filas se muestran primero.
+const DETALLE = {
+  ventas: { fuentes: ['ordenes'], col: 'ventas' },
+  ordenes: { fuentes: ['ordenes'], col: 'estado' },
+  ticket: { fuentes: ['ordenes'], col: 'ventas' },
+  ventasNetas: { fuentes: ['ordenes'], col: 'ventas' },
+  unidades: { fuentes: ['ordenes'], col: 'unidades' },
+  ventasWhatsapp: { fuentes: ['ordenes'], col: 'ventas', filtro: o => o.canal === 'whatsapp', filtroLabel: 'Solo WhatsApp' },
+  descuentos: { fuentes: ['ordenes'], col: 'descuentos', filtro: o => o.descuentos > 0, filtroLabel: 'Solo con descuento' },
+  reembolsado: { fuentes: ['ordenes'], col: 'reembolsado', filtro: o => o.reembolsado > 0, filtroLabel: 'Solo con reembolso' },
+  costoProductos: { fuentes: ['ordenes'], col: 'costo' },
+  costoEnvios: { fuentes: ['ordenes'], col: 'estado' },
+  canceladas: { fuentes: ['ordenes'], col: 'estado', filtro: o => o.estado === 'cancelada', filtroLabel: 'Solo canceladas' },
+  inversion: { fuentes: ['meta'], col: 'gasto' },
+  impresiones: { fuentes: ['meta'], col: 'impresiones' },
+  clics: { fuentes: ['meta'], col: 'clics' },
+  ctr: { fuentes: ['meta'], col: 'clics' },
+  cpc: { fuentes: ['meta'], col: 'gasto' },
+  cpm: { fuentes: ['meta'], col: 'impresiones' },
+  comprasMeta: { fuentes: ['meta'], col: 'compras' },
+  roasMeta: { fuentes: ['meta'], col: 'valorCompras' },
+  conversaciones: { fuentes: ['meta'], col: 'conversaciones' },
+  costoConversacion: { fuentes: ['meta'], col: 'conversaciones' },
+  cobradoMp: { fuentes: ['mp'], col: 'monto', filtro: p => p.estado === 'approved', filtroLabel: 'Solo aprobados' },
+  costoMp: { fuentes: ['mp'], col: 'costo', filtro: p => p.estado === 'approved', filtroLabel: 'Solo aprobados' },
+  netoMp: { fuentes: ['mp'], col: 'neto', filtro: p => p.estado === 'approved', filtroLabel: 'Solo aprobados' },
+  comisionMpPct: { fuentes: ['mp'], col: 'costo', filtro: p => p.estado === 'approved', filtroLabel: 'Solo aprobados' },
+  pagosMp: { fuentes: ['mp'], col: 'estado', filtro: p => p.estado === 'approved', filtroLabel: 'Solo aprobados' },
+  ticketMp: { fuentes: ['mp'], col: 'monto', filtro: p => p.estado === 'approved', filtroLabel: 'Solo aprobados' },
+  devueltoMp: { fuentes: ['mp'], col: 'reembolsado', filtro: p => p.reembolsado > 0 || p.estado === 'refunded' || p.estado === 'charged_back', filtroLabel: 'Solo devoluciones' },
+  comisiones: { fuentes: ['mp', 'ordenes'], col: 'costo' },
+  ganancia: { fuentes: ['ordenes', 'meta', 'mp'], col: 'ventas' },
+  margen: { fuentes: ['ordenes', 'meta', 'mp'], col: 'ventas' },
+  roas: { fuentes: ['ordenes', 'meta'], col: 'ventas' },
+  roasEquilibrio: { fuentes: ['ordenes', 'mp'], col: 'ventas' },
+  cpa: { fuentes: ['meta', 'ordenes'], col: 'gasto' },
+};
+
+// Cómo sale el número: líneas [etiqueta, valor] con los totales del período.
+function desglose(clave, t, data) {
+  const contribucion = t.ventas - t.impuestos - t.costoProductos - t.costoEnvios - t.comisiones;
+  const restas = [
+    ['Facturación', dinero(t.ventas), 'total'],
+    ['− Impuestos', dinero(t.impuestos)],
+    ['− Costo de productos', dinero(t.costoProductos)],
+    ['− Costos de envío', dinero(t.costoEnvios)],
+    ['− Comisiones de pago', dinero(t.comisiones)],
+  ];
+  switch (clave) {
+    case 'ventas': return [['Total de las órdenes', dinero(t.ventas + t.reembolsado)], ['− Reembolsos', dinero(t.reembolsado)], ['= Facturación', dinero(t.ventas), 'total']];
+    case 'ordenes': return [
+      ['Órdenes que cuentan', entero(t.ordenes), 'total'],
+      ['Reembolsadas enteras (no cuentan)', entero(t.reembolsadas)],
+      ['Canceladas (no cuentan)', entero(t.canceladas)],
+    ];
+    case 'ticket': return [['Facturación', dinero(t.ventas)], ['÷ Órdenes', entero(t.ordenes)], ['= Ticket promedio', dinero(t.ticket), 'total']];
+    case 'ventasNetas': return [['Facturación', dinero(t.ventas)], ['− Impuestos', dinero(t.impuestos)], ['− Envío cobrado', dinero(t.envioCobrado)], ['= Facturación neta', dinero(t.ventasNetas), 'total']];
+    case 'costoEnvios': return [['Órdenes', entero(t.ordenes)], ['× Costo de envío por orden', dinero(data.config.envioPorOrden)], ['= Costos de envío', dinero(t.costoEnvios), 'total']];
+    case 'comisiones': return data.mercadoPago
+      ? [['Lo que se quedó Mercado Pago', dinero(t.comisionesMp)], ['+ % de Costos sobre lo que no pasó por MP', dinero(t.comisionesOtros)], ['= Comisiones de pago', dinero(t.comisiones), 'total']]
+      : [['Facturación', dinero(t.ventas)], ['× Comisión', `${data.config.comisionPct}% + ${dinero(data.config.comisionFija)} por orden`], ['= Comisiones de pago', dinero(t.comisiones), 'total']];
+    case 'ganancia': return [...restas, ['− Publicidad', dinero(t.inversion)], ['− Costos fijos (prorrateados)', dinero(t.costosFijos)], ['= Ganancia', dinero(t.ganancia), 'total']];
+    case 'margen': return [['Ganancia', dinero(t.ganancia)], ['÷ Facturación', dinero(t.ventas)], ['= Margen', porc(t.margen), 'total']];
+    case 'roas': return [['Facturación', dinero(t.ventas)], ['÷ Inversión publicitaria', dinero(t.inversion)], ['= ROAS', veces(t.roas), 'total']];
+    case 'roasEquilibrio': return [...restas, ['= Lo que te deja antes de publicidad', dinero(contribucion)], ['ROAS de equilibrio (facturación ÷ eso)', veces(t.roasEquilibrio), 'total']];
+    case 'cpa': return [['Inversión publicitaria', dinero(t.inversion)], ['÷ Órdenes', entero(t.ordenes)], ['= Costo por orden', dinero(t.cpa), 'total']];
+    case 'ctr': return [['Clics', entero(t.clics)], ['÷ Impresiones', entero(t.impresiones)], ['= CTR', porc(t.ctr), 'total']];
+    case 'cpc': return [['Inversión', dinero(t.inversion)], ['÷ Clics', entero(t.clics)], ['= Costo por clic', dinero(t.cpc), 'total']];
+    case 'cpm': return [['Inversión', dinero(t.inversion)], ['÷ Impresiones × 1.000', entero(t.impresiones)], ['= CPM', dinero(t.cpm), 'total']];
+    case 'roasMeta': return [['Valor de compras según Meta', dinero(t.valorComprasMeta)], ['÷ Inversión', dinero(t.inversion)], ['= ROAS según Meta', veces(t.roasMeta), 'total']];
+    case 'costoConversacion': return [['Inversión', dinero(t.inversion)], ['÷ Conversaciones', entero(t.conversaciones)], ['= Costo por conversación', dinero(t.costoConversacion), 'total']];
+    case 'netoMp': return [['Cobrado', dinero(t.cobradoMp)], ['− Se quedó Mercado Pago', dinero(t.costoMp)], ['= Te llegó', dinero(t.netoMp), 'total']];
+    case 'comisionMpPct': return [['Se quedó Mercado Pago', dinero(t.costoMp)], ['÷ Cobrado', dinero(t.cobradoMp)], ['= Comisión efectiva', porc(t.comisionMpPct), 'total']];
+    case 'ticketMp': return [['Cobrado', dinero(t.cobradoMp)], ['÷ Pagos aprobados', entero(t.pagosMp)], ['= Cobro promedio', dinero(t.ticketMp), 'total']];
+    default: return null;
+  }
+}
+
+function DetalleMetrica({ clave, data, clienteId, onClose }) {
+  const m = M[clave];
+  const def = DETALLE[clave] || { fuentes: ['ordenes'] };
+  const fuentes = def.fuentes.filter(f => FUENTES[f].conectada(data));
+  const [fuente, setFuente] = useState(fuentes[0] || null);
+  const [soloFiltro, setSoloFiltro] = useState(Boolean(def.filtro));
+  const { desde, hasta } = data.rango;
+  const t = data.totales.actual;
+  const lineas = desglose(clave, t, data);
+  const periodo = desde === hasta ? fechaLarga(desde) : `${fechaCorta(desde)} – ${fechaCorta(hasta)} ${hasta.slice(0, 4)}`;
+
+  return (
+    <div className="dash-detalle">
+      <div className="dash-detalle-head">
+        <div>
+          <small>{periodo}</small>
+          <h3>{m.label}</h3>
+        </div>
+        <strong className={clave === 'ganancia' && t[clave] < 0 ? 'is-negativo' : ''}>{m.fmt(t[clave])}</strong>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><Icon name="x" /></button>
+      </div>
+      <p className="dash-detalle-ayuda">{m.ayuda}</p>
+
+      {lineas && (
+        <ul className="dash-detalle-cuenta">
+          {lineas.map(([label, valor, tipo]) => (
+            <li key={label} className={tipo === 'total' ? 'is-total' : ''}><span>{label}</span><strong>{valor}</strong></li>
+          ))}
+        </ul>
+      )}
+
+      {!fuentes.length ? <p className="dash-vacio">No hay movimientos: la fuente de este número no está conectada.</p> : (
+        <>
+          <div className="dash-detalle-barra">
+            {fuentes.length > 1 && (
+              <div className="chip-row" role="tablist" aria-label="Movimientos">
+                {fuentes.map(f => (
+                  <button key={f} type="button" role="tab" aria-selected={fuente === f} className={`chip ${fuente === f ? 'active' : ''}`}
+                          onClick={() => setFuente(f)}><Icon name={FUENTES[f].icono} /> {FUENTES[f].label}</button>
+                ))}
+              </div>
+            )}
+            {def.filtro && fuente === def.fuentes[0] && (
+              <label className="dash-detalle-filtro">
+                <input type="checkbox" checked={soloFiltro} onChange={e => setSoloFiltro(e.target.checked)} /> {def.filtroLabel}
+              </label>
+            )}
+          </div>
+          <Movimientos key={fuente} fuente={fuente} clienteId={clienteId} desde={desde} hasta={hasta}
+                       col={fuente === def.fuentes[0] ? def.col : null}
+                       filtro={def.filtro && soloFiltro && fuente === def.fuentes[0] ? def.filtro : null} />
+        </>
+      )}
+    </div>
+  );
+}
+
+const ESTADO_ORDEN = {
+  ok: ['Cuenta', 'success'], parcial: ['Reemb. parcial', 'warning', 'Cuenta, con parte reembolsada'],
+  reembolsada: ['Reembolsada', 'danger', 'Reembolsada entera: no cuenta'], cancelada: ['Cancelada', 'neutral', 'Cancelada: no cuenta'],
+};
+const ESTADO_MP = {
+  approved: ['Aprobado', 'success'], pending: ['Pendiente', 'warning'], in_process: ['En proceso', 'warning'], authorized: ['Autorizado', 'info'],
+  rejected: ['Rechazado', 'danger'], cancelled: ['Cancelado', 'neutral'], refunded: ['Devuelto', 'danger'], charged_back: ['Contracargo', 'danger'], in_mediation: ['En mediación', 'warning'],
+};
+const monedaLocal = (n, moneda) => (moneda && moneda !== 'USD' ? `${moneda} ${Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 })}` : null);
+
+function Movimientos({ fuente, clienteId, desde, hasta, col, filtro }) {
+  const { data, error, loading, reload } = useApi(`/clientes/${clienteId}/dashboard/detalle?fuente=${fuente}&desde=${desde}&hasta=${hasta}`);
+  const [buscar, setBuscar] = useState('');
+  const filas = useMemo(() => {
+    let lista = data?.movimientos || [];
+    if (filtro) lista = lista.filter(filtro);
+    const q = buscar.trim().toLowerCase();
+    if (q) lista = lista.filter(f => [f.nombre, f.productos, f.campania, f.descripcion, f.medioPago, f.id].some(x => x && String(x).toLowerCase().includes(q)));
+    return lista;
+  }, [data, filtro, buscar]);
+
+  if (error && !data) return <ErrorCarga error={error} onReintentar={reload} />;
+  if (loading && !data) return <div className="dash-cascada-cargando">{[1, 2, 3, 4, 5].map(i => <span key={i} className="skeleton" />)}</div>;
+  const suma = k => filas.reduce((a, f) => a + (Number(f[k]) || 0), 0);
+  const cls = k => `col-num ${col === k ? 'is-resaltada' : ''}`;
+  // Columnas opcionales: solo si es la resaltada o si alguna fila tiene un valor.
+  const ver = k => col === k || filas.some(f => Number(f[k]));
+
+  return (
+    <>
+      <div className="dash-detalle-resumen">
+        <span>
+          {entero(filas.length)} {filas.length === 1 ? 'movimiento' : 'movimientos'}
+          {fuente === 'ordenes' && filas.length > 0 && ` · ${entero(filas.filter(o => o.cuenta).length)} cuentan como orden`}
+          {data.total > data.movimientos.length && ` · se muestran los ${entero(data.movimientos.length)} más nuevos de ${entero(data.total)}`}
+        </span>
+        <input type="search" placeholder="Buscar…" value={buscar} onChange={e => setBuscar(e.target.value)} aria-label="Buscar movimientos" />
+      </div>
+      {!filas.length ? <p className="dash-vacio">Sin movimientos en el período.</p> : (
+        <div className="dash-detalle-tabla">
+          <table className="dash-tabla">
+            {fuente === 'ordenes' && (
+              <>
+                <thead><tr>
+                  <th className="dash-detalle-flex">Orden</th><th>Fecha</th><th>Estado</th><th className={cls('unidades')}>Unid.</th>
+                  {ver('reembolsado') && <th className={cls('reembolsado')}>Reembolso</th>}
+                  {ver('descuentos') && <th className={cls('descuentos')}>Desc.</th>}
+                  <th className={cls('ventas')}>Facturado</th><th className={cls('costo')}>Costo</th>
+                </tr></thead>
+                <tbody>
+                  {filas.map(o => (
+                    <tr key={o.id} className={o.cuenta ? '' : 'is-apagada'}>
+                      <td className="dash-detalle-flex">
+                        <div className="dash-detalle-titulo"><strong>{o.nombre}</strong>{o.canal === 'whatsapp' && <span className="badge badge-sm badge-success">WhatsApp</span>}</div>
+                        {o.productos && <small className="dash-detalle-sub" title={o.productos}>{o.productos}</small>}
+                      </td>
+                      <td className="dash-detalle-fecha">{fechaCorta(o.fecha)}<small>{o.hora}</small></td>
+                      <td><span className={`badge badge-sm badge-${ESTADO_ORDEN[o.estado][1]}`} title={ESTADO_ORDEN[o.estado][2]}>{ESTADO_ORDEN[o.estado][0]}</span></td>
+                      <td className={cls('unidades')}>{entero(o.unidades)}</td>
+                      {ver('reembolsado') && <td className={cls('reembolsado')}>{o.reembolsado ? dinero(-o.reembolsado) : '–'}</td>}
+                      {ver('descuentos') && <td className={cls('descuentos')}>{o.descuentos ? dinero(o.descuentos) : '–'}</td>}
+                      <td className={cls('ventas')} title={monedaLocal(o.totalLocal, o.moneda) || undefined}>
+                        <strong>{dinero(o.ventas)}</strong>{Math.abs(o.total - o.ventas) >= 0.01 && <small>de {dinero(o.total)}</small>}
+                      </td>
+                      <td className={cls('costo')} title={o.sinCosto ? 'Tiene productos sin costo cargado' : undefined}>{o.estado === 'cancelada' ? '–' : `${dinero(o.costo)}${o.sinCosto ? '*' : ''}`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot><tr>
+                  <td colSpan={3}>Total</td><td className={cls('unidades')}>{entero(suma('unidades'))}</td>
+                  {ver('reembolsado') && <td className={cls('reembolsado')}>{dinero(-suma('reembolsado'))}</td>}
+                  {ver('descuentos') && <td className={cls('descuentos')}>{dinero(suma('descuentos'))}</td>}
+                  <td className={cls('ventas')}>{dinero(suma('ventas'))}</td><td className={cls('costo')}>{dinero(filas.filter(o => o.estado !== 'cancelada').reduce((a, o) => a + o.costo, 0))}</td>
+                </tr></tfoot>
+              </>
+            )}
+            {fuente === 'meta' && (
+              <>
+                <thead><tr>
+                  <th>Día</th><th className="dash-detalle-flex">Campaña</th><th className={cls('gasto')}>Inversión</th>
+                  {ver('impresiones') && <th className={cls('impresiones')}>Impr.</th>}
+                  {ver('clics') && <th className={cls('clics')}>Clics</th>}
+                  {ver('compras') && <th className={cls('compras')}>Compras</th>}
+                  {ver('valorCompras') && <th className={cls('valorCompras')}>Valor compras</th>}
+                  {ver('conversaciones') && <th className={cls('conversaciones')}>Conv.</th>}
+                </tr></thead>
+                <tbody>
+                  {filas.map(c => (
+                    <tr key={`${c.fecha}-${c.campaniaId}`}>
+                      <td className="dash-detalle-fecha">{fechaCorta(c.fecha)}</td>
+                      <td className="dash-detalle-flex"><span className="dash-detalle-sub is-texto" title={c.campania}>{c.campania}</span></td>
+                      <td className={cls('gasto')} title={monedaLocal(c.gastoLocal, c.moneda) || undefined}><strong>{dinero(c.gasto)}</strong></td>
+                      {ver('impresiones') && <td className={cls('impresiones')}>{entero(c.impresiones)}</td>}
+                      {ver('clics') && <td className={cls('clics')}>{entero(c.clics)}</td>}
+                      {ver('compras') && <td className={cls('compras')}>{entero(c.compras)}</td>}
+                      {ver('valorCompras') && <td className={cls('valorCompras')}>{dinero(c.valorCompras)}</td>}
+                      {ver('conversaciones') && <td className={cls('conversaciones')}>{entero(c.conversaciones)}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot><tr>
+                  <td colSpan={2}>Total</td><td className={cls('gasto')}>{dinero(suma('gasto'))}</td>
+                  {ver('impresiones') && <td className={cls('impresiones')}>{entero(suma('impresiones'))}</td>}
+                  {ver('clics') && <td className={cls('clics')}>{entero(suma('clics'))}</td>}
+                  {ver('compras') && <td className={cls('compras')}>{entero(suma('compras'))}</td>}
+                  {ver('valorCompras') && <td className={cls('valorCompras')}>{dinero(suma('valorCompras'))}</td>}
+                  {ver('conversaciones') && <td className={cls('conversaciones')}>{entero(suma('conversaciones'))}</td>}
+                </tr></tfoot>
+              </>
+            )}
+            {fuente === 'mp' && (
+              <>
+                <thead><tr>
+                  <th className="dash-detalle-flex">Pago</th><th>Fecha</th><th>Estado</th><th className={cls('monto')}>Monto</th>
+                  {ver('reembolsado') && <th className={cls('reembolsado')}>Devuelto</th>}
+                  <th className={cls('costo')}>Comisión MP</th><th className={cls('neto')}>Te llegó</th>
+                </tr></thead>
+                <tbody>
+                  {filas.map(p => {
+                    const [estado, tono] = ESTADO_MP[p.estado] || [p.estado, 'neutral'];
+                    const sub = [p.descripcion, NOMBRE_MEDIO[p.tipoMedio] || p.tipoMedio, p.cuotas > 1 ? `${p.cuotas} cuotas` : null].filter(Boolean).join(' · ');
+                    return (
+                      <tr key={p.id} className={p.estado === 'approved' ? '' : 'is-apagada'}>
+                        <td className="dash-detalle-flex">
+                          <div className="dash-detalle-titulo"><strong>#{p.id}</strong></div>
+                          {sub && <small className="dash-detalle-sub" title={sub}>{sub}</small>}
+                        </td>
+                        <td className="dash-detalle-fecha">{fechaCorta(p.fecha)}<small>{p.hora}</small></td>
+                        <td><span className={`badge badge-sm badge-${tono}`}>{estado}</span></td>
+                        <td className={cls('monto')} title={monedaLocal(p.montoLocal, p.moneda) || undefined}>{dinero(p.monto)}</td>
+                        {ver('reembolsado') && <td className={cls('reembolsado')}>{p.reembolsado ? dinero(-p.reembolsado) : '–'}</td>}
+                        <td className={cls('costo')}>{dinero(p.costo)}</td>
+                        <td className={cls('neto')}><strong>{dinero(p.neto)}</strong></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot><tr>
+                  <td colSpan={3}>Total</td><td className={cls('monto')}>{dinero(suma('monto'))}</td>
+                  {ver('reembolsado') && <td className={cls('reembolsado')}>{dinero(-suma('reembolsado'))}</td>}
+                  <td className={cls('costo')}>{dinero(suma('costo'))}</td><td className={cls('neto')}>{dinero(suma('neto'))}</td>
+                </tr></tfoot>
+              </>
+            )}
+          </table>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -415,7 +716,7 @@ function Avisos({ data, clienteId, onCostos, onMeta, onMp }) {
 
 // ── Tarjetas ────────────────────────────────────────────────────────────────
 
-function Seccion({ seccion, data, oculta, onAlternar, vacia, children }) {
+function Seccion({ seccion, data, oculta, onAlternar, onDetalle, vacia, children }) {
   return (
     <section className={`dash-seccion ${oculta ? 'is-oculta' : ''}`}>
       <div className="dash-seccion-head">
@@ -427,7 +728,7 @@ function Seccion({ seccion, data, oculta, onAlternar, vacia, children }) {
       {!oculta && (vacia || (
         <>
           <div className="dash-tarjetas">
-            {seccion.metricas.map(clave => <Tarjeta key={clave} clave={clave} data={data} />)}
+            {seccion.metricas.map(clave => <Tarjeta key={clave} clave={clave} data={data} onDetalle={onDetalle} />)}
           </div>
           {children}
         </>
@@ -436,7 +737,7 @@ function Seccion({ seccion, data, oculta, onAlternar, vacia, children }) {
   );
 }
 
-function Tarjeta({ clave, data }) {
+function Tarjeta({ clave, data, onDetalle }) {
   const m = M[clave];
   const valor = data?.totales.actual[clave];
   const previo = data?.totales.previo[clave];
@@ -446,7 +747,10 @@ function Tarjeta({ clave, data }) {
     <div className="dash-tarjeta">
       <div className="dash-tarjeta-top">
         <span className="dash-tarjeta-titulo">{m.label}</span>
-        <span className="dash-info" tabIndex={0} aria-label={m.ayuda}><Icon name="info" /><span className="dash-tip" role="tooltip">{m.ayuda}</span></span>
+        <button type="button" className="dash-info" disabled={!data} onClick={() => onDetalle?.(clave)} aria-label={`Ver el detalle de ${m.label}`}>
+          <Icon name="info" />
+          <span className="dash-tip" role="tooltip">{m.ayuda}<small>Tocá para ver todos los movimientos.</small></span>
+        </button>
       </div>
       <div className="dash-tarjeta-valor">
         {data ? <strong className={negativo ? 'is-negativo' : ''}>{m.fmt(valor)}</strong> : <span className="skeleton skeleton-num" />}

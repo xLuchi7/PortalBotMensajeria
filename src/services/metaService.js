@@ -66,4 +66,44 @@ async function suscribirClientePorTelefono(telefono) {
   return wabaId;
 }
 
-module.exports = { suscribirClientePorTelefono };
+// ── Plantillas de WhatsApp (ej. la del carrito abandonado) ──────────────────
+
+// Estado de una plantilla en la WABA del Cliente: null si no existe.
+// { nombre, estado: 'APPROVED'|'PENDING'|'REJECTED'|'PAUSED'|'DISABLED'…, idioma, motivo }
+async function estadoPlantilla(wabaId, nombre, idioma) {
+  const url = `${BASE}/${wabaId}/message_templates?name=${encodeURIComponent(nombre)}&fields=name,status,language,category,rejected_reason&limit=50`;
+  const data = await graphFetch(url);
+  // name= filtra por "contiene": se queda con la exacta (y con el idioma pedido, si hay varias).
+  const iguales = (data.data || []).filter(t => t.name === nombre);
+  const t = iguales.find(x => x.language === idioma) || iguales[0];
+  if (!t) return null;
+  return {
+    nombre: t.name,
+    estado: t.status,
+    idioma: t.language,
+    categoria: t.category,
+    motivo: t.rejected_reason && t.rejected_reason !== 'NONE' ? t.rejected_reason : null,
+  };
+}
+
+// Manda la plantilla a revisión de Meta. cuerpo con {{1}}, {{2}}…; ejemplos = un
+// valor de muestra por variable (Meta los exige para aprobarla).
+async function crearPlantilla(wabaId, { nombre, idioma, categoria, cuerpo, ejemplos }) {
+  const data = await graphFetch(`${BASE}/${wabaId}/message_templates`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: nombre,
+      language: idioma,
+      category: categoria,
+      components: [{ type: 'BODY', text: cuerpo, example: { body_text: [ejemplos] } }],
+    }),
+  });
+  return { id: data.id, estado: data.status, categoria: data.category };
+}
+
+function envioConfigurado() {
+  return Boolean(config.meta.whatsappToken);
+}
+
+module.exports = { suscribirClientePorTelefono, estadoPlantilla, crearPlantilla, envioConfigurado };

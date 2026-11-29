@@ -27,6 +27,7 @@ const logs = require('../services/logService');
 const eventos = require('../services/eventosService');
 const aprendizajes = require('../services/aprendizajeService');
 const linksCompra = require('../services/linkCompraService');
+const carritos = require('../services/carritoService');
 const dashboard = require('../services/dashboardService');
 const metaAds = require('../services/metaAdsService');
 const mercadoPago = require('../services/mercadoPagoService');
@@ -910,6 +911,84 @@ router.post('/clientes/:clienteId/links-compra/config', resolveClienteAccess, h(
   ok(res, activo ? 'Venta Por Link Activada' : 'Venta Por Link Desactivada', { config: { activo } });
 }));
 
+// ── Carritos abandonados (Shopify → link de recuperación por mail y WhatsApp) ──
+
+const SIN_SQL_CARRITOS = 'Falta Correr El SQL De Carritos Abandonados';
+
+router.get('/clientes/:clienteId/carritos', resolveClienteAccess, h(async (req, res) => {
+  const cfg = await carritos.leerConfig(req.clienteId);
+  if (!cfg) return falla(res, 503, SIN_SQL_CARRITOS);
+  carritos.refrescarSiHaceFalta(req.clienteId, cfg);
+  const resultado = await carritos.listar(req.clienteId, { page: paginaDe(req), estado: req.query.estado, dias: req.query.dias });
+  res.json({
+    ...resultado,
+    config: carritos.configPublica(cfg),
+    sincronizando: carritos.sincronizando(req.clienteId),
+    envioMensajes: bot.envioHabilitado(),
+  });
+}));
+
+router.post('/clientes/:clienteId/carritos/config', resolveClienteAccess, h(async (req, res) => {
+  const actual = await carritos.leerConfig(req.clienteId);
+  if (!actual) return falla(res, 503, SIN_SQL_CARRITOS);
+  if (req.body?.activo === true && !actual.conectado) return falla(res, 409, 'Primero Conectá Tu Tienda De Shopify');
+  if (req.body?.activo === true && req.body?.email === false && req.body?.whatsapp === false) {
+    return falla(res, 400, 'Elegí Al Menos Un Canal: Mail O WhatsApp');
+  }
+  const cfg = await carritos.guardarConfig(req.clienteId, req.body || {});
+  const mensaje = cfg.activo && !actual.activo ? 'Recuperación De Carritos Activada'
+    : !cfg.activo && actual.activo ? 'Recuperación De Carritos Pausada'
+    : 'Configuración Guardada';
+  ok(res, mensaje, { config: carritos.configPublica(cfg) });
+}));
+
+// "Revisar ahora": copia de Shopify y manda los links que ya tocan (si está activa).
+router.post('/clientes/:clienteId/carritos/revisar', resolveClienteAccess, h(async (req, res) => {
+  const cfg = await carritos.leerConfig(req.clienteId);
+  if (!cfg) return falla(res, 503, SIN_SQL_CARRITOS);
+  if (!cfg.conectado) return falla(res, 409, 'Primero Conectá Tu Tienda De Shopify');
+  carritos.revisar(req.clienteId, { conEnvios: true }).catch(() => {});
+  ok(res, cfg.activo ? 'Revisando Carritos Y Mandando Los Links Pendientes' : 'Actualizando Carritos Desde Shopify', { sincronizando: true });
+}));
+
+router.post('/clientes/:clienteId/carritos/:id/enviar', resolveClienteAccess, h(async (req, res) => {
+  const cfg = await carritos.leerConfig(req.clienteId);
+  if (!cfg) return falla(res, 503, SIN_SQL_CARRITOS);
+  if (!bot.envioHabilitado()) return falla(res, 409, 'Envío De Mensajes Sin Configurar');
+  if (!cfg.email && !cfg.whatsapp) return falla(res, 400, 'Activá Al Menos Un Canal: Mail O WhatsApp');
+  const r = await carritos.enviarCarrito(req.clienteId, parseInt(req.params.id, 10), cfg, { manual: true, usuario: req.session.usuario.nombre || req.session.usuario.email });
+  eventos.emitir(req.clienteId, 'pedido');
+  if (r.estado === 'enviado') {
+    const canales = [r.emailEstado === 'enviado' && 'Mail', r.whatsappEstado === 'enviado' && 'WhatsApp'].filter(Boolean).join(' Y ');
+    return r.detalle ? aviso(res, `Link Enviado Por ${canales} (Con Avisos)`, r) : ok(res, `Link Enviado Por ${canales}`, r);
+  }
+  if (r.estado === 'no_disponible') return falla(res, 409, 'Este Carrito Ya Se Envió O Ya Compró');
+  if (r.estado === 'compro_solo') return aviso(res, 'No Se Envió: Ya Hizo Una Compra En Tu Tienda', r);
+  if (r.estado === 'sin_contacto') return aviso(res, 'No Se Envió: El Carrito No Tiene Email Ni WhatsApp', r);
+  if (r.estado === 'pendiente') return aviso(res, 'No Se Envió: La Plantilla De WhatsApp Todavía No Está Aprobada', r);
+  aviso(res, 'No Se Pudo Enviar El Link', r);
+}));
+
+router.get('/clientes/:clienteId/carritos/plantilla', resolveClienteAccess, h(async (req, res) => {
+  const cfg = await carritos.leerConfig(req.clienteId);
+  if (!cfg) return falla(res, 503, SIN_SQL_CARRITOS);
+  const estado = await carritos.estadoPlantilla(req.clienteId, cfg, { fresco: req.query.fresco === '1' });
+  res.json({ ...estado, texto: carritos.PLANTILLA.cuerpo });
+}));
+
+router.post('/clientes/:clienteId/carritos/plantilla', resolveClienteAccess, h(async (req, res) => {
+  const cfg = await carritos.leerConfig(req.clienteId);
+  if (!cfg) return falla(res, 503, SIN_SQL_CARRITOS);
+  try {
+    await carritos.crearPlantilla(req.clienteId, cfg);
+  } catch (err) {
+    console.warn(`[carritos] No se pudo crear la plantilla (cliente ${req.clienteId}):`, err.message);
+    return falla(res, 502, 'Meta No Aceptó La Plantilla', { detalle: err.message });
+  }
+  const estado = await carritos.estadoPlantilla(req.clienteId, cfg, { fresco: true });
+  ok(res, 'Plantilla Enviada A Revisión De Meta', { plantilla: { ...estado, texto: carritos.PLANTILLA.cuerpo } });
+}));
+
 // ── Dashboard (Shopify + Meta Ads + costos) ─────────────────────────────────
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -928,6 +1007,18 @@ router.get('/clientes/:clienteId/dashboard', resolveClienteAccess, h(async (req,
   if (dashboard.diasEntre(desde, hasta) > MAX_DIAS_DASHBOARD) return falla(res, 400, 'Elegí Un Rango De Hasta Un Año');
   res.set('Cache-Control', 'no-store');
   res.json(await dashboard.datos(req.clienteId, { desde, hasta }));
+}));
+
+// Movimientos detallados de una tarjeta (órdenes, gasto de Meta Ads o pagos de Mercado Pago).
+router.get('/clientes/:clienteId/dashboard/detalle', resolveClienteAccess, h(async (req, res) => {
+  const desde = fechaValida(req.query.desde);
+  const hasta = fechaValida(req.query.hasta);
+  if (!desde || !hasta || desde > hasta) return falla(res, 400, 'Revisá Las Fechas');
+  if (dashboard.diasEntre(desde, hasta) > MAX_DIAS_DASHBOARD) return falla(res, 400, 'Elegí Un Rango De Hasta Un Año');
+  const d = await dashboard.detalle(req.clienteId, { desde, hasta, fuente: String(req.query.fuente || '') });
+  if (!d) return falla(res, 400, 'Detalle Desconocido');
+  res.set('Cache-Control', 'no-store');
+  res.json(d);
 }));
 
 router.post('/clientes/:clienteId/dashboard/actualizar', resolveClienteAccess, h(async (req, res) => {

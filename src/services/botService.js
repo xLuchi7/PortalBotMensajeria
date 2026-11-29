@@ -45,8 +45,15 @@ function enviarMensaje({ clienteId, userId, texto, enviadoPor }) {
 
 // Plantilla aprobada por Meta, para avisos fuera de la ventana de 24 h
 // (endpoint /portal/plantilla del bot).
-function enviarPlantilla({ clienteId, userId, plantilla, idioma, parametros, texto, enviadoPor }) {
-  return llamar('/portal/plantilla', { clienteId, userId, plantilla, idioma, parametros, texto, enviadoPor });
+// nuevoChat: también a un número que nunca le escribió al negocio (ej. carrito
+// abandonado de Shopify); el bot solo lo acepta con BOT_API_TOKEN.
+function enviarPlantilla({ clienteId, userId, plantilla, idioma, parametros, texto, enviadoPor, nuevoChat = false }) {
+  return llamar('/portal/plantilla', { clienteId, userId, plantilla, idioma, parametros, texto, enviadoPor, nuevoChat });
 }
 
-module.exports = { envioHabilitado, enviarMensaje, enviarPlantilla };
+// Mail a nombre del negocio (sale de la cuenta de Gmail del bot, endpoint /portal/email).
+function enviarEmail({ clienteId, para, asunto, html, texto, remitente, responderA }) {
+  return llamar('/portal/email', { clienteId, para, asunto, html, texto, remitente, responderA });
+}
+
+module.exports = { envioHabilitado, enviarMensaje, enviarPlantilla, enviarEmail };

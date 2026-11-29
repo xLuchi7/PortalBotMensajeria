@@ -37,7 +37,8 @@ module.exports = {
   },
   shopify: {
     apiVersion: process.env.SHOPIFY_API_VERSION || '2026-10',
-    scopes: process.env.SHOPIFY_SCOPES || 'read_products,read_inventory,read_orders,write_orders',
+    // read_customers: el email y el teléfono de los carritos abandonados.
+    scopes: process.env.SHOPIFY_SCOPES || 'read_products,read_inventory,read_orders,write_orders,read_customers',
     // Opcional (32 bytes hex). Si no está, la clave se deriva de SESSION_SECRET.
     tokenEncKey: process.env.TOKEN_ENC_KEY,
   },

@@ -11,6 +11,7 @@ import Chats from './pages/Chats.jsx';
 import Consultas from './pages/Consultas.jsx';
 import Pedidos from './pages/Pedidos.jsx';
 import LinksCompra from './pages/LinksCompra.jsx';
+import Carritos from './pages/Carritos.jsx';
 import Articulos from './pages/Articulos.jsx';
 import ArticuloForm from './pages/ArticuloForm.jsx';
 import Negocio from './pages/Negocio.jsx';
@@ -75,6 +76,7 @@ export default function App() {
           <Route path="consultas" element={<Consultas />} />
           <Route path="pedidos" element={<Pedidos />} />
           <Route path="links-compra" element={<LinksCompra />} />
+          <Route path="carritos-abandonados" element={<Carritos />} />
           <Route path="articulos" element={<Articulos />} />
           <Route path="articulos/nuevo" element={<ArticuloForm />} />
           <Route path="articulos/:id/editar" element={<ArticuloForm />} />

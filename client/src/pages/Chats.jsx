@@ -106,7 +106,7 @@ export default function Chats({ modo = 'chats' }) {
         <div className="bot-banner">
           <Icon name="power" />
           <div><strong>El bot está apagado para todos los chats.</strong> Nadie está recibiendo respuestas automáticas.</div>
-          <Link to={`/clientes/${clienteId}/negocio`} className="btn btn-outline">Encenderlo en Mi Negocio</Link>
+          <Link to={`/clientes/${clienteId}/configuracion-ia`} className="btn btn-outline">Encenderlo en Configuración IA</Link>
         </div>
       )}
 
@@ -544,7 +544,7 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, onC
         />
       </header>
       {botGeneralApagado && (
-        <div className="chat-aviso"><Icon name="power" /> El bot está apagado en general: no responde en ningún chat, tampoco en este. <Link to={`/clientes/${clienteId}/negocio`}>Encenderlo</Link></div>
+        <div className="chat-aviso"><Icon name="power" /> El bot está apagado en general: no responde en ningún chat, tampoco en este. <Link to={`/clientes/${clienteId}/configuracion-ia`}>Encenderlo</Link></div>
       )}
       {chat.revisionHumana && (
         <div className="chat-revision" role="alert">

@@ -30,8 +30,7 @@ const GRUPOS = [
     { ruta: 'articulos', label: 'Artículos', icono: 'package' },
   ] },
   { titulo: 'Configuración', items: [
-    { ruta: 'negocio', label: 'Mi Negocio', icono: 'fileText' },
-    { ruta: 'aprendizajes', label: 'Aprendizajes', icono: 'sparkles' },
+    { ruta: 'configuracion-ia', label: 'Configuración IA', icono: 'sparkles' },
     { ruta: 'integraciones', label: 'Integraciones', icono: 'plug' },
   ] },
 ];
@@ -44,7 +43,7 @@ const CLAVE_COMPACTO = 'portal.menuCompacto';
 
 // Datos del Cliente que se está viendo (nombre y estado del bot): los usan el
 // menú y varias páginas. setCliente permite actualizarlo sin volver a pedirlo
-// (por ejemplo al prender o apagar el bot en Mi Negocio).
+// (por ejemplo al prender o apagar el bot en Configuración IA).
 const ClienteContext = createContext({ cliente: null, setCliente: () => {}, recargarCliente: () => {} });
 
 export function useCliente() {
@@ -177,9 +176,9 @@ export default function Layout() {
           {/* El negocio que se está viendo y, debajo, el widget con el estado del bot. */}
           {clienteId && (
             <div className="sidebar-negocio">
-              <Link to={`${base}/negocio`} className="sidebar-negocio-link"
+              <Link to={`${base}/configuracion-ia`} className="sidebar-negocio-link"
                     data-tip={nombreNegocio || 'Tu negocio'}
-                    title={compacto ? undefined : `${nombreNegocio || 'Tu negocio'} · Ver Mi Negocio`}>
+                    title={compacto ? undefined : `${nombreNegocio || 'Tu negocio'} · Ver Configuración IA`}>
                 <span className="sidebar-negocio-avatar">
                   {nombreNegocio ? iniciales(nombreNegocio) : '…'}
                 </span>
@@ -271,7 +270,7 @@ export default function Layout() {
 // ── Widget del bot ──────────────────────────────────────────────────────────
 
 // Abajo del menú: estado del asistente con un interruptor para prenderlo o
-// apagarlo sin ir a Mi Negocio. Apagarlo pide confirmación porque deja de
+// apagarlo sin ir a Configuración IA. Apagarlo pide confirmación porque deja de
 // responder a todos los chats.
 function WidgetBot({ cliente, setCliente, clienteId }) {
   const avisar = useAvisar();

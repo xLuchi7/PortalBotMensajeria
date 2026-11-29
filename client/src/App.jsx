@@ -14,8 +14,7 @@ import LinksCompra from './pages/LinksCompra.jsx';
 import Carritos from './pages/Carritos.jsx';
 import Articulos from './pages/Articulos.jsx';
 import ArticuloForm from './pages/ArticuloForm.jsx';
-import Negocio from './pages/Negocio.jsx';
-import Aprendizajes from './pages/Aprendizajes.jsx';
+import ConfiguracionIA from './pages/ConfiguracionIA.jsx';
 import Integraciones from './pages/Integraciones.jsx';
 import Logs from './pages/Logs.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -80,8 +79,9 @@ export default function App() {
           <Route path="articulos" element={<Articulos />} />
           <Route path="articulos/nuevo" element={<ArticuloForm />} />
           <Route path="articulos/:id/editar" element={<ArticuloForm />} />
-          <Route path="negocio" element={<Negocio />} />
-          <Route path="aprendizajes" element={<Aprendizajes />} />
+          <Route path="configuracion-ia" element={<ConfiguracionIA />} />
+          <Route path="negocio" element={<Navigate to="../configuracion-ia" replace />} />
+          <Route path="aprendizajes" element={<Navigate to="../configuracion-ia#aprendizajes" replace />} />
           <Route path="integraciones" element={<Integraciones />} />
         </Route>
 

@@ -244,7 +244,68 @@ stub('src/services/inicioService.js', {
       revisionChats: [],
     };
   },
-  async resumen() { throw new Error('inicioService.resumen sin stub en fake-server'); },
+  // Resumen de Inicio con datos fijos (ventas del bot = links pagados).
+  async resumen(clienteId, dias) {
+    dias = dias === 30 ? 30 : 7;
+    const hoy = new Date();
+    const serie = Array.from({ length: dias }, (_, i) => {
+      const d = new Date(hoy); d.setUTCDate(d.getUTCDate() - (dias - 1 - i));
+      return { dia: d.toISOString().slice(0, 10), chats: 3 + (i % 4), respuestas: 10 + i, ventas: i % 3 === 0 ? 1 : 0, vendido: i % 3 === 0 ? 2055 : 0, nuevos: i % 2, consultas: 2 };
+    });
+    const ahora = new Date().toISOString();
+    return {
+      dias, periodos: [7, 30], hoy: { chats: 3, respuestasBot: 12 }, desde: '2026-01-01',
+      conVentas: clienteId === 1, intenciones: { cantidad: 1, monto: 890 },
+      kpis: { chats: { valor: 25, previo: 20 }, respuestasBot: { valor: 120, previo: 90 }, ventas: { valor: 3, previo: 1 },
+              vendido: { valor: 6165, previo: 2055 }, consultas: { valor: 14, previo: 10 }, nuevos: { valor: 6, previo: 4 } },
+      velocidad: { segundos: 8, muestras: 40 }, serie,
+      calor: Array.from({ length: 7 }, () => Array(24).fill(1)),
+      atencion: {
+        reclamos: { total: 0, items: [] },
+        porCobrar: { total: 1, items: [{ id: 3, userId: '59899111222', nombre: null, numero: '+598 99 111 222', monto: 4915, orden: '#1041', fecha: ahora }] },
+        sinResponder: { total: 0, items: [] },
+      },
+      actividad: [
+        { tipo: 'venta', id: '4', userId: '59894422029', nombre: 'Ana', detalle: 'pagado', monto: 2055, articulo: '#1042', fecha: ahora },
+        { tipo: 'link', id: '2', userId: '59899333444', nombre: 'Martín', detalle: 'enviado', monto: 890, fecha: ahora },
+      ],
+      ultimoMensaje: null,
+    };
+  },
+});
+
+// Dashboard: sin syncs reales (index.js arranca la copia horaria de órdenes).
+stub('src/services/dashboardService.js', {
+  async datos() { throw new Error('dashboardService.datos sin stub en fake-server'); },
+  async detalle() { return { filas: [] }; },
+  async actualizar() {}, async guardarConfig() {}, programarSync() {}, async sincronizarOrdenes() { return 0; },
+  iniciarSyncPeriodica() {}, async sincronizarMeta() {}, async sincronizarMp() {},
+  diasEntre: (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000),
+});
+// Pedidos Shopify (cliente 1): copia de órdenes de la tienda; la #1042 vino de un link del bot.
+const ordenesShopify = [
+  { id: '9001', nombre: '#1042', total: 2055, reembolsado: 0, unidades: 1, estado: 'pagado', estadoPago: 'PAID', estadoEnvio: 'FULFILLED', canal: 'web', moneda: 'UYU', linkId: 4, userId: '59894422029', linkEstado: 'pagado', contactoNombre: 'Ana', fecha: '27/11/2026, 16:53', items: [{ nombre: 'Estaca Solar Premium x4 - 8 LEDs cálidas', cantidad: 1, total: 1970 }] },
+  { id: '9000', nombre: '#1041', total: 4915, reembolsado: 0, unidades: 3, estado: 'pendiente', estadoPago: 'PENDING', estadoEnvio: 'UNFULFILLED', canal: 'web', moneda: 'UYU', linkId: 3, userId: '59899111222', linkEstado: 'comprado', contactoNombre: null, fecha: '26/11/2026, 11:20', items: [{ nombre: 'Estaca Solar Premium x4 - 8 LEDs cálidas', cantidad: 2, total: 3940 }, { nombre: 'Guirnalda LED 10 m', cantidad: 1, total: 890 }] },
+  { id: '8998', nombre: '#1038', total: 3200, reembolsado: 0, unidades: 2, estado: 'pagado', estadoPago: 'PAID', estadoEnvio: 'UNFULFILLED', canal: 'pos', moneda: 'UYU', linkId: null, userId: null, linkEstado: null, contactoNombre: null, fecha: '19/11/2026, 10:05', items: [{ nombre: 'Guirnalda LED 10 m', cantidad: 2, total: 1780 }] },
+  { id: '8997', nombre: '#1037', total: 1970, reembolsado: 1970, unidades: 1, estado: 'cancelado', estadoPago: 'REFUNDED', estadoEnvio: 'UNFULFILLED', canal: 'web', moneda: 'UYU', linkId: null, userId: null, linkEstado: null, contactoNombre: null, fecha: '18/11/2026, 18:40', items: [{ nombre: 'Estaca Solar Premium x4 - 8 LEDs cálidas', cantidad: 1, total: 1970 }] },
+];
+stub('src/services/pedidoShopifyService.js', {
+  async listar(clienteId, { page = 1, estado = null, buscar = null } = {}) {
+    const todos = clienteId === 1 ? ordenesShopify : [];
+    const rows = todos.filter(o => (!estado || (estado === 'bot' ? o.linkId : o.estado === estado))
+      && (!buscar || o.nombre.includes(buscar) || o.items.some(i => i.nombre.toLowerCase().includes(buscar.toLowerCase()))));
+    const vivos = todos.filter(o => o.estado !== 'cancelado');
+    return {
+      resumen: {
+        pedidos: todos.length, pagados: todos.filter(o => o.estado === 'pagado').length, pendientes: todos.filter(o => o.estado === 'pendiente').length,
+        cancelados: todos.filter(o => o.estado === 'cancelado').length, delBot: todos.filter(o => o.linkId).length,
+        facturado: vivos.reduce((s, o) => s + o.total - o.reembolsado, 0), unidades: vivos.reduce((s, o) => s + o.unidades, 0),
+        facturadoBot: vivos.filter(o => o.linkEstado === 'pagado').reduce((s, o) => s + o.total, 0), moneda: 'UYU', filtrados: rows.length,
+      },
+      rows, page, pageSize: 25, total: rows.length, totalPages: 1,
+      sync: clienteId === 1 ? { ultimaSync: new Date(Date.now() - 20 * 60000).toISOString(), error: null, primeraFecha: '2025-11-29' } : null,
+    };
+  },
 });
 
 // Alta de Clientes: sin esto se llamaba a la API real de Meta con el token del .env.
@@ -403,6 +464,8 @@ stub('src/services/linkCompraService.js', {
         montoLinks: todos.reduce((s, l) => s + l.total, 0),
         montoPagado: pagados.reduce((s, l) => s + (l.totalCompra ?? l.total), 0),
         montoPendiente: todos.filter(l => l.estado === 'comprado').reduce((s, l) => s + (l.totalCompra ?? l.total), 0),
+        montoSinComprar: todos.filter(l => l.estado === 'enviado').reduce((s, l) => s + l.total, 0),
+        clientesPagaron: new Set(pagados.map(l => l.userId)).size,
         filtrados: rows.length,
       },
       rows, page, pageSize: 20, total: rows.length, totalPages: 1,

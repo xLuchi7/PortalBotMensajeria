@@ -14,7 +14,6 @@ import { iniciales, numero, plata, plural, tono } from '../lib/format.js';
 const DIAS_SEMANA = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const DIAS_CALOR = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const DIAS_CALOR_LARGO = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
-const ESTADO_PEDIDO = { pendiente: 'Pendiente', confirmado: 'Confirmado', entregado: 'Entregado', cancelado: 'Cancelado', reclamado: 'Reclamado', solucionado: 'Solucionado' };
 const MINUTOS_POR_RESPUESTA = 1; // estimación conservadora para "tiempo ahorrado"
 
 const entero = n => Math.round(n).toLocaleString('es-AR');
@@ -26,10 +25,10 @@ const METRICAS = {
            ayuda: 'Personas distintas que escribieron en el período.' },
   respuestasBot: { label: 'Respuestas del bot', icono: 'bot', serie: 'respuestas', formato: entero, eje: entero,
                    ayuda: 'Mensajes que el bot contestó solo, sin que intervengas.' },
-  pedidos: { label: 'Pedidos', icono: 'truck', serie: 'pedidos', formato: entero, eje: entero,
-             ayuda: 'Pedidos que se armaron por WhatsApp en el período.' },
+  ventas: { label: 'Ventas del bot', corto: 'Ventas', icono: 'checkCircle', serie: 'ventas', formato: entero, eje: entero,
+            ayuda: 'Compras pagadas con el link que mandó el bot. Los links sin comprar no cuentan.' },
   vendido: { label: 'Vendido por el bot', corto: 'Vendido', icono: 'wallet', serie: 'vendido', formato: plata, eje: compacto,
-             ayuda: 'Suma de los pedidos del período, sin contar los cancelados.' },
+             ayuda: 'Plata que entró por las ventas pagadas del bot en el período.' },
   nuevos: { label: 'Contactos nuevos', icono: 'userPlus', serie: 'nuevos', formato: entero, eje: entero,
             ayuda: 'Números que le escribieron a tu negocio por primera vez.' },
   consultas: { label: 'Productos consultados', corto: 'Consultas', icono: 'search', serie: 'consultas', formato: entero, eje: entero,
@@ -49,10 +48,11 @@ export default function Inicio() {
 
   if (error && !data) return <ErrorCarga error={error} onReintentar={reload} />;
 
-  // Sin pedidos nunca, las tarjetas de Pedidos y Vendido quedarían en 0: se
-  // muestran Contactos nuevos y Productos consultados hasta que haya pedidos.
-  const tarjetas = data && !data.conPedidos ? ['chats', 'respuestasBot', 'nuevos', 'consultas'] : ['chats', 'respuestasBot', 'pedidos', 'vendido'];
-  const metricasGrafico = data && !data.conPedidos ? ['chats', 'respuestasBot', 'consultas'] : ['chats', 'respuestasBot', 'pedidos', 'vendido'];
+  // Sin ningún link de compra nunca (sin Shopify o recién conectado), las
+  // tarjetas de ventas quedarían en 0: se muestran Contactos nuevos y Productos
+  // consultados hasta que el bot mande el primero.
+  const tarjetas = data && !data.conVentas ? ['chats', 'respuestasBot', 'nuevos', 'consultas'] : ['vendido', 'ventas', 'chats', 'respuestasBot'];
+  const metricasGrafico = data && !data.conVentas ? ['chats', 'respuestasBot', 'consultas'] : ['vendido', 'ventas', 'chats', 'respuestasBot'];
 
   // Si el asistente arrancó dentro del período, no hay período anterior con qué
   // comparar: se ocultan las variaciones y los mini-gráficos, y el gráfico
@@ -91,6 +91,16 @@ export default function Inicio() {
                comparado={sinHistoria ? null : `los ${dias} días anteriores`} />
         ))}
       </div>
+
+      {data?.conVentas && data.intenciones?.cantidad > 0 && (
+        <Link to={`${base}/ventas-bot?estado=enviado`} className="inicio-intenciones">
+          <span className="inicio-intenciones-icono"><Icon name="shoppingCart" /></span>
+          <span>
+            Además, el bot dejó <strong>{data.intenciones.cantidad} {plural(data.intenciones.cantidad, 'intención', 'intenciones')} de compra</strong> por <strong>{plata(data.intenciones.monto)}</strong> {periodo}: clientes que recibieron el carrito armado y todavía no compraron.
+          </span>
+          <Icon name="arrowRight" className="inicio-intenciones-flecha" />
+        </Link>
+      )}
 
       <div className="inicio-grid">
         <Grafico serie={data ? (recorte ? data.serie.filter(s => s.dia >= recorte) : data.serie) : null}
@@ -167,6 +177,7 @@ function Hero({ cliente, data, periodo, base }) {
   const ultimo = data?.ultimoMensaje;
   const fuera = data ? fueraDeHorario(data.calor) : null;
   const respuestas = data?.kpis.respuestasBot.valor ?? 0;
+  const vendido = data?.kpis.vendido.valor ?? 0;
 
   return (
     <section className="inicio-hero">
@@ -190,6 +201,13 @@ function Hero({ cliente, data, periodo, base }) {
         <div className="hero-valor">
           <span className="hero-valor-titulo">Tu asistente {periodo}</span>
           <ul className="hero-valor-items">
+            {vendido > 0 && (
+              <li title="Ventas pagadas con el link de compra que mandó el bot.">
+                <span className="hero-valor-icono"><Icon name="wallet" /></span>
+                <strong>{plata(vendido)}</strong>
+                <small>que vendió por vos ({data.kpis.ventas.valor} {plural(data.kpis.ventas.valor, 'venta', 'ventas')})</small>
+              </li>
+            )}
             <li title="Tiempo típico entre que el cliente escribe y el bot le contesta (la mediana).">
               <span className="hero-valor-icono"><Icon name="clock" /></span>
               <strong>{!data ? '…' : data.velocidad ? segundos(data.velocidad.segundos) : '—'}</strong>
@@ -565,8 +583,8 @@ function Atencion({ atencion, base, botApagado }) {
       </section>
     );
   }
-  const { sinResponder, reclamos, pendientes } = atencion;
-  const total = sinResponder.total + reclamos.total + pendientes.total;
+  const { sinResponder, reclamos, porCobrar } = atencion;
+  const total = sinResponder.total + reclamos.total + porCobrar.total;
 
   return (
     <section className="card inicio-card atencion-card">
@@ -579,7 +597,7 @@ function Atencion({ atencion, base, botApagado }) {
         <div className="atencion-ok">
           <span><Icon name="checkCircle" /></span>
           <strong>Todo al día</strong>
-          <p>No hay chats esperando respuesta, reclamos ni pedidos por confirmar.</p>
+          <p>No hay chats esperando respuesta, reclamos ni compras esperando el pago.</p>
         </div>
       ) : (
         <div className="atencion-lista">
@@ -635,21 +653,24 @@ function Atencion({ atencion, base, botApagado }) {
             </div>
           )}
 
-          {pendientes.total > 0 && (
+          {porCobrar.total > 0 && (
             <div className="atencion-grupo">
-              <Link to={`${base}/pedidos`} className="atencion-titulo tono-ambar">
+              <Link to={`${base}/ventas-bot?estado=comprado`} className="atencion-titulo tono-ambar">
                 <span className="atencion-icono"><Icon name="clock" /></span>
-                <span><strong>{pendientes.total} {plural(pendientes.total, 'pedido')}</strong> por confirmar</span>
+                <span><strong>{porCobrar.total} {plural(porCobrar.total, 'compra')}</strong> del bot {plural(porCobrar.total, 'espera', 'esperan')} el pago</span>
+                <span className="atencion-ayuda" title="Compraron con el link del bot y Shopify todavía no registra el pago. Cuentan como venta cuando se paguen.">
+                  <Icon name="info" />
+                </span>
                 <Icon name="arrowRight" className="atencion-flecha" />
               </Link>
               <ul>
-                {pendientes.items.map(i => (
+                {porCobrar.items.map(i => (
                   <li key={i.id}>
-                    <Link to={`${base}/pedidos`}>
+                    <Link to={`${base}/chats?chat=${encodeURIComponent(i.userId)}`}>
                       <Avatar item={i} />
                       <span className="atencion-item-texto">
-                        <strong>Pedido #{i.id}</strong>
-                        <small>{i.nombre || i.numero}</small>
+                        <strong>{i.nombre || i.numero}</strong>
+                        <small>{i.orden ? `Pedido ${i.orden}` : 'Compra con link del bot'}</small>
                       </span>
                       <span className="atencion-monto">{plata(i.monto)}</span>
                     </Link>
@@ -715,10 +736,14 @@ function Actividad({ items, base }) {
             }
             const quien = a.nombre || numero(a.userId);
             let icono, tonoItem, texto, link;
-            if (a.tipo === 'pedido') {
-              icono = 'truck'; tonoItem = a.detalle === 'cancelado' ? 'gris' : 'violeta'; link = `${base}/pedidos`;
-              texto = <><strong>{quien}</strong> hizo el pedido <strong>#{a.id}</strong>{a.monto ? <> por <strong>{plata(a.monto)}</strong></> : null}
-                <span className={`badge badge-${a.detalle} actividad-badge`}>{ESTADO_PEDIDO[a.detalle] || a.detalle}</span></>;
+            if (a.tipo === 'venta') {
+              icono = 'wallet'; tonoItem = 'verde'; link = `${base}/ventas-bot?estado=pagado`;
+              texto = <><strong>{quien}</strong> pagó <strong>{plata(a.monto)}</strong>{a.articulo ? <> (pedido {a.articulo})</> : null}
+                <span className="badge badge-success actividad-badge">Venta del bot</span></>;
+            } else if (a.tipo === 'link') {
+              icono = 'shoppingCart'; tonoItem = a.detalle === 'cancelado' ? 'gris' : 'violeta'; link = `${base}/ventas-bot`;
+              texto = <>El bot le armó el carrito a <strong>{quien}</strong>{a.monto ? <> por <strong>{plata(a.monto)}</strong></> : null}
+                {a.detalle === 'enviado' && <span className="actividad-nota">intención de compra</span>}</>;
             } else if (a.tipo === 'reclamo') {
               icono = 'alertTriangle'; tonoItem = 'rojo'; link = `${base}/reclamos`;
               texto = <><strong>{quien}</strong> hizo un reclamo{a.detalle ? <>: <em>{a.detalle}</em></> : null}</>;

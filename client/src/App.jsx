@@ -10,7 +10,8 @@ import InicioCliente from './pages/Inicio.jsx';
 import Chats from './pages/Chats.jsx';
 import Consultas from './pages/Consultas.jsx';
 import Pedidos from './pages/Pedidos.jsx';
-import LinksCompra from './pages/LinksCompra.jsx';
+import PedidosShopify from './pages/PedidosShopify.jsx';
+import VentasBot from './pages/VentasBot.jsx';
 import Carritos from './pages/Carritos.jsx';
 import Articulos from './pages/Articulos.jsx';
 import ArticuloForm from './pages/ArticuloForm.jsx';
@@ -73,8 +74,11 @@ export default function App() {
           <Route path="reclamos" element={<Chats modo="reclamos" key="reclamos" />} />
           <Route path="escalamientos" element={<Navigate to="../reclamos" replace />} />
           <Route path="consultas" element={<Consultas />} />
+          {/* Pedidos que armaba el bot antes de la venta por link: fuera del menú, se llega desde Integraciones. */}
           <Route path="pedidos" element={<Pedidos />} />
-          <Route path="links-compra" element={<LinksCompra />} />
+          <Route path="pedidos-shopify" element={<PedidosShopify />} />
+          <Route path="ventas-bot" element={<VentasBot />} />
+          <Route path="links-compra" element={<Navigate to="../ventas-bot" replace />} />
           <Route path="carritos-abandonados" element={<Carritos />} />
           <Route path="articulos" element={<Articulos />} />
           <Route path="articulos/nuevo" element={<ArticuloForm />} />

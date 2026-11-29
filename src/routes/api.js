@@ -27,6 +27,7 @@ const logs = require('../services/logService');
 const eventos = require('../services/eventosService');
 const aprendizajes = require('../services/aprendizajeService');
 const linksCompra = require('../services/linkCompraService');
+const pedidosShopify = require('../services/pedidoShopifyService');
 const carritos = require('../services/carritoService');
 const dashboard = require('../services/dashboardService');
 const metaAds = require('../services/metaAdsService');
@@ -894,7 +895,25 @@ router.post('/clientes/:clienteId/pedidos/:id/shopify/reintentar', resolveClient
   aviso(res, 'Este Pedido No Se Puede Enviar A Shopify Todavía');
 }));
 
-// ── Links de compra (el bot manda el checkout de Shopify con el carrito armado) ──
+// ── Pedidos Shopify (histórico de la tienda, copia de dashboardService) ─────
+
+router.get('/clientes/:clienteId/pedidos-shopify', resolveClienteAccess, h(async (req, res) => {
+  const conexion = await shopify.obtenerConexionActiva(req.clienteId);
+  const resultado = await pedidosShopify.listar(req.clienteId, {
+    page: paginaDe(req), dias: req.query.dias, estado: String(req.query.estado || ''), buscar: req.query.q ? String(req.query.q) : null,
+  });
+  res.json({ ...resultado, shopDomain: conexion?.shopDomain || null, conectado: Boolean(conexion) });
+}));
+
+// Trae lo nuevo ahora (en segundo plano): al terminar avisa 'pedido' por SSE y la página se recarga.
+router.post('/clientes/:clienteId/pedidos-shopify/actualizar', resolveClienteAccess, h(async (req, res) => {
+  if (!(await shopify.obtenerConexionActiva(req.clienteId))) return falla(res, 409, 'Primero Conectá Tu Tienda De Shopify');
+  dashboard.sincronizarOrdenes(req.clienteId)
+    .catch(err => console.warn(`[pedidos-shopify] Actualización manual (cliente ${req.clienteId}) falló:`, err.message));
+  ok(res, 'Actualizando Pedidos De Shopify');
+}));
+
+// ── Ventas del bot (links de compra: el bot manda el checkout de Shopify con el carrito armado) ──
 
 router.get('/clientes/:clienteId/links-compra', resolveClienteAccess, h(async (req, res) => {
   const [resultado, config, conexion] = await Promise.all([

@@ -3,6 +3,7 @@ const shopify = require('./shopifyClient');
 const bot = require('./botService');
 const meta = require('./metaService');
 const eventos = require('./eventosService');
+const clientes = require('./clienteService');
 const { armarEmail } = require('./carritoEmail');
 
 // Carritos abandonados de Shopify (checkouts donde la persona dejó sus datos y no
@@ -171,9 +172,37 @@ function tienePermisoClientes(scopes) {
   return /\b(read|write)_customers\b/.test(scopes || '');
 }
 
+// Los scopes guardados son los del primer OAuth (el refresh devuelve los mismos):
+// si después se aprueba una versión de la app con permisos nuevos, no se enteran.
+// Por eso se le pregunta a Shopify qué permisos tiene el token ahora.
+const QUERY_SCOPES = '{ currentAppInstallation { accessScopes { handle } } }';
+const SCOPES_CACHE_MS = 10 * 60 * 1000;
+const scopesCache = new Map(); // clienteId -> { hasta, scopes }
+const conClientesAntes = new Map(); // clienteId -> si la última copia trajo los datos de clientes
+
+async function scopesVivos(clienteId, cfg) {
+  // Recién reconectada (el OAuth guarda los scopes nuevos): no hace falta preguntar.
+  if (tienePermisoClientes(cfg.scopes)) return cfg.scopes;
+  const c = scopesCache.get(clienteId);
+  if (c && c.hasta > Date.now()) return c.scopes;
+  try {
+    const d = await shopify.graphql(clienteId, QUERY_SCOPES);
+    const scopes = (d.currentAppInstallation?.accessScopes || []).map(s => s.handle).join(',');
+    scopesCache.set(clienteId, { hasta: Date.now() + SCOPES_CACHE_MS, scopes });
+    return scopes;
+  } catch (err) {
+    if (err instanceof shopify.ShopifyAuthError) throw err;
+    return cfg.scopes;
+  }
+}
+
+function esAccesoDenegado(err) {
+  return /access.?denied|protected customer data|not approved to access|ACCESS_DENIED/i.test(String(err?.message || err || ''));
+}
+
 function mensajeError(err) {
   const m = String(err?.message || err || 'Error desconocido');
-  if (/access.?denied|protected customer data|not approved to access|ACCESS_DENIED/i.test(m)) {
+  if (esAccesoDenegado(m)) {
     return 'Shopify no deja leer los datos de los clientes de los carritos. En la configuración de la app de Shopify (Dev Dashboard → Versiones → Protected customer data) pedí acceso a nombre, email, teléfono y dirección, y volvé a conectar la tienda.';
   }
   if (err instanceof shopify.ShopifyAuthError) return m;
@@ -189,8 +218,11 @@ async function guardarCarritos(clienteId, filas) {
 
 // Copia de Shopify los carritos que cambiaron desde la última vez.
 async function sincronizar(clienteId, cfg) {
-  const conClientes = tienePermisoClientes(cfg.scopes);
-  const desde = cfg.cursorSync && Number.isFinite(Date.parse(cfg.cursorSync))
+  let conClientes = tienePermisoClientes(await scopesVivos(clienteId, cfg));
+  // Recién llega el permiso de clientes (o primera vuelta desde el deploy): se
+  // vuelve a copiar todo el período para completar el email de los carritos viejos.
+  const completar = conClientes && conClientesAntes.get(clienteId) !== true;
+  const desde = !completar && cfg.cursorSync && Number.isFinite(Date.parse(cfg.cursorSync))
     ? new Date(Date.parse(cfg.cursorSync) - HORA_MS)
     : new Date(Date.now() - DIAS_PRIMERA_SYNC * 24 * HORA_MS);
   const query = `updated_at:>='${desde.toISOString()}'`;
@@ -199,7 +231,17 @@ async function sincronizar(clienteId, cfg) {
   let cursor = cfg.cursorSync || null;
   let copiados = 0;
   for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
-    const data = await shopify.graphql(clienteId, queryCarritos(conClientes), { first: 50, after, query });
+    let data;
+    try {
+      data = await shopify.graphql(clienteId, queryCarritos(conClientes), { first: 50, after, query });
+    } catch (err) {
+      // Tiene el scope pero no el acceso a "Protected customer data": se copia sin email.
+      if (!conClientes || !esAccesoDenegado(err)) throw err;
+      console.warn(`[carritos] Cliente ${clienteId}: Shopify no deja leer los clientes (${err.message}); sigo sin email.`);
+      conClientes = false;
+      scopesCache.set(clienteId, { hasta: Date.now() + SCOPES_CACHE_MS, scopes: '' });
+      data = await shopify.graphql(clienteId, queryCarritos(false), { first: 50, after, query });
+    }
     const con = data.abandonedCheckouts;
     const filas = con.nodes.map(aFila).filter(f => f.checkoutId && f.creadoEn);
     if (filas.length) await guardarCarritos(clienteId, filas);
@@ -210,6 +252,7 @@ async function sincronizar(clienteId, cfg) {
     if (!con.pageInfo.hasNextPage) break;
     after = con.pageInfo.endCursor;
   }
+  conClientesAntes.set(clienteId, conClientes);
   await revisarCompras(clienteId);
   return { cursor, copiados };
 }
@@ -291,6 +334,13 @@ function textoPlantilla(parametros) {
   return PLANTILLA.cuerpo.replace(/\{\{(\d)\}\}/g, (_, n) => parametros[Number(n) - 1] ?? '');
 }
 
+async function esNumeroDelNegocio(clienteId, whatsapp) {
+  const cli = await clientes.obtenerCliente(clienteId).catch(() => null);
+  const propio = String(cli?.telefono || '').replace(/\D/g, '');
+  const sin9 = n => n.replace(/^549/, '54');
+  return Boolean(propio) && sin9(propio) === sin9(String(whatsapp));
+}
+
 function nombreTienda(cfg) {
   return cfg.nombreTienda || cfg.razonSocial || 'nuestra tienda';
 }
@@ -351,6 +401,8 @@ async function enviarCarrito(clienteId, id, cfg, { manual = false, usuario = nul
     }
     if (cfg.whatsapp) {
       if (!c.whatsapp) detalles.push('Sin teléfono válido para WhatsApp');
+      // WhatsApp no deja que un número se mande un mensaje a sí mismo (Meta responde "(#100) Invalid parameter").
+      else if (await esNumeroDelNegocio(clienteId, c.whatsapp)) detalles.push('El teléfono del carrito es el mismo WhatsApp del negocio');
       else {
         const parametros = [nombre || 'de nuevo', tienda, c.url].map(p => String(p).replace(/\s*\n\s*/g, ' '));
         const w = await bot.enviarPlantilla({
@@ -494,7 +546,7 @@ async function leerConfig(clienteId) {
     razonSocial: f.razonSocial,
     clienteEmail: f.clienteEmail,
     wabaId: f.wabaId,
-    scopes: f.scopes,
+    scopes: [f.scopes, scopesCache.get(clienteId)?.scopes].filter(Boolean).join(','),
     activo: Boolean(f.activo),
     email: Boolean(f.email),
     whatsapp: Boolean(f.whatsapp),

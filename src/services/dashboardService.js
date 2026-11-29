@@ -34,7 +34,7 @@ const QUERY_ORDENES = `
     orders(first: ${ORDENES_POR_PAGINA}, after: $after, query: $q, sortKey: UPDATED_AT) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        id name createdAt updatedAt cancelledAt test sourceName tags displayFinancialStatus currencyCode
+        id name createdAt updatedAt cancelledAt test sourceName tags displayFinancialStatus displayFulfillmentStatus currencyCode
         customAttributes { key value }
         totalPriceSet { ${DINERO} }
         subtotalPriceSet { ${DINERO} }
@@ -126,6 +126,7 @@ async function aOrden(clienteId, o) {
     canal: o.sourceName ? String(o.sourceName).slice(0, 100) : null,
     esWhatsapp: esWhatsapp(o) ? 1 : 0,
     moneda: o.currencyCode || null,
+    estadoEnvio: o.displayFulfillmentStatus ? String(o.displayFulfillmentStatus).slice(0, 30) : null,
     items,
   };
 }
@@ -214,6 +215,29 @@ function programarSync(clienteId) {
   }, ESPERA_WEBHOOK_MS);
   t.unref?.();
   programadas.set(clienteId, t);
+}
+
+// Copia de órdenes cada hora en todas las tiendas conectadas, aunque nadie abra
+// el Dashboard: la usa la página Pedidos Shopify. Es incremental (solo lo que
+// cambió desde el cursor), así que una vuelta sin novedades es una consulta.
+const SYNC_PERIODICA_MS = 60 * 60 * 1000;
+function iniciarSyncPeriodica() {
+  let corriendo = false;
+  const vuelta = async () => {
+    if (corriendo) return;
+    corriendo = true;
+    try {
+      for (const c of await shopify.listarConexionesActivas()) {
+        await sincronizarOrdenes(c.clienteId).catch(err => console.warn(`[dashboard] Sync horaria de órdenes (cliente ${c.clienteId}) falló:`, err.message));
+      }
+    } catch (err) {
+      console.warn('[dashboard] Sync horaria de órdenes falló:', err.message);
+    } finally {
+      corriendo = false;
+    }
+  };
+  setTimeout(vuelta, 2 * 60 * 1000).unref();
+  setInterval(vuelta, SYNC_PERIODICA_MS).unref();
 }
 
 // Mercado Pago: si falla, no se reintenta en cada pedido de la página.
@@ -615,5 +639,5 @@ async function detalle(clienteId, { desde, hasta, fuente }) {
   return { fuente, desde, hasta, total: cuenta?.total ?? movimientos.length, movimientos };
 }
 
-module.exports = { datos, detalle, actualizar, guardarConfig, programarSync, sincronizarMeta, sincronizarMp, diasEntre };
+module.exports = { datos, detalle, actualizar, guardarConfig, programarSync, sincronizarOrdenes, iniciarSyncPeriodica, sincronizarMeta, sincronizarMp, diasEntre };
 

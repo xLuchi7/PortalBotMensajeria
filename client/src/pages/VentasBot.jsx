@@ -8,11 +8,14 @@ import { api, useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
 import { fecha, plata, plural } from '../lib/format.js';
 
+// Ventas del bot: cada link de compra que mandó el asistente. Solo cuenta como
+// venta cuando está pagado; "Sin comprar" es una intención de compra.
+
 // Estado del link: [texto, tono del badge, explicación].
 const ESTADO = {
-  enviado: ['Sin comprar', 'neutral', 'El bot mandó el link y la persona todavía no terminó la compra'],
-  comprado: ['Pago pendiente', 'warning', 'Hizo la compra en la tienda y falta el pago'],
-  pagado: ['Pagado', 'success', 'Compra pagada en la tienda'],
+  enviado: ['Sin comprar', 'neutral', 'Intención de compra: el bot mandó el link y la persona todavía no compró'],
+  comprado: ['Pago pendiente', 'warning', 'Hizo la compra en la tienda y falta el pago (todavía no cuenta como venta)'],
+  pagado: ['Venta pagada', 'success', 'Venta del bot: compra pagada en la tienda'],
   cancelado: ['Cancelado', 'danger', 'La orden se canceló en Shopify'],
 };
 const ENVIO = { parcial: 'Despacho parcial', despachado: 'Despachado', entregado: 'Recibido' };
@@ -22,8 +25,8 @@ function porcentaje(parte, total) {
   return total ? `${Math.round((parte / total) * 100)}%` : '-';
 }
 
-export default function LinksCompra() {
-  useTitulo('Links de Compra');
+export default function VentasBot() {
+  useTitulo('Ventas del Bot');
   const { clienteId } = useParams();
   const [params, setParams] = useSearchParams();
   const estado = ESTADO[params.get('estado')] ? params.get('estado') : '';
@@ -49,10 +52,10 @@ export default function LinksCompra() {
 
   return (
     <>
-      <PageHead titulo="Links de Compra" sub="Los pedidos que el bot cerró mandando el link de tu tienda, y cuáles terminaron en una compra pagada." />
-      <PageHelp titulo="¿Cómo funciona?">
-        <p>Cuando un cliente confirma lo que quiere por WhatsApp, el bot le manda un link a tu tienda de Shopify con el carrito <strong>ya armado</strong>. Ahí completa sus datos de envío y paga, sin tener que buscar los productos.</p>
-        <p>Cada link queda registrado acá como <strong>Sin comprar</strong>. Cuando la persona termina la compra, Shopify nos avisa y pasa a <strong>Pago pendiente</strong> o directo a <strong>Pagado</strong>, con el número de pedido de tu tienda. Si cancelás la orden en Shopify, acá queda <strong>Cancelado</strong>.</p>
+      <PageHead titulo="Ventas del Bot" sub="Lo que vendió tu asistente por WhatsApp: carritos que armó él solo y que el cliente pagó en tu tienda." />
+      <PageHelp titulo="¿Qué cuenta como venta?">
+        <p>Cuando un cliente decide qué quiere por WhatsApp, el bot le manda un link a tu tienda de Shopify con el carrito <strong>ya armado</strong>. Ahí completa sus datos de envío y paga, sin tener que buscar los productos.</p>
+        <p>Cada link queda acá como <strong>Sin comprar</strong>: es una <strong>intención de compra</strong>, alguien que llegó a armar el carrito con el bot. Cuando la persona compra, Shopify nos avisa y pasa a <strong>Pago pendiente</strong> o directo a <strong>Venta pagada</strong>. <strong>Solo las pagadas cuentan como venta del bot.</strong> Si cancelás la orden en Shopify, acá queda <strong>Cancelado</strong>.</p>
         <p>La venta por link se prende y se apaga en <Link to={`/clientes/${clienteId}/integraciones`}>Integraciones</Link>. El despacho y el seguimiento se manejan en Shopify, como cualquier venta de tu tienda.</p>
       </PageHelp>
 
@@ -60,7 +63,7 @@ export default function LinksCompra() {
         <div className="alert alert-info">Para vender con link de compra, conectá tu tienda de Shopify en <Link to={`/clientes/${clienteId}/integraciones`}>Integraciones</Link>.</div>
       )}
       {data?.config && !data.config.activo && (
-        <div className="alert alert-warning">La venta por link está apagada: el bot está tomando los pedidos como antes (en Pedidos). Activala en <Link to={`/clientes/${clienteId}/integraciones`}>Integraciones</Link>.</div>
+        <div className="alert alert-warning">La venta por link está apagada: el bot no está mandando links de compra. Activala en <Link to={`/clientes/${clienteId}/integraciones`}>Integraciones</Link>.</div>
       )}
 
       <div className="links-toolbar">
@@ -74,11 +77,15 @@ export default function LinksCompra() {
         </div>
       </div>
 
+      <Resultado resumen={r} periodo={periodo} />
+
       <Stats>
-        <Stat icono="link" valor={r?.links} texto={`${plural(r?.links, 'link enviado', 'links enviados')} ${periodo}`} cargando={!r} />
-        <Stat icono="shoppingBag" tono="warning" valor={r?.comprados} texto={`${plural(r?.comprados, 'compra hecha', 'compras hechas')} · ${porcentaje(r?.comprados, r?.links)} de los links`} cargando={!r} />
-        <Stat icono="checkCircle" tono="success" valor={r?.pagados} texto={`${plural(r?.pagados, 'compra pagada', 'compras pagadas')} · ${porcentaje(r?.pagados, r?.links)} de conversión`} cargando={!r} />
-        <Stat icono="wallet" tono="success" valor={r && plata(r.montoPagado)} texto={r?.montoPendiente ? `cobrado · ${plata(r.montoPendiente)} por cobrar` : 'cobrado con links'} cargando={!r} />
+        <Stat icono="wallet" tono="success" valor={r && plata(r.montoPagado)} texto={`vendido por el bot ${periodo}`} cargando={!r} />
+        <Stat icono="checkCircle" tono="success" valor={r?.pagados}
+              texto={r?.pagados ? `${plural(r.pagados, 'venta pagada', 'ventas pagadas')} · ticket ${plata(Math.round(r.montoPagado / r.pagados))}` : 'ventas pagadas'} cargando={!r} />
+        <Stat icono="shoppingCart" tono="warning" valor={r?.sinComprar}
+              texto={r?.sinComprar ? `${plural(r.sinComprar, 'intención', 'intenciones')} de compra · ${plata(r.montoSinComprar)} en carritos` : 'intenciones de compra'} cargando={!r} />
+        <Stat icono="trendingUp" valor={r && porcentaje(r.pagados, r.links)} texto="de los carritos del bot terminaron en venta" cargando={!r} />
       </Stats>
 
       <div className="chip-row links-filtros">
@@ -100,8 +107,8 @@ export default function LinksCompra() {
         {error && !data ? <ErrorCarga error={error} onReintentar={reload} />
           : !data ? <TablaCargando columnas={6} />
           : !data.rows.length ? (
-            <Empty icono="link" titulo={estado || dias ? 'No hay links con este filtro' : 'Todavía no hay links de compra'}>
-              {estado || dias ? 'Probá con otro período o estado.' : 'Cuando un cliente confirme un pedido por WhatsApp, el bot le va a mandar el link de tu tienda y lo vas a ver acá.'}
+            <Empty icono="bot" titulo={estado || dias ? 'No hay ventas con este filtro' : 'Todavía no hay ventas del bot'}>
+              {estado || dias ? 'Probá con otro período o estado.' : 'Cuando un cliente decida qué quiere por WhatsApp, el bot le va a mandar el link de tu tienda con el carrito armado y lo vas a ver acá.'}
             </Empty>
           ) : (
             <>
@@ -143,6 +150,42 @@ export default function LinksCompra() {
 
       {detalle && <DetalleLink link={detalle} clienteId={clienteId} onCerrar={() => setDetalle(null)} />}
     </>
+  );
+}
+
+// Lo que hizo el bot en el período, contado en criollo, con el embudo
+// carritos armados → compraron → pagaron.
+function Resultado({ resumen: r, periodo }) {
+  if (!r || !r.links) return null;
+  const pasos = [
+    { label: 'Carritos que armó el bot', valor: r.links, icono: 'shoppingCart' },
+    { label: 'Compraron', valor: r.comprados, icono: 'shoppingBag' },
+    { label: 'Pagaron (ventas)', valor: r.pagados, icono: 'checkCircle' },
+  ];
+  return (
+    <section className="card ventas-bot-resultado">
+      <div className="ventas-bot-frase">
+        <span className="ventas-bot-icono"><Icon name="sparkles" /></span>
+        <p>
+          {r.pagados > 0
+            ? <>Tu asistente te trajo <strong>{plata(r.montoPagado)}</strong> en <strong>{r.pagados} {plural(r.pagados, 'venta pagada', 'ventas pagadas')}</strong> {periodo}{r.clientesPagaron > 1 ? <>, de <strong>{r.clientesPagaron} clientes</strong></> : null}, atendiendo él solo por WhatsApp.</>
+            : <>Tu asistente armó <strong>{r.links} {plural(r.links, 'carrito')}</strong> {periodo}. Todavía no se pagó ninguno: cuando pase, lo vas a ver acá.</>}
+          {r.sinComprar > 0 && <> Hay <strong>{r.sinComprar} {plural(r.sinComprar, 'intención', 'intenciones')} de compra</strong> por {plata(r.montoSinComprar)}: gente que recibió el link y todavía no compró.</>}
+          {r.montoPendiente > 0 && <> Y {plata(r.montoPendiente)} en compras que esperan el pago.</>}
+        </p>
+      </div>
+      <ol className="embudo">
+        {pasos.map((p, i) => (
+          <li key={p.label}>
+            <div className="embudo-top">
+              <span><Icon name={p.icono} /> {p.label}</span>
+              <strong>{p.valor}{i > 0 && <small> · {porcentaje(p.valor, r.links)}</small>}</strong>
+            </div>
+            <div className="embudo-barra"><i className={`embudo-${i}`} style={{ width: `${Math.max(2, (p.valor / r.links) * 100)}%` }} /></div>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

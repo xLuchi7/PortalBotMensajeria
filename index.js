@@ -29,6 +29,7 @@ const apiRoutes = require('./src/routes/api');
 const shopifyRoutes = require('./src/routes/shopify');
 const shopifySync = require('./src/services/shopifySyncService');
 const carritos = require('./src/services/carritoService');
+const dashboard = require('./src/services/dashboardService');
 const { getPool } = require('./src/services/db');
 const logs = require('./src/services/logService');
 const SesionStore = require('./src/services/sesionStore');
@@ -133,6 +134,7 @@ const server = app.listen(config.port, () => {
   console.log(`Portal Mensajeria running on port ${config.port}`);
   shopifySync.iniciarSyncPeriodica();
   carritos.iniciarRevisionPeriodica();
+  dashboard.iniciarSyncPeriodica();
 
   getPool()
     .then(() => console.log(`[db] Connected to ${config.db.database} on ${config.db.server}`))

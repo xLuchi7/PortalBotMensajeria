@@ -101,7 +101,7 @@ export default function Carritos() {
       {cfg?.conectado && !cfg.permisoClientes && (
         <div className="alert alert-warning">
           Shopify todavía no nos deja ver el <strong>email</strong> de los clientes, así que por ahora los links salen solo por WhatsApp.
-          Para sumar el mail, <Link to={`/clientes/${clienteId}/integraciones`}>volvé a conectar la tienda</Link> y aceptá el permiso nuevo (ver clientes).
+          Para sumar el mail, tocá <strong>Reconectar</strong> en <Link to={`/clientes/${clienteId}/integraciones`}>Integraciones</Link> y en Shopify aceptá el permiso de clientes.
         </div>
       )}
       {cfg?.ultimoError && <div className="alert alert-error">{cfg.ultimoError}</div>}
@@ -282,8 +282,8 @@ function Recuperacion({ clienteId, cfg, sincronizando, onCambio }) {
       </div>
       <p className="field-hint">
         {cfg.activo
-          ? <>No hace falta tocar nada: esto pasa solo cada 1 hora. <strong>Revisar y enviar ahora</strong> hace lo mismo en el momento: trae los carritos nuevos de Shopify y manda el link a los que ya pasaron las {cfg.horasEspera} hs de espera. A los que todavía no llegaron no les manda nada, y nadie recibe el link dos veces. La próxima revisión automática queda para 1 hora después.</>
-          : <><strong>Actualizar desde Shopify</strong> trae en el momento los carritos nuevos para verlos en la lista. Con la recuperación pausada no se manda ningún link.</>}
+          ? <>Se revisa solo cada 1 hora. Nadie recibe el link dos veces.</>
+          : <>Con la recuperación pausada no se manda ningún link.</>}
       </p>
 
       <div className="carritos-canales">

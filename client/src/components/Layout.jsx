@@ -24,8 +24,8 @@ const GRUPOS = [
     { ruta: 'consultas', label: 'Consultas', icono: 'search' },
   ] },
   { titulo: 'Ventas', items: [
-    { ruta: 'pedidos', label: 'Pedidos', icono: 'truck', contador: 'pedidos', ayuda: 'por confirmar' },
-    { ruta: 'links-compra', label: 'Links de Compra', icono: 'link' },
+    { ruta: 'ventas-bot', label: 'Ventas del Bot', icono: 'bot' },
+    { ruta: 'pedidos-shopify', label: 'Pedidos Shopify', icono: 'shoppingBag' },
     { ruta: 'carritos-abandonados', label: 'Carritos Abandonados', icono: 'shoppingCart' },
     { ruta: 'articulos', label: 'Artículos', icono: 'package' },
   ] },
@@ -37,7 +37,7 @@ const GRUPOS = [
 const ITEMS = GRUPOS.flatMap(g => g.items);
 
 // En el celular el menú pasa a una barra abajo: estas cuatro y "Más" con el resto.
-const TABBAR = ['inicio', 'chats', 'pedidos', 'articulos'];
+const TABBAR = ['inicio', 'chats', 'ventas-bot', 'articulos'];
 
 const CLAVE_COMPACTO = 'portal.menuCompacto';
 

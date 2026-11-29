@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { useBlocker, useParams } from 'react-router-dom';
+import { useBlocker, useLocation, useParams } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import BotSwitch from '../components/BotSwitch.jsx';
+import Aprendizajes from '../components/Aprendizajes.jsx';
 import { ErrorCarga, PageHead, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
@@ -19,9 +20,17 @@ const IDEAS = [
   ['Lo que no hace', 'Lo que NO tiene que hacer el bot: '],
 ];
 
-export default function Negocio() {
-  useTitulo('Mi Negocio');
+// Todo lo que define cómo responde el bot: estado, horario, avisos, contexto y aprendizajes.
+export default function ConfiguracionIA() {
+  useTitulo('Configuración IA');
   const { clienteId } = useParams();
+  const { hash } = useLocation();
+  // Links viejos a /aprendizajes llegan con #aprendizajes: bajar hasta esa sección.
+  useEffect(() => {
+    if (!hash) return;
+    const t = setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    return () => clearTimeout(t);
+  }, [hash]);
   const { cliente, setCliente } = useCliente();
   const { data, error, reload } = useApi(`/clientes/${clienteId}/negocio`);
   const avisar = useAvisar();
@@ -48,7 +57,7 @@ export default function Negocio() {
 
   return (
     <>
-      <PageHead titulo="Mi Negocio" sub="Prendé o apagá el bot y contale cómo es tu negocio para que responda como vos." />
+      <PageHead titulo="Configuración IA" sub="Prendé o apagá el bot, contale cómo es tu negocio y enseñale qué responder para que conteste como vos." />
 
       <section className="seccion">
         <h2 className="seccion-titulo"><Icon name="power" /> Estado del bot</h2>
@@ -101,6 +110,8 @@ export default function Negocio() {
           : !data ? <div className="card editor-card"><span className="skeleton" style={{ width: '80%' }} /></div>
           : <EditorContexto clienteId={clienteId} inicial={data.contexto || ''} />}
       </section>
+
+      <Aprendizajes clienteId={clienteId} />
     </>
   );
 }

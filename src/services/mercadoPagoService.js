@@ -74,7 +74,17 @@ async function obtenerConexion(clienteId) {
   const c = await obtenerConexionInterna(clienteId);
   if (!c) return null;
   const { accessTokenEnc, refreshTokenEnc, ...resto } = c;
+  // Base compartida entre entornos: si este servidor no puede leer el token (otra
+  // TOKEN_ENC_KEY), se avisa acá pero no se guarda como error de la conexión.
+  if (!tokenLegible(accessTokenEnc)) return { ...resto, estado: 'error', ultimoError: MSG_ILEGIBLE, tokenIlegible: true };
+  if (resto.estado === 'error' && /no se pudo leer el token/i.test(resto.ultimoError || '')) return { ...resto, estado: 'activa', ultimoError: null, ultimaSync: null };
   return resto;
+}
+
+const MSG_ILEGIBLE = 'No se pudo leer el token guardado. Volvé a conectar la cuenta.';
+function tokenLegible(enc) {
+  if (!enc) return true;
+  try { return Boolean(descifrar(enc)); } catch { return false; }
 }
 
 function urlAutorizacion({ state, redirectUri }) {
@@ -149,8 +159,11 @@ const expiraMs = c => (c.tokenExpira ? new Date(c.tokenExpira).getTime() + 3 * 3
 // Token listo para usar: si es de OAuth y está por vencer, lo renueva.
 async function tokenDe(clienteId, conexion) {
   let token;
-  try { token = descifrar(conexion.accessTokenEnc); } catch {
-    throw new MercadoPagoError('No se pudo leer el token guardado. Volvé a conectar la cuenta.', { tokenInvalido: true });
+  try { token = descifrar(conexion.accessTokenEnc); } catch (err) {
+    console.warn('[mercadopago] No se pudo descifrar el token guardado (¿TOKEN_ENC_KEY distinta en este entorno?):', err.message);
+    const e = new MercadoPagoError(MSG_ILEGIBLE, { tokenInvalido: true });
+    e.ilegible = true;
+    throw e;
   }
   const vence = expiraMs(conexion);
   if (conexion.refreshTokenEnc && vence && vence - Date.now() < RENOVAR_ANTES_MS && oauthDisponible()) {
@@ -272,14 +285,14 @@ async function sincronizar(clienteId) {
     }
     await cambiar(clienteId, 'ok');
   } catch (err) {
-    await cambiar(clienteId, 'error', { error: err.message }).catch(() => {});
+    if (!err.ilegible) await cambiar(clienteId, 'error', { error: err.message }).catch(() => {});
     throw err;
   }
   return guardados;
 }
 
 function necesitaSync(conexion) {
-  if (!conexion) return false;
+  if (!conexion || conexion.tokenIlegible) return false;
   const ultima = conexion.ultimaSync ? new Date(conexion.ultimaSync).getTime() + 3 * 3600 * 1000 : 0;
   // Con error se reintenta igual cada tanto (puede haber sido un corte de Mercado Pago).
   return Date.now() - ultima > (conexion.estado === 'error' ? 6 * REFRESCO_MS : REFRESCO_MS);

@@ -405,7 +405,7 @@ async function datos(clienteId, { desde, hasta }) {
   if (shopifyActiva && !falloReciente && (!sync || !sync.ultimaSync || Date.now() - ultimaShopify > REFRESCO_MS)) {
     enSegundoPlano(sincronizarOrdenes(clienteId), 'Sync de órdenes', clienteId);
   }
-  if (conexionMeta && metaAds.necesitaSync(conexionMeta, previoDesde)) {
+  if (conexionMeta && metaAds.necesitaSync(clienteId, conexionMeta, previoDesde)) {
     enSegundoPlano(sincronizarMeta(clienteId, previoDesde), 'Sync de Meta Ads', clienteId);
   }
   if (conexionMp && mercadoPago.necesitaSync(conexionMp) && Date.now() - (falloMp.get(clienteId) || 0) > REFRESCO_MS) {

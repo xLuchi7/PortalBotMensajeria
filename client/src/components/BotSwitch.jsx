@@ -1,6 +1,6 @@
 import Icon from './Icon.jsx';
 
-// Interruptor del bot (general en Mi Negocio, o por chat en compacto).
+// Interruptor del bot (general en Configuración IA, o por chat en compacto).
 // `onToggle(nuevoValor)` guarda; mientras tanto se muestra "guardando".
 export default function BotSwitch({ activo, onToggle, guardando = false, compacto = false, titulo, texto, ayuda }) {
   return (

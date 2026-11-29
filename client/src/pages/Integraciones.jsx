@@ -388,7 +388,7 @@ function VentaPorLink({ clienteId, inicial }) {
             <div className="aviso-titulo">{activo ? 'Activada' : 'Desactivada'}</div>
             <div className="aviso-texto">
               {activo
-                ? <>El cliente completa sus datos de envío y paga en tu tienda de Shopify. El pedido entra a Shopify recién cuando termina la compra. Seguí cada link en <Link to={`/clientes/${clienteId}/links-compra`}>Links de Compra</Link>.</>
+                ? <>El cliente completa sus datos de envío y paga en tu tienda de Shopify. El pedido entra a Shopify recién cuando termina la compra. Seguí cada venta en <Link to={`/clientes/${clienteId}/ventas-bot`}>Ventas del Bot</Link>.</>
                 : 'El bot toma el pedido por WhatsApp y lo ves en Pedidos; al confirmarlo se crea en Shopify con el pago pendiente.'}
             </div>
             <div className="aviso-ejemplo">Ej: “Te dejo el link con tu pedido ya cargado. Ahí completás tus datos de envío y pagás: https://tu-tienda.myshopify.com/cart/…”</div>

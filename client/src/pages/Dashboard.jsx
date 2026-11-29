@@ -99,7 +99,7 @@ const M = {
   ventasNetas: { label: 'Facturación neta', fmt: dinero, bueno: 'sube', ayuda: 'Facturación sin impuestos ni lo que cobraste de envío: lo que dejaron los productos.' },
   ticket: { label: 'Ticket promedio', fmt: dinero, bueno: 'sube', ayuda: 'Facturación ÷ órdenes: cuánto gasta en promedio cada compra.' },
   unidades: { label: 'Unidades vendidas', fmt: entero, bueno: 'sube', ayuda: 'Productos vendidos (sin los devueltos).' },
-  ventasWhatsapp: { label: 'Vendido por WhatsApp', fmt: dinero, bueno: 'sube', ayuda: 'Órdenes que salieron del bot: links de compra y pedidos del portal enviados a Shopify.' },
+  ventasWhatsapp: { label: 'Vendido por el bot', fmt: dinero, bueno: 'sube', ayuda: 'Ventas pagadas que salieron de un link de compra del bot de WhatsApp (los links sin comprar o sin pagar no cuentan).' },
   descuentos: { label: 'Descuentos', fmt: dinero, bueno: null, ayuda: 'Descuentos y cupones aplicados en las órdenes.' },
   reembolsado: { label: 'Reembolsos', fmt: dinero, bueno: 'baja', ayuda: 'Plata devuelta a clientes en órdenes del período.' },
   costoProductos: { label: 'Costo de productos', fmt: dinero, bueno: null, ayuda: 'Lo que te costaron los productos vendidos, según el costo cargado en Shopify (o el % por defecto de tus costos).' },
@@ -319,7 +319,7 @@ const DETALLE = {
   ticket: { fuentes: ['ordenes'], col: 'ventas' },
   ventasNetas: { fuentes: ['ordenes'], col: 'ventas' },
   unidades: { fuentes: ['ordenes'], col: 'unidades' },
-  ventasWhatsapp: { fuentes: ['ordenes'], col: 'ventas', filtro: o => o.canal === 'whatsapp', filtroLabel: 'Solo WhatsApp' },
+  ventasWhatsapp: { fuentes: ['ordenes'], col: 'ventas', filtro: o => o.canal === 'whatsapp', filtroLabel: 'Solo ventas del bot' },
   descuentos: { fuentes: ['ordenes'], col: 'descuentos', filtro: o => o.descuentos > 0, filtroLabel: 'Solo con descuento' },
   reembolsado: { fuentes: ['ordenes'], col: 'reembolsado', filtro: o => o.reembolsado > 0, filtroLabel: 'Solo con reembolso' },
   costoProductos: { fuentes: ['ordenes'], col: 'costo' },
@@ -807,7 +807,7 @@ const VISTAS_GRAFICO = {
     label: 'Órdenes', fmt: entero, eje: enteroCorto,
     series: [
       { clave: 'ordenes', label: 'Órdenes', color: 'var(--serie-1)' },
-      { clave: 'ordenesWhatsapp', label: 'Por WhatsApp', color: 'var(--serie-3)' },
+      { clave: 'ordenesWhatsapp', label: 'Ventas del bot', color: 'var(--serie-3)' },
     ],
   },
 };
@@ -1022,7 +1022,7 @@ function Conclusiones({ data }) {
       }
     }
     if (a.ventasWhatsapp > 0 && a.ventas > 0) {
-      lista.push({ tono: 'neutro', texto: <>El bot de WhatsApp generó <strong>{dinero(a.ventasWhatsapp)}</strong> ({porc(a.ventasWhatsapp / a.ventas)} de lo facturado) en {entero(a.ordenesWhatsapp)} {a.ordenesWhatsapp === 1 ? 'orden' : 'órdenes'}.</> });
+      lista.push({ tono: 'bien', texto: <>Tu bot de WhatsApp vendió <strong>{dinero(a.ventasWhatsapp)}</strong> ({porc(a.ventasWhatsapp / a.ventas)} de lo facturado) en {entero(a.ordenesWhatsapp)} {a.ordenesWhatsapp === 1 ? 'venta pagada' : 'ventas pagadas'}, atendiendo solo por WhatsApp.</> });
     }
     const ct = cambio(a.ticket ?? 0, p.ticket ?? 0);
     if (ct != null && Math.abs(ct) >= 8 && a.ordenes >= 3) {
@@ -1090,7 +1090,7 @@ function Productos({ data }) {
 }
 
 const NOMBRE_CANAL = {
-  whatsapp: 'WhatsApp (bot)', web: 'Tienda online', pos: 'Punto de venta', shopify_draft_order: 'Pedido manual',
+  whatsapp: 'Ventas del bot (WhatsApp)', web: 'Tienda online', pos: 'Punto de venta', shopify_draft_order: 'Pedido manual',
   iphone: 'App de Shopify', android: 'App de Shopify', instagram: 'Instagram', facebook: 'Facebook', otro: 'Otros',
 };
 

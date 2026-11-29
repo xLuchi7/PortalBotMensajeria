@@ -20,7 +20,7 @@ async function resumen(clienteId, dias) {
     ventana: [sql.Int, VENTANA_MINUTOS],
   });
 
-  const [totales, nuevosRows, velocidadRows, serieRows, calorRows, reclamos, pendientes, sinResponder, actividad, ultimoRows] = result.recordsets;
+  const [totales, nuevosRows, velocidadRows, serieRows, calorRows, reclamos, porCobrar, sinResponder, actividad, ultimoRows] = result.recordsets;
   const t = totales[0];
   const n = nuevosRows[0] || {};
   const vel = velocidadRows[0];
@@ -38,7 +38,7 @@ async function resumen(clienteId, dias) {
       dia: clave,
       chats: r.chats || 0,
       respuestas: r.respuestas || 0,
-      pedidos: r.pedidos || 0,
+      ventas: r.ventas || 0,
       vendido: Number(r.vendido || 0),
       nuevos: r.nuevos || 0,
       consultas: r.consultas || 0,
@@ -59,11 +59,14 @@ async function resumen(clienteId, dias) {
     // Primer día con mensajes (hora local). Si cae dentro del período, no hay
     // período anterior con qué comparar.
     desde: t.desde || null,
-    conPedidos: t.pedidosHistoricos > 0,
+    // Las ventas del bot son los links de compra pagados; sin ningún link nunca
+    // (sin Shopify o recién conectado) Inicio muestra otras tarjetas.
+    conVentas: t.linksHistoricos > 0,
+    intenciones: { cantidad: t.intenciones, monto: Number(t.montoIntenciones) },
     kpis: {
       chats: { valor: t.chats, previo: t.chatsPrevio },
       respuestasBot: { valor: t.respuestasBot, previo: t.respuestasBotPrevio },
-      pedidos: { valor: t.pedidos, previo: t.pedidosPrevio },
+      ventas: { valor: t.ventas, previo: t.ventasPrevio },
       vendido: { valor: Number(t.vendido), previo: Number(t.vendidoPrevio) },
       consultas: { valor: t.consultas, previo: t.consultasPrevio },
       nuevos: { valor: n.nuevos || 0, previo: n.nuevosPrevio || 0 },
@@ -73,7 +76,8 @@ async function resumen(clienteId, dias) {
     calor,
     atencion: {
       reclamos: { total: reclamos[0]?.total || 0, items: reclamos.map(contacto) },
-      pendientes: { total: pendientes[0]?.total || 0, items: pendientes.map(r => ({ ...contacto(r), monto: Number(r.monto) })) },
+      // Compras hechas con el link del bot que todavía no se pagaron.
+      porCobrar: { total: porCobrar[0]?.total || 0, items: porCobrar.map(r => ({ ...contacto(r), monto: Number(r.monto) })) },
       sinResponder: { total: sinResponder[0]?.total || 0, items: sinResponder.map(contacto) },
     },
     actividad: actividad.map(r => ({ ...contacto(r), monto: r.monto != null ? Number(r.monto) : null })),

@@ -917,7 +917,7 @@ router.post('/clientes/:clienteId/pedidos-shopify/actualizar', resolveClienteAcc
 
 router.get('/clientes/:clienteId/links-compra', resolveClienteAccess, h(async (req, res) => {
   const [resultado, config, conexion] = await Promise.all([
-    linksCompra.listar(req.clienteId, { page: paginaDe(req), estado: req.query.estado, dias: req.query.dias }),
+    linksCompra.listar(req.clienteId, { page: paginaDe(req), estado: req.query.estado, dias: req.query.dias, buscar: req.query.buscar }),
     linksCompra.leerConfig(req.clienteId),
     shopify.obtenerConexionActiva(req.clienteId),
   ]);
@@ -938,7 +938,7 @@ router.get('/clientes/:clienteId/carritos', resolveClienteAccess, h(async (req, 
   const cfg = await carritos.leerConfig(req.clienteId);
   if (!cfg) return falla(res, 503, SIN_SQL_CARRITOS);
   carritos.refrescarSiHaceFalta(req.clienteId, cfg);
-  const resultado = await carritos.listar(req.clienteId, { page: paginaDe(req), estado: req.query.estado, dias: req.query.dias });
+  const resultado = await carritos.listar(req.clienteId, { page: paginaDe(req), estado: req.query.estado, dias: req.query.dias, buscar: req.query.buscar });
   res.json({
     ...resultado,
     config: carritos.configPublica(cfg),

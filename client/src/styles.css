@@ -1208,7 +1208,8 @@ a.badge-sm:hover { filter: brightness(0.95); }
 }
 .pedido-shopify-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; }
 .pedido-shopify-datos span { display: block; font-size: 0.75rem; color: var(--text-muted); }
-.pedido-shopify-datos strong { font-size: 0.9rem; }
+.pedido-shopify-datos > div { min-width: 0; }
+.pedido-shopify-datos strong { display: block; font-size: 0.9rem; overflow-wrap: anywhere; }
 .pedido-shopify-datos a { display: inline-flex; align-items: center; gap: 0.25rem; }
 .pedido-shopify-datos .icon { width: 13px; height: 13px; }
 .pedido-avisos { margin-top: 0.85rem; padding-top: 0.75rem; border-top: 1px dashed var(--border-strong); }

@@ -312,7 +312,7 @@ async function revisarCompras(clienteId) {
 
 function detalleError(r) {
   const porCodigo = {
-    email_sin_configurar: 'El bot no tiene configurado el Gmail para mandar mails (GMAIL_USER / GMAIL_APP_PASSWORD).',
+    email_sin_configurar: 'El bot no tiene Gmail para este Cliente: revisá GMAIL_CUENTAS_CLIENTES ({"<clienteId>": {"user", "pass"}}) o GMAIL_USER / GMAIL_APP_PASSWORD en el bot.',
     email_invalido: 'El email no es válido.',
     sin_numero: 'El número de WhatsApp del negocio todavía no está activo en el bot.',
     cliente_inexistente: 'El Cliente está inactivo.',
@@ -623,13 +623,14 @@ function filtroDias(v) {
   return PERIODOS.includes(n) ? n : null;
 }
 
-async function listar(clienteId, { page = 1, estado = null, dias = null } = {}) {
+async function listar(clienteId, { page = 1, estado = null, dias = null, buscar = null } = {}) {
   const r = await ejecutar('dbo.usp_Portal_CarritosListar', {
     clienteId: [sql.Int, clienteId],
     page: [sql.Int, page],
     pageSize: [sql.Int, PAGE_SIZE],
     estado: [sql.NVarChar(20), filtroEstado(estado)],
     dias: [sql.Int, filtroDias(dias)],
+    buscar: [sql.NVarChar(100), typeof buscar === 'string' && buscar.trim() ? buscar.trim().slice(0, 100) : null],
   });
   const resumen = r.recordsets[0][0];
   const rows = r.recordsets[1].map((f) => {

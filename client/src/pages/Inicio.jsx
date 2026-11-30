@@ -5,7 +5,7 @@ import { ErrorCarga, useTitulo } from '../components/ui.jsx';
 import { useCliente } from '../components/Layout.jsx';
 import { useApi } from '../lib/api.js';
 import { TIPOS_EVENTO, useEnVivo } from '../lib/eventos.jsx';
-import { iniciales, numero, plata, plural, tono } from '../lib/format.js';
+import { iniciales, numero, plural, tono } from '../lib/format.js';
 
 // Pantalla de entrada del Cliente: qué hizo el bot por su negocio, qué necesita
 // atención y lo último que pasó. Los datos vienen de GET /clientes/:id/inicio y
@@ -17,6 +17,17 @@ const DIAS_CALOR_LARGO = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 
 const MINUTOS_POR_RESPUESTA = 1; // estimación conservadora para "tiempo ahorrado"
 
 const entero = n => Math.round(n).toLocaleString('es-AR');
+const pct = (x, dec = 1) => `${(x * 100).toLocaleString('es-AR', { maximumFractionDigits: x * 100 >= 10 ? 0 : dec })}%`;
+
+// Los montos de Inicio están en dólares, como el Dashboard (el servidor los pasa
+// con la cotización de cada día). Solo si no hay cotización llegan en la moneda
+// de la tienda y data.moneda lo dice.
+let SIMBOLO = 'US$';
+function usd(n) {
+  const a = Number(n || 0);
+  const dec = a < 1000 && a % 1 ? 2 : 0;
+  return `${SIMBOLO} ${a.toLocaleString('es-AR', { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
+}
 
 // Métricas que pueden ir en las tarjetas y en el gráfico. `serie` es la columna
 // de la serie diaria que se usa para el mini-gráfico y las barras.
@@ -27,8 +38,8 @@ const METRICAS = {
                    ayuda: 'Mensajes que el bot contestó solo, sin que intervengas.' },
   ventas: { label: 'Ventas del bot', corto: 'Ventas', icono: 'checkCircle', serie: 'ventas', formato: entero, eje: entero,
             ayuda: 'Compras pagadas con el link que mandó el bot. Los links sin comprar no cuentan.' },
-  vendido: { label: 'Vendido por el bot', corto: 'Vendido', icono: 'wallet', serie: 'vendido', formato: plata, eje: compacto,
-             ayuda: 'Plata que entró por las ventas pagadas del bot en el período.' },
+  vendido: { label: 'Vendido por el bot', corto: 'Vendido', icono: 'wallet', serie: 'vendido', formato: usd, eje: compacto,
+             ayuda: 'Plata que entró por las ventas pagadas del bot en el período, en dólares (con la cotización de cada día).' },
   nuevos: { label: 'Contactos nuevos', icono: 'userPlus', serie: 'nuevos', formato: entero, eje: entero,
             ayuda: 'Números que le escribieron a tu negocio por primera vez.' },
   consultas: { label: 'Productos consultados', corto: 'Consultas', icono: 'search', serie: 'consultas', formato: entero, eje: entero,
@@ -46,6 +57,7 @@ export default function Inicio() {
   useResumenEnVivo(reload);
   useAhora(60000); // re-render cada minuto para que "hace X min" no quede viejo
 
+  SIMBOLO = data?.moneda && data.moneda !== 'USD' ? data.moneda : 'US$';
   if (error && !data) return <ErrorCarga error={error} onReintentar={reload} />;
 
   // Sin ningún link de compra nunca (sin Shopify o recién conectado), las
@@ -92,11 +104,15 @@ export default function Inicio() {
         ))}
       </div>
 
+      {data?.conVentas && data.embudo && (
+        <Embudo e={data.embudo} periodo={periodo} comparar={!sinHistoria} dias={dias} base={base} />
+      )}
+
       {data?.conVentas && data.intenciones?.cantidad > 0 && (
         <Link to={`${base}/ventas-bot?estado=enviado`} className="inicio-intenciones">
           <span className="inicio-intenciones-icono"><Icon name="shoppingCart" /></span>
           <span>
-            Además, el bot dejó <strong>{data.intenciones.cantidad} {plural(data.intenciones.cantidad, 'intención', 'intenciones')} de compra</strong> por <strong>{plata(data.intenciones.monto)}</strong> {periodo}: clientes que recibieron el carrito armado y todavía no compraron.
+            Además, el bot dejó <strong>{data.intenciones.cantidad} {plural(data.intenciones.cantidad, 'intención', 'intenciones')} de compra</strong> por <strong>{usd(data.intenciones.monto)}</strong> {periodo}: clientes que recibieron el carrito armado y todavía no compraron.
           </span>
           <Icon name="arrowRight" className="inicio-intenciones-flecha" />
         </Link>
@@ -204,7 +220,7 @@ function Hero({ cliente, data, periodo, base }) {
             {vendido > 0 && (
               <li title="Ventas pagadas con el link de compra que mandó el bot.">
                 <span className="hero-valor-icono"><Icon name="wallet" /></span>
-                <strong>{plata(vendido)}</strong>
+                <strong>{usd(vendido)}</strong>
                 <small>que vendió por vos ({data.kpis.ventas.valor} {plural(data.kpis.ventas.valor, 'venta', 'ventas')})</small>
               </li>
             )}
@@ -311,13 +327,78 @@ function Kpi({ metrica: m, dato, serie, comparado, destacado }) {
   );
 }
 
+// ── Conversión del bot ──────────────────────────────────────────────────────
+
+// Embudo del período: de las personas que escribieron, cuántas recibieron un
+// link de compra del bot y cuántas lo pagaron. Las barras son proporcionales
+// (con un mínimo para que se vean aunque sean pocas).
+function Embudo({ e, periodo, comparar, dias, base }) {
+  const total = e.tasaTotal;
+  const previo = comparar ? e.previo.tasaTotal : null;
+  const delta = total != null && previo != null ? total - previo : null;
+  const sinPagar = Math.max(0, e.compraron - e.pagaron);
+  const ancho = n => `${e.chats ? Math.max(6, (n / e.chats) * 100) : 6}%`;
+  const pasos = [
+    { clave: 'chats', icono: 'message', valor: e.chats, titulo: plural(e.chats, 'persona escribió', 'personas escribieron'), ancho: '100%' },
+    { clave: 'link', icono: 'link', valor: e.conLink, titulo: plural(e.conLink, 'recibió el link de compra', 'recibieron el link de compra'), ancho: ancho(e.conLink), tasa: e.tasaLink, tasaTexto: 'recibió link' },
+    { clave: 'pago', icono: 'checkCircle', valor: e.pagaron, titulo: plural(e.pagaron, 'compró y pagó', 'compraron y pagaron'), ancho: ancho(e.pagaron), tasa: e.tasaCompra, tasaTexto: 'de los que recibieron link' },
+  ];
+
+  return (
+    <section className="card inicio-card embudo-card">
+      <div className="embudo-resumen">
+        <span className="embudo-eyebrow"><Icon name="trendingUp" /> Conversión del bot</span>
+        <strong className="embudo-tasa">{total != null ? pct(total) : '—'}</strong>
+        <p>
+          {total != null && e.pagaron > 0
+            ? <>De cada <strong>100 personas</strong> que le escriben, <strong>{(total * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 })}</strong> terminan comprando con el link del bot.</>
+            : e.conLink > 0
+              ? <>El bot mandó links {periodo}, pero todavía nadie pagó.</>
+              : <>Todavía no hay links de compra {periodo}.</>}
+        </p>
+        {delta != null && Math.abs(delta) >= 0.0005 && (
+          <span className={`kpi-delta is-${delta > 0 ? 'sube' : 'baja'}`}>
+            <Icon name="trendingUp" /> {delta > 0 ? '+' : '−'}{pct(Math.abs(delta))} vs. los {dias} días anteriores
+          </span>
+        )}
+      </div>
+
+      <ol className="embudo-pasos" aria-label={`Embudo de ventas del bot ${periodo}`}>
+        {pasos.map((p, i) => (
+          <li key={p.clave} className={`embudo-paso paso-${p.clave}`}>
+            {i > 0 && (
+              <span className="embudo-flecha">
+                <Icon name="arrowRight" />
+                <strong>{p.tasa != null ? pct(p.tasa) : '—'}</strong> {p.tasaTexto}
+              </span>
+            )}
+            <div className="embudo-fila">
+              <span className="embudo-icono"><Icon name={p.icono} /></span>
+              <div className="embudo-cuerpo">
+                <div className="embudo-texto"><strong>{entero(p.valor)}</strong> {p.titulo}</div>
+                <div className="embudo-barra"><span style={{ width: p.ancho }} /></div>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ol>
+
+      {sinPagar > 0 && (
+        <Link to={`${base}/ventas-bot?estado=comprado`} className="embudo-nota">
+          <Icon name="clock" /> Además, {sinPagar} {plural(sinPagar, 'persona compró y todavía no pagó', 'personas compraron y todavía no pagaron')}.
+        </Link>
+      )}
+    </section>
+  );
+}
+
 // ── Gráfico ─────────────────────────────────────────────────────────────────
 
 // "$48.900" → "$49k" para las etiquetas del eje.
 function compacto(n) {
-  if (n >= 1e6) return `$${(n / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 })}M`;
-  if (n >= 1e3) return `$${Math.round(n / 1e3).toLocaleString('es-AR')}k`;
-  return `$${Math.round(n)}`;
+  if (n >= 1e6) return `${SIMBOLO} ${(n / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 })}M`;
+  if (n >= 1e3) return `${SIMBOLO} ${Math.round(n / 1e3).toLocaleString('es-AR')}k`;
+  return `${SIMBOLO} ${Math.round(n)}`;
 }
 
 // Paso "redondo" entre líneas del eje (1, 2, 5 × 10^n), nunca menor a 1: así los
@@ -672,7 +753,7 @@ function Atencion({ atencion, base, botApagado }) {
                         <strong>{i.nombre || i.numero}</strong>
                         <small>{i.orden ? `Pedido ${i.orden}` : 'Compra con link del bot'}</small>
                       </span>
-                      <span className="atencion-monto">{plata(i.monto)}</span>
+                      <span className="atencion-monto">{usd(i.monto)}</span>
                     </Link>
                   </li>
                 ))}
@@ -738,11 +819,11 @@ function Actividad({ items, base }) {
             let icono, tonoItem, texto, link;
             if (a.tipo === 'venta') {
               icono = 'wallet'; tonoItem = 'verde'; link = `${base}/ventas-bot?estado=pagado`;
-              texto = <><strong>{quien}</strong> pagó <strong>{plata(a.monto)}</strong>{a.articulo ? <> (pedido {a.articulo})</> : null}
+              texto = <><strong>{quien}</strong> pagó <strong>{usd(a.monto)}</strong>{a.articulo ? <> (pedido {a.articulo})</> : null}
                 <span className="badge badge-success actividad-badge">Venta del bot</span></>;
             } else if (a.tipo === 'link') {
               icono = 'shoppingCart'; tonoItem = a.detalle === 'cancelado' ? 'gris' : 'violeta'; link = `${base}/ventas-bot`;
-              texto = <>El bot le armó el carrito a <strong>{quien}</strong>{a.monto ? <> por <strong>{plata(a.monto)}</strong></> : null}
+              texto = <>El bot le armó el carrito a <strong>{quien}</strong>{a.monto ? <> por <strong>{usd(a.monto)}</strong></> : null}
                 {a.detalle === 'enviado' && <span className="actividad-nota">intención de compra</span>}</>;
             } else if (a.tipo === 'reclamo') {
               icono = 'alertTriangle'; tonoItem = 'rojo'; link = `${base}/reclamos`;

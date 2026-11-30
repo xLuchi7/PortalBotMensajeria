@@ -14,9 +14,14 @@ function plata(valor) {
 
 const FUENTE = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
-function filaItem(i) {
-  const imagen = /^https:\/\//i.test(i.imagen || '')
-    ? `<img src="${escapar(i.imagen)}" width="64" height="64" alt="" style="display:block;width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid #ececec;">`
+// Las fotos van incrustadas en el mail (cid:) y no como link a Shopify: Gmail
+// oculta las imágenes externas de remitentes nuevos. Solo las del CDN de Shopify
+// (el bot solo adjunta esas).
+const IMAGEN_SHOPIFY = /^https:\/\/cdn\.shopify\.com\//i;
+
+function filaItem(i, n) {
+  const imagen = IMAGEN_SHOPIFY.test(i.imagen || '')
+    ? `<img src="cid:producto${n}" width="64" height="64" alt="" style="display:block;width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid #ececec;">`
     : '<div style="width:64px;height:64px;border-radius:10px;background:#f3f3f3;"></div>';
   return `
     <tr>
@@ -33,7 +38,7 @@ function filaItem(i) {
 }
 
 /**
- * @returns {{ asunto: string, html: string, texto: string }}
+ * @returns {{ asunto: string, html: string, texto: string, imagenes: { cid: string, url: string }[] }}
  */
 function armarEmail({ tienda, nombre, items = [], total, url }) {
   const saludo = nombre ? `¡Hola ${escapar(nombre)}!` : '¡Hola!';
@@ -61,7 +66,7 @@ function armarEmail({ tienda, nombre, items = [], total, url }) {
             <tr>
               <td style="padding:8px 32px 0;">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-                  ${items.slice(0, 10).map(filaItem).join('')}
+                  ${items.slice(0, 10).map((i, n) => filaItem(i, n)).join('')}
                   ${items.length > 10 ? `<tr><td colspan="3" style="padding:10px 0;font-family:${FUENTE};font-size:13px;color:#6b6b6b;">y ${items.length - 10} productos más</td></tr>` : ''}
                   <tr>
                     <td colspan="2" style="padding:16px 0 0;font-family:${FUENTE};font-size:15px;color:#4a4a4a;">Total</td>
@@ -109,7 +114,11 @@ function armarEmail({ tienda, nombre, items = [], total, url }) {
     `Terminá tu compra acá: ${url}`,
   ].join('\n');
 
-  return { asunto, html, texto };
+  const imagenes = items.slice(0, 10)
+    .map((i, n) => ({ cid: `producto${n}`, url: i.imagen }))
+    .filter(x => IMAGEN_SHOPIFY.test(x.url || ''));
+
+  return { asunto, html, texto, imagenes };
 }
 
 module.exports = { armarEmail };

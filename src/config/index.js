@@ -2,7 +2,9 @@ module.exports = {
   port: process.env.PORT || 3100,
   sessionSecret: process.env.SESSION_SECRET,
   sessionCookie: 'portal.sid',
-  produccion: process.env.NODE_ENV === 'production' || Boolean(process.env.RAILWAY_ENVIRONMENT),
+  // Railway inyecta estas variables en todos sus servicios; en la PC no existen.
+  produccion: process.env.NODE_ENV === 'production' || Boolean(process.env.RAILWAY_ENVIRONMENT
+    || process.env.RAILWAY_ENVIRONMENT_NAME || process.env.RAILWAY_PROJECT_ID || process.env.RAILWAY_SERVICE_ID),
   // Opcional. URL pública del portal, sin "/" final. Si no está, se usa el
   // dominio desde el que el admin cargó las credenciales de Shopify.
   appUrl: (process.env.APP_URL || '').replace(/\/+$/, ''),

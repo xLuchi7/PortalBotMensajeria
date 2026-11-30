@@ -9,8 +9,9 @@ const oauth = require('./shopifyOAuthService');
 // busca y vende). Precio, nombre, stock y activo se pisan con lo de Shopify.
 
 const JOB_TTL_MS = 30 * 60 * 1000;
-const SYNC_CADA_MS = 24 * 60 * 60 * 1000;
-const CHEQUEO_PERIODICO_MS = 60 * 60 * 1000;
+const SYNC_CADA_MS = 60 * 60 * 1000; // catálogo completo cada 1 h (además de los webhooks)
+const CHEQUEO_PERIODICO_MS = 10 * 60 * 1000;
+const ultimoFallo = new Map(); // clienteId -> ms de la última sync que falló
 
 // ── Queries ─────────────────────────────────────────────────────────────────
 // Se guarda TODO lo que Shopify sabe del producto y la variante: lo que se busca
@@ -384,6 +385,7 @@ function crearJobSync(clienteId) {
   sincronizarTodo(clienteId, job)
     .catch(err => {
       job.errorFatal = err.message;
+      ultimoFallo.set(clienteId, Date.now());
       console.error(`[shopify] Sync falló (cliente ${clienteId}):`, err.message);
     })
     .finally(() => {
@@ -415,15 +417,18 @@ function obtenerEstadoSync(jobId, clienteId) {
   };
 }
 
-// Red de seguridad por si se pierde algún webhook: cada hora revisa qué tiendas
-// no se sincronizan hace más de 24hs. De paso mantiene vivo el refresh token.
+// Sync automática: cada 10 min revisa qué tiendas (también las que quedaron en
+// error, para que se recuperen solas) no se sincronizan hace más de 1 h. Es la red de seguridad por si se pierde algún webhook
+// y de paso mantiene vivo el refresh token.
 function iniciarSyncPeriodica() {
   const chequear = async () => {
     try {
       const conexiones = await shopify.listarConexionesActivas();
       for (const c of conexiones) {
         const ultima = c.ultimaSync ? new Date(c.ultimaSync).getTime() : 0;
-        if (Date.now() - ultima > SYNC_CADA_MS) crearJobSync(c.clienteId);
+        // Si la última falló, se espera 1 h antes de reintentar (no cada 10 min).
+        const fallo = ultimoFallo.get(c.clienteId) || 0;
+        if (Date.now() - ultima > SYNC_CADA_MS && Date.now() - fallo > SYNC_CADA_MS) crearJobSync(c.clienteId);
       }
     } catch (err) {
       console.error('[shopify] Chequeo periódico falló:', err.message);
@@ -431,7 +436,7 @@ function iniciarSyncPeriodica() {
   };
   // Al arrancar (después de un deploy) se registran en todas las tiendas los
   // webhooks nuevos que falten (ej. orders/create para los links de compra), sin
-  // esperar a la sincronización diaria.
+  // esperar a la próxima sincronización.
   const alArrancar = async () => {
     try {
       for (const c of await shopify.listarConexionesActivas()) await asegurarWebhooks(c.clienteId);

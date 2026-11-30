@@ -77,6 +77,7 @@ export default function Chats({ modo = 'chats' }) {
 
   const hayFiltro = filtros.q || filtros.estado || filtros.bot;
   const resumen = datos?.resumen;
+  const inboxRef = useAltoInbox(Boolean(datos));
 
   return (
     <>
@@ -87,15 +88,12 @@ export default function Chats({ modo = 'chats' }) {
         </div>
         {resumen && (
           <div className="page-actions">
-            <span className="pill"><span className="live-dot" title="Se actualiza solo" /><strong>{resumen.total}</strong> {plural(resumen.total, 'chat')}</span>
+            <span className="pill pill-vivo" title="La bandeja se actualiza sola cuando llega un mensaje">
+              <span className="live-dot" /><strong>{resumen.total}</strong> {plural(resumen.total, 'chat')} · en vivo
+            </span>
             {modo !== 'chats' && resumen.pendiente > 0 && (
               <button type="button" className="pill pill-danger pill-btn" onClick={() => cambiar({ estado: filtros.estado === 'pendiente' ? TODOS : 'pendiente', page: '' })}>
                 <Icon name="user" /> <strong>{resumen.pendiente}</strong> {plural(resumen.pendiente, 'pendiente')}
-              </button>
-            )}
-            {resumen.pausados > 0 && (
-              <button type="button" className="pill pill-danger pill-btn" onClick={() => cambiar({ bot: filtros.bot === 'pausado' ? '' : 'pausado', page: '' })}>
-                <Icon name="pause" /> <strong>{resumen.pausados}</strong> con el bot pausado
               </button>
             )}
           </div>
@@ -110,28 +108,10 @@ export default function Chats({ modo = 'chats' }) {
         </div>
       )}
 
-      <div className="chat-filtros">
-        <Buscador valor={filtros.q} onBuscar={q => cambiar({ q, page: '' })} />
-        <div className="chip-row">
-          <button type="button" className={`chip ${!filtros.estado && !filtros.bot ? 'active' : ''}`} onClick={() => cambiar({ estado: TODOS, bot: '', page: '' })}>
-            Todos <span>{resumen ? resumen.total : '·'}</span>
-          </button>
-          {Object.entries(datos?.estados || {}).map(([clave, e]) => (
-            <button key={clave} type="button" className={`chip chip-${clave} ${filtros.estado === clave ? 'active' : ''}`}
-                    onClick={() => cambiar({ estado: filtros.estado === clave ? TODOS : clave, page: '' })}>
-              {e.label} <span>{resumen?.[clave] ?? '·'}</span>
-            </button>
-          ))}
-          {resumen && modo === 'chats' && (
-            <button type="button" className={`chip chip-pausado ${filtros.bot === 'pausado' ? 'active' : ''}`}
-                    onClick={() => cambiar({ bot: filtros.bot === 'pausado' ? '' : 'pausado', page: '' })}>
-              <Icon name="pause" /> Bot Pausado <span>{resumen.pausados}</span>
-            </button>
-          )}
-        </div>
-      </div>
+      <Filtros modo={modo} filtros={filtros} resumen={resumen} estados={datos?.estados} cambiar={cambiar}
+               todos={TODOS} estadoDefault={m.estadoDefault || ''} />
 
-      <div className={`inbox card ${chatId ? 'has-chat' : ''}`}>
+      <div ref={inboxRef} className={`inbox card ${chatId ? 'has-chat' : ''}`}>
         <aside className="inbox-list">
           <div className="inbox-list-head">
             <span><Icon name="inbox" /> Conversaciones</span>
@@ -255,6 +235,106 @@ function useTiempoReal({ clienteId, huella, lista, chat, filas, titulo }) {
   }, [titulo]);
 
   return nuevos;
+}
+
+// En la PC la bandeja ocupa justo lo que queda de pantalla debajo de los filtros
+// (sin scroll de la página); en el celular crece con el contenido.
+function useAltoInbox(listo) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const ajustar = () => {
+      const el = ref.current;
+      if (!el) return;
+      if (window.innerWidth <= 900) { el.style.height = ''; return; }
+      const arriba = el.getBoundingClientRect().top + window.scrollY;
+      el.style.height = `${Math.max(540, window.innerHeight - arriba - 24)}px`;
+    };
+    ajustar();
+    window.addEventListener('resize', ajustar);
+    return () => window.removeEventListener('resize', ajustar);
+  }, [listo]);
+  return ref;
+}
+
+// ── Filtros ─────────────────────────────────────────────────────────────────
+
+// Ícono de cada estado (de Chats, Atención Humana y Reclamos) en los filtros.
+const ICONO_ESTADO = {
+  revision: 'user',
+  reclamo: 'alertTriangle',
+  compro: 'checkCircle',
+  pedido: 'link',
+  intencion: 'shoppingCart',
+  consulta: 'message',
+  pendiente: 'clock',
+  atendido: 'check',
+  en_proceso: 'refresh',
+  resuelto: 'checkCircle',
+};
+
+// Qué significa cada estado (tooltip del filtro).
+const AYUDA_ESTADO = {
+  revision: 'Pidió hablar con una persona: el bot quedó pausado.',
+  reclamo: 'Tiene un reclamo sin resolver.',
+  compro: 'Compró con el link del bot.',
+  pedido: 'El bot le mandó el link de compra y todavía no compró.',
+  intencion: 'Consultó productos que tenés y puede comprar.',
+  consulta: 'Preguntó algo, sin intención de compra por ahora.',
+};
+
+// Dos filas: (1) buscador + quién responde + limpiar; (2) estado del chat con
+// su color, ícono y cantidad (los que están en 0 quedan atenuados).
+function Filtros({ modo, filtros, resumen, estados, cambiar, todos, estadoDefault }) {
+  const hayFiltro = filtros.q || filtros.bot || filtros.estado !== estadoDefault;
+  const activos = resumen ? Math.max(0, resumen.total - (resumen.pausados || 0)) : null;
+  const quien = [
+    ['', 'message', 'Todos', resumen?.total],
+    ['activo', 'bot', 'Responde el bot', activos],
+    ['pausado', 'pause', 'Bot pausado', resumen?.pausados],
+  ];
+  return (
+    <div className="filtros-panel">
+      <div className="filtros-fila">
+        <Buscador valor={filtros.q} onBuscar={q => cambiar({ q, page: '' })} />
+        {modo === 'chats' && (
+          <div className="segmento" role="radiogroup" aria-label="Quién responde">
+            <span className="filtros-etiqueta">Quién responde</span>
+            {quien.map(([valor, icono, texto, n]) => (
+              <button key={texto} type="button" role="radio" aria-checked={filtros.bot === valor}
+                      className={`segmento-opcion seg-${valor || 'todos'} ${filtros.bot === valor ? 'active' : ''}`}
+                      onClick={() => cambiar({ bot: valor, page: '' })}>
+                <Icon name={icono} /> {texto} <span className="chip-numero">{n ?? '·'}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {hayFiltro && (
+          <button type="button" className="filtros-limpiar" onClick={() => cambiar({ q: '', estado: '', bot: '', page: '' })}>
+            <Icon name="x" /> Limpiar filtros
+          </button>
+        )}
+      </div>
+      <div className="filtros-fila">
+        <span className="filtros-etiqueta filtros-etiqueta-fija"><Icon name="sliders" /> Estado del chat</span>
+        <div className="chip-row">
+          <button type="button" className={`chip chip-todos ${!filtros.estado ? 'active' : ''}`} onClick={() => cambiar({ estado: todos, page: '' })}>
+            <Icon name="grid" /> Todos <span className="chip-numero">{resumen ? resumen.total : '·'}</span>
+          </button>
+          {Object.entries(estados || {}).map(([clave, e]) => {
+            const activo = filtros.estado === clave;
+            const n = resumen?.[clave] ?? 0;
+            return (
+              <button key={clave} type="button" title={AYUDA_ESTADO[clave]}
+                      className={`chip chip-${clave} ${activo ? 'active' : ''} ${resumen && !n && !activo ? 'sin-chats' : ''}`}
+                      onClick={() => cambiar({ estado: activo ? todos : clave, page: '' })}>
+                {ICONO_ESTADO[clave] && <Icon name={ICONO_ESTADO[clave]} />} {e.label} <span className="chip-numero">{resumen ? n : '·'}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // ── Lista ───────────────────────────────────────────────────────────────────
@@ -438,7 +518,7 @@ function ItemChat({ c, activo, nuevo, onAbrir }) {
           {c.ultimoMensaje}
         </div>
         <div className="chat-item-tags">
-          <span className={`tag ${c.estadoInfo.clase}`}>{c.estadoInfo.label}</span>
+          <span className={`tag ${c.estadoInfo.clase}`}>{ICONO_ESTADO[c.estado] && <Icon name={ICONO_ESTADO[c.estado]} />}{c.estadoInfo.label}</span>
           <span className="tag tag-pausado"><Icon name="pause" /> Bot Pausado</span>
           {c.nombreVisible && <span className="chat-item-tel">{c.numero}</span>}
         </div>

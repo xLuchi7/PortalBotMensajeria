@@ -48,7 +48,10 @@ async function guardarConexion(clienteId, { shopDomain, tokenData, appId = null 
     tokenExpira: [sql.DateTime2, vencimiento(tokenData.expires_in)],
     refreshEnc: [sql.NVarChar(1000), cifrar(tokenData.refresh_token ?? null)],
     refreshExpira: [sql.DateTime2, vencimiento(tokenData.refresh_token_expires_in)],
-    scopes: [sql.NVarChar(500), tokenData.scope ?? null],
+    // Shopify devuelve los scopes implícitos también y la lista puede pasar los
+    // 500 caracteres: con un largo fijo, mssql rompe el RPC entero (y en un
+    // refresh se pierde el refresh token nuevo). MAX y que el procedure recorte.
+    scopes: [sql.NVarChar(sql.MAX), tokenData.scope ?? null],
     appId: [sql.Int, appId],
   });
 }

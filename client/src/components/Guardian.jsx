@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react';
-import dragon from '../assets/guardian.svg';
+import dragon from '../assets/guardian.webp';
 
-// El guardián del login: el dragón pintado de assets/guardian.svg (lo genera
-// .impeccable/mocks/guardian/colorear.mjs a partir del dibujo del usuario).
+// El guardián del login: el dragón pintado (assets/guardian.webp: lo generan colorear.mjs +
+// rasterizar.js en .impeccable/mocks/guardian a partir del dibujo del usuario).
 // Encima: una copia más brillante que lo recorre (destello), la luz de la perla, el brillo
 // de los ojos y brasas que suben desde la perla y las llamas de la cola.
 // Está atento al login: `reaccionRef.current(fuerza)` le enciende los ojos y la perla
 // (al escribir, al ingresar) y `alerta` lo pone en guardia (error de ingreso).
-// Las posiciones son % del viewBox del SVG.
+// Las posiciones son % de la imagen.
 const PERLA = { left: '50.8%', top: '53.1%' };
 const OJOS = [{ left: '45.1%', top: '19.9%' }, { left: '53%', top: '19.9%' }];
 

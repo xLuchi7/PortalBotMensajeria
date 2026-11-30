@@ -240,6 +240,14 @@ export default function Login() {
   const [enfocar] = useState(() => window.matchMedia('(min-width: 761px)').matches);
 
   useEffect(() => { document.title = 'Ingresar — Ryu Hub'; }, []);
+  // La pantalla ya es oscura: avisarlo en <html> para que el modo oscuro forzado de
+  // algunos navegadores de celular no la repinte (el resto del portal todavía es claro).
+  useEffect(() => {
+    const raiz = document.documentElement;
+    const previo = raiz.style.colorScheme;
+    raiz.style.colorScheme = 'dark';
+    return () => { raiz.style.colorScheme = previo; };
+  }, []);
 
   // Ya logueado (o recién logueado): si venía de un link puntual (ej. un chat)
   // vuelve ahí; si no, a su inicio.
@@ -301,6 +309,7 @@ export default function Login() {
         <h1 className="login-title">
           <span className="login-title-pre">Bienvenido a</span>
           <span className="login-title-marca">
+            <img className="login-title-logo" src="/brand/ryu-dragon-medio.svg" alt="" width="36" height="36" />
             <span className="login-palabra"><b>Ryu</b><i>Hub</i></span>
             <span className="login-kanji" lang="ja" aria-hidden="true">竜</span>
           </span>

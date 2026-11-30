@@ -52,8 +52,8 @@ function enviarPlantilla({ clienteId, userId, plantilla, idioma, parametros, tex
 }
 
 // Mail a nombre del negocio (sale de la cuenta de Gmail del bot, endpoint /portal/email).
-function enviarEmail({ clienteId, para, asunto, html, texto, remitente, responderA }) {
-  return llamar('/portal/email', { clienteId, para, asunto, html, texto, remitente, responderA });
+function enviarEmail({ clienteId, para, asunto, html, texto, remitente, responderA, imagenes }) {
+  return llamar('/portal/email', { clienteId, para, asunto, html, texto, remitente, responderA, imagenes });
 }
 
 module.exports = { envioHabilitado, enviarMensaje, enviarPlantilla, enviarEmail };

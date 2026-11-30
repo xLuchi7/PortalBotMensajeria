@@ -9,6 +9,7 @@ const apps = require('./shopifyAppService');
 
 const MARGEN_REFRESH_MS = 5 * 60 * 1000;
 const VENCIDO = 'El acceso a Shopify venció. Volvé a conectar la tienda.';
+const ILEGIBLE = 'Este servidor no puede leer el token guardado de Shopify (la clave de cifrado cambió). Volvé a conectar la tienda.';
 
 // ── Conexiones ──────────────────────────────────────────────────────────────
 
@@ -72,7 +73,15 @@ async function actualizarDatosTienda(clienteId, { nombreTienda, moneda }) {
   await cambiarConexion(clienteId, 'datosTienda', { nombreTienda, moneda });
 }
 
+// Un servidor de desarrollo (npm run dev contra la base real) no llega a Shopify
+// si la app tiene restricción de IPs, y su clave de cifrado puede ser otra: si
+// marcara la conexión en error, la dejaría "vencida" para el servidor de verdad.
+// Fuera de producción el error solo se loguea.
 async function marcarEstado(clienteId, estado, ultimoError = null) {
+  if (estado === 'error' && !config.produccion) {
+    console.warn(`[shopify] (desarrollo) No se marca la conexión del cliente ${clienteId} en error: ${ultimoError}`);
+    return;
+  }
   await cambiarConexion(clienteId, 'estado', { estado, error: ultimoError });
 }
 
@@ -142,8 +151,8 @@ async function obtenerToken(clienteId) {
     try {
       return { shopDomain: fila.shopDomain, token: descifrar(fila.accessTokenEnc) };
     } catch {
-      await marcarEstado(clienteId, 'error', VENCIDO);
-      throw new ShopifyAuthError(VENCIDO);
+      await marcarEstado(clienteId, 'error', ILEGIBLE);
+      throw new ShopifyAuthError(ILEGIBLE);
     }
   }
 
@@ -176,8 +185,12 @@ async function obtenerToken(clienteId) {
         await guardarConexion(clienteId, { shopDomain: fila.shopDomain, tokenData: data });
         return data.access_token;
       } catch (err) {
-        // 400/401 = refresh token inválido o vencido: no tiene arreglo sin reconectar.
+        // 400/401 = refresh token inválido o vencido. Antes de darlo por vencido:
+        // si otro proceso (un deploy que se superpone, otra instancia) ya lo
+        // renovó, el refresh token que usamos quedó viejo y el bueno está guardado.
         if (err.status === 400 || err.status === 401) {
+          const renovado = await tokenRenovadoPorOtro(clienteId, fila.refreshTokenEnc);
+          if (renovado) return renovado;
           await marcarEstado(clienteId, 'error', VENCIDO);
           throw new ShopifyAuthError(VENCIDO);
         }
@@ -191,6 +204,18 @@ async function obtenerToken(clienteId) {
 
   const token = await refreshEnCurso.get(clienteId);
   return { shopDomain: fila.shopDomain, token };
+}
+
+async function tokenRenovadoPorOtro(clienteId, refreshUsado) {
+  try {
+    const r = await ejecutar('dbo.usp_Portal_ShopifyConexionToken', { clienteId: [sql.Int, clienteId] });
+    const f = r.recordset[0];
+    if (!f?.accessTokenEnc || f.refreshTokenEnc === refreshUsado) return null;
+    if (f.tokenExpira && new Date(f.tokenExpira).getTime() - Date.now() < MARGEN_REFRESH_MS) return null;
+    return descifrar(f.accessTokenEnc);
+  } catch {
+    return null;
+  }
 }
 
 // ── GraphQL ─────────────────────────────────────────────────────────────────

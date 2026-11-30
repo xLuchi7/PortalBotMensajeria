@@ -394,7 +394,7 @@ async function enviarCarrito(clienteId, id, cfg, { manual = false, usuario = nul
       if (!c.email) detalles.push('Sin email en Shopify');
       else {
         const m = armarEmail({ tienda, nombre, items, total: c.total, url: c.url });
-        const e = await bot.enviarEmail({ clienteId, para: c.email, asunto: m.asunto, html: m.html, texto: m.texto, remitente: tienda, responderA: cfg.clienteEmail });
+        const e = await bot.enviarEmail({ clienteId, para: c.email, asunto: m.asunto, html: m.html, texto: m.texto, imagenes: m.imagenes, remitente: tienda, responderA: cfg.clienteEmail });
         emailEstado = e.ok ? 'enviado' : 'error';
         if (!e.ok) detalles.push(`Mail: ${detalleError(e)}`);
       }

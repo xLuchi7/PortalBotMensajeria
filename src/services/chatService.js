@@ -9,7 +9,9 @@ const VENTANA_MINUTOS = 24 * 60;
 // menor prioridad): un reclamo sin resolver tapa todo lo demás, después si compró
 // con el link del bot (LinksCompra comprado/pagado), después si el bot le mandó un
 // link de compra, después si buscó Artículos que tenemos (intención de compra), y
-// si no, es solo una consulta. La clave 'pedido' (= Link Enviado) es la de siempre
+// si no, es solo una consulta. Solo cuenta lo que pasó en la conversación en curso:
+// a las 3 h del último mensaje el chat vuelve a Solo Consulta (salvo un reclamo
+// sin resolver), y el estado elegido a mano dura esa conversación. La clave 'pedido' (= Link Enviado) es la de siempre
 // en la base: AguirreSRL la usa como "Pasaje Reservado", no renombrarla.
 const ESTADOS = {
   // El bot se pausó solo porque pidieron una persona o insultaron (Bot_Mensajeria, revisionService).
@@ -174,7 +176,8 @@ async function setNombreChat(clienteId, userId, nombre) {
 async function huellaBandeja(clienteId) {
   const result = await ejecutar('dbo.usp_Portal_ChatsHuella', { clienteId: [sql.Int, clienteId] });
   const r = result.recordset[0] || {};
-  return `${r.ultimoId || 0}-${r.pausados || 0}-${r.revision || 0}`;
+  // activos (chats con mensajes en las últimas 3 h) cambia cuando un chat pasa a Solo Consulta por tiempo.
+  return `${r.ultimoId || 0}-${r.pausados || 0}-${r.revision || 0}-${r.activos ?? ''}`;
 }
 
 // "Humano Solicitado" (Reclamos > Humano Solicitado): Pendiente mientras

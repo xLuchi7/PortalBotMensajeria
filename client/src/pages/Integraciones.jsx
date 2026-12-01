@@ -550,11 +550,6 @@ function Conectado({ clienteId, conexion, resumen, onSync, sincronizando, onCamb
           <Link to={`/clientes/${clienteId}/pedidos`}>Revisalos en Pedidos</Link> para reintentar.
         </div>
       )}
-      {resumen.articulosManuales > 0 && (
-        <div className="alert alert-info">
-          Tenés {resumen.articulosManuales} {plural(resumen.articulosManuales, 'artículo')} {plural(resumen.articulosManuales, 'cargado')} a mano que no {resumen.articulosManuales === 1 ? 'existe' : 'existen'} en Shopify. El bot los sigue ofreciendo, pero esos pedidos no se van a poder enviar a la tienda: desactivalos o creálos en Shopify con el mismo SKU.
-        </div>
-      )}
 
       <div className="integracion-actions">
         <button type="button" className="btn btn-primary" onClick={onSync} disabled={sincronizando}><Icon name="refresh" /> Sincronizar ahora</button>

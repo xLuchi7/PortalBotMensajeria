@@ -211,8 +211,8 @@ function useTiempoReal({ clienteId, huella, lista, chat, filas, titulo }) {
   // que de verdad cambió algo antes de recargar. Los avisos "chat" (alguien cambió
   // el nombre, el estado o el bot de un chat desde el portal) no mueven la huella:
   // esos recargan directo.
-  useEnVivo(['mensaje', 'chat', 'revision'], async (eventos) => {
-    if (eventos.some(e => e.tipo === 'chat')) { recargar.current(); return; }
+  const confirmarHuella = useRef(null);
+  confirmarHuella.current = async () => {
     try {
       const r = await api(`/clientes/${clienteId}/chats/novedades`);
       if (huellaRef.current && r.huella !== huellaRef.current) {
@@ -222,7 +222,18 @@ function useTiempoReal({ clienteId, huella, lista, chat, filas, titulo }) {
     } catch {
       // Sin red: se reintenta con el próximo aviso.
     }
+  };
+  useEnVivo(['mensaje', 'chat', 'revision'], async (eventos) => {
+    if (eventos.some(e => e.tipo === 'chat')) { recargar.current(); return; }
+    await confirmarHuella.current();
   });
+
+  // A las 3 h del último mensaje el chat pasa solo a Solo Consulta (sin aviso del
+  // bot): con la pestaña a la vista se confirma con la huella cada minuto.
+  useEffect(() => {
+    const t = setInterval(() => { if (!document.hidden) confirmarHuella.current(); }, 60000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     const alVolver = () => {

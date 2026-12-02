@@ -166,8 +166,10 @@ stub('src/services/clienteService.js', {
 });
 
 const ESTADOS = {
+  revision: { label: 'Humano Solicitado', clase: 'badge-revision' },
   reclamo: { label: 'Reclamo Abierto', clase: 'badge-danger' },
-  pedido: { label: 'Pedido Realizado', clase: 'badge-success' },
+  compro: { label: 'Compró', clase: 'badge-success' },
+  pedido: { label: 'Link Enviado', clase: 'badge-link' },
   intencion: { label: 'Intención De Compra', clase: 'badge-info' },
   consulta: { label: 'Solo Consulta', clase: 'badge-neutral' },
 };
@@ -178,7 +180,7 @@ function bandeja(clienteId) {
     const u = ms[ms.length - 1];
     const meta = chatsMeta.get(`${clienteId}|${userId}`) || {};
     const estado = escalamientos.some(e => e.clienteId === clienteId && e.userId === userId && e.estado !== 'resuelto') ? 'reclamo'
-      : pedidos.some(p => p.clienteId === clienteId && p.userId === userId) ? 'pedido' : 'consulta';
+      : pedidos.some(p => p.clienteId === clienteId && p.userId === userId) ? 'compro' : userId.endsWith('4') ? 'pedido' : userId.endsWith('2') ? 'intencion' : 'consulta';
     const hoy = new Date().toDateString() === u.at.toDateString();
     return {
       userId, ultId: u.id, cantidad: ms.length, ultimoMensaje: u.content, ultimoRol: u.role, ultimoEsError: false, ultimoEnviadoPor: u.enviadoPor,
@@ -196,10 +198,11 @@ stub('src/services/chatService.js', {
     if (q) rows = rows.filter(r => (r.nombreVisible || '').toLowerCase().includes(q.toLowerCase()) || r.userId.includes(q.replace(/\D/g, '') || '@@'));
     if (estado && ESTADOS[estado]) rows = rows.filter(r => r.estado === estado);
     if (bot === 'pausado') rows = rows.filter(r => !r.botActivo);
+    if (bot === 'activo') rows = rows.filter(r => r.botActivo);
     const cuenta = k => todos.filter(r => r.estado === k).length;
     return {
       ...pag(rows.map(({ _ms, _meta, ...r }) => r), page),
-      resumen: { total: todos.length, pausados: todos.filter(r => !r.botActivo).length, reclamo: cuenta('reclamo'), pedido: cuenta('pedido'), intencion: cuenta('intencion'), consulta: cuenta('consulta') },
+      resumen: { total: todos.length, pausados: todos.filter(r => !r.botActivo).length, revision: 0, reclamo: cuenta('reclamo'), compro: cuenta('compro'), pedido: cuenta('pedido'), intencion: cuenta('intencion'), consulta: cuenta('consulta') },
       filtros: { q: q || '', estado: estado || '', bot: bot || '' },
     };
   },
@@ -250,14 +253,15 @@ stub('src/services/inicioService.js', {
     const hoy = new Date();
     const serie = Array.from({ length: dias }, (_, i) => {
       const d = new Date(hoy); d.setUTCDate(d.getUTCDate() - (dias - 1 - i));
-      return { dia: d.toISOString().slice(0, 10), chats: 3 + (i % 4), respuestas: 10 + i, ventas: i % 3 === 0 ? 1 : 0, vendido: i % 3 === 0 ? 2055 : 0, nuevos: i % 2, consultas: 2 };
+      return { dia: d.toISOString().slice(0, 10), chats: 3 + (i % 4), respuestas: 10 + i, ventas: i % 3 === 0 ? 1 : 0, vendido: i % 3 === 0 ? 51.38 : 0, nuevos: i % 2, consultas: 2 };
     });
     const ahora = new Date().toISOString();
     return {
       dias, periodos: [7, 30], hoy: { chats: 3, respuestasBot: 12 }, desde: '2026-01-01',
-      conVentas: clienteId === 1, intenciones: { cantidad: 1, monto: 890 },
+      conVentas: clienteId === 1, moneda: 'USD', intenciones: { cantidad: 1, monto: 22.25 },
+      embudo: { chats: 25, conLink: 6, compraron: 4, pagaron: 3, tasaLink: 6 / 25, tasaCompra: 3 / 6, tasaTotal: 3 / 25, previo: { chats: 20, conLink: 3, pagaron: 1, tasaTotal: 1 / 20 } },
       kpis: { chats: { valor: 25, previo: 20 }, respuestasBot: { valor: 120, previo: 90 }, ventas: { valor: 3, previo: 1 },
-              vendido: { valor: 6165, previo: 2055 }, consultas: { valor: 14, previo: 10 }, nuevos: { valor: 6, previo: 4 } },
+              vendido: { valor: 154.13, previo: 51.38 }, consultas: { valor: 14, previo: 10 }, nuevos: { valor: 6, previo: 4 } },
       velocidad: { segundos: 8, muestras: 40 }, serie,
       calor: Array.from({ length: 7 }, () => Array(24).fill(1)),
       atencion: {

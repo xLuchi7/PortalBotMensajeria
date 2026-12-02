@@ -1208,7 +1208,8 @@ a.badge-sm:hover { filter: brightness(0.95); }
 }
 .pedido-shopify-datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; }
 .pedido-shopify-datos span { display: block; font-size: 0.75rem; color: var(--text-muted); }
-.pedido-shopify-datos strong { font-size: 0.9rem; }
+.pedido-shopify-datos > div { min-width: 0; }
+.pedido-shopify-datos strong { display: block; font-size: 0.9rem; overflow-wrap: anywhere; }
 .pedido-shopify-datos a { display: inline-flex; align-items: center; gap: 0.25rem; }
 .pedido-shopify-datos .icon { width: 13px; height: 13px; }
 .pedido-avisos { margin-top: 0.85rem; padding-top: 0.75rem; border-top: 1px dashed var(--border-strong); }
@@ -1840,31 +1841,49 @@ a.badge-sm:hover { filter: brightness(0.95); }
 
 /* ── Login ──────────────────────────────────────────────────────────── */
 
-/* Noche a pantalla completa con la trama de puntos del portal (canvas en
-   Login.jsx). Bienvenida a la izquierda, tarjeta de día a la derecha. En
-   tablet y celular se apilan: bienvenida arriba, tarjeta abajo. */
+/* Ryu Hub, paleta Laca. Fondo: laca negra con el dibujo de olas japonesas (seigaiha)
+   casi apagado; encima, el canvas de Login.jsx con brasas que flotan hacia arriba y
+   encienden las olas a su paso (y el mouse). El dragón vivo con la bienvenida y la
+   tarjeta van juntos y centrados en la pantalla (columnas 2 y 3; la 1 y la 4 son aire).
+   En tablet y celular se apilan. */
 .login-shell {
+  --laca: #0b0a0c;
+  --l-borde: rgba(255, 236, 200, 0.1);
+  --l-texto: #f5efe4;
+  --l-sub: #b9b0a1;
+  --l-muted: #8f8779;
+  --l-marfil: #d8cfbf;
+  --oro: #e8c36a;
+  --oro-claro: #f7e3a6;
+  --oro-tinta: #1b1407;
+  --bermellon: #f0583c;
+  --bermellon-claro: #ffb4a3;
+  --f-display: 'Sora', 'Manrope', system-ui, sans-serif;
+  --f-kanji: 'Noto Serif JP', 'Yu Mincho', 'Hiragino Mincho ProN', serif;
+  /* Ya es oscura: que el modo oscuro forzado del navegador (Chrome/Samsung en Android)
+     no la repinte (oscurecía el botón y los dorados). Login.jsx lo pone también en <html>. */
+  color-scheme: dark;
   position: relative;
   isolation: isolate;
   overflow: hidden;
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 460px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 580px) minmax(400px, 480px) minmax(0, 1fr);
   grid-template-rows: auto 1fr auto;
-  column-gap: clamp(3rem, 6vw, 7.5rem);
-  padding: 2.6rem clamp(3rem, 8.3vw, 7.5rem) 2.1rem clamp(2rem, 5vw, 4.5rem);
-  /* Brillo violeta detrás de la tarjeta: la luz sale de ahí. Login.jsx
-     actualiza --brillo con el centro real de la tarjeta. */
-  --brillo: 76% 50%;
+  column-gap: 0;
+  row-gap: 1.5rem;
+  padding: clamp(1.4rem, 3vw, 2.4rem) clamp(1.5rem, 5vw, 5rem);
   background:
-    radial-gradient(circle clamp(22rem, 36vw, 42rem) at var(--brillo), rgba(91, 76, 240, 0.55), rgba(91, 76, 240, 0.2) 38%, transparent 68%),
-    #0e1024;
-  color: #fff;
+    radial-gradient(ellipse 55% 55% at 24% 46%, rgba(232, 195, 106, 0.1), transparent 70%),
+    radial-gradient(ellipse 70% 40% at 50% 112%, rgba(229, 70, 46, 0.12), transparent 70%),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='48'><g fill='none' stroke='rgba(232,195,106,0.035)'><circle cx='48' cy='48' r='47'/><circle cx='48' cy='48' r='37'/><circle cx='48' cy='48' r='27'/><circle cx='48' cy='48' r='17'/><circle cx='0' cy='24' r='47'/><circle cx='0' cy='24' r='37'/><circle cx='0' cy='24' r='27'/><circle cx='0' cy='24' r='17'/><circle cx='96' cy='24' r='47'/><circle cx='96' cy='24' r='37'/><circle cx='96' cy='24' r='27'/><circle cx='96' cy='24' r='17'/><circle cx='0' cy='72' r='47'/><circle cx='0' cy='72' r='37'/><circle cx='0' cy='72' r='27'/><circle cx='0' cy='72' r='17'/><circle cx='96' cy='72' r='47'/><circle cx='96' cy='72' r='37'/><circle cx='96' cy='72' r='27'/><circle cx='96' cy='72' r='17'/></g></svg>") 0 0 / 96px 48px,
+    var(--laca);
+  color: var(--l-texto);
 }
-.login-shell ::selection { background: rgba(139, 125, 255, 0.4); color: inherit; }
+.login-shell ::selection { background: rgba(232, 195, 106, 0.35); color: inherit; }
 
-.login-trama {
+.login-fondo {
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -1872,75 +1891,161 @@ a.badge-sm:hover { filter: brightness(0.95); }
   height: 100%;
   pointer-events: none;
 }
-.login-sello {
-  grid-column: 1;
-  grid-row: 1;
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  font-size: 0.95rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.login-logo {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(145deg, #8b7dff, var(--primary) 55%, #4231c9);
-  box-shadow: 0 6px 18px -4px rgba(91, 76, 240, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.25);
-}
-.login-logo .icon { width: 18px; height: 18px; }
 
-.login-bienvenida {
-  grid-column: 1;
-  grid-row: 2;
+/* Marca: Ryu Hub | 竜 (el kanji firma a la derecha) */
+.login-marca { grid-column: 1 / 3; grid-row: 1; align-self: center; display: flex; align-items: center; gap: 0.6rem; }
+.login-marca img { width: 40px; height: 40px; display: block; }
+.login-palabra { font-family: var(--f-display); font-size: 1.55rem; letter-spacing: -0.045em; line-height: 1; white-space: nowrap; }
+.login-palabra b { font-weight: 800; color: var(--oro); }
+.login-palabra i { font-style: normal; font-weight: 500; color: var(--l-sub); margin-left: 0.25em; letter-spacing: -0.03em; }
+.login-kanji { display: flex; align-items: center; margin-left: 0.2rem; font-family: var(--f-kanji); font-weight: 500; font-size: 1.25rem; line-height: 1; color: #f0583c; text-shadow: 0 0 18px rgba(229, 70, 46, 0.45); }
+.login-kanji::before { content: ""; width: 1px; height: 1.1em; margin-right: 0.6rem; background: var(--l-marfil); opacity: 0.35; }
+
+/* Estado del asistente: una luz recorre el borde sin parar, el punto larga ondas y,
+   en una cápsula de oro, lo que está haciendo se escribe en vivo (Tareas en Login.jsx). */
+@property --l-giro { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.login-estado {
+  grid-column: 3 / 5;
+  grid-row: 1;
+  justify-self: end;
   align-self: center;
-  margin: 0 0 2rem;
-  font-size: clamp(2.75rem, 7.9vw - 2.45rem, 4.75rem);
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0.4rem 0.35rem 0.95rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background:
+    linear-gradient(rgba(19, 17, 21, 0.9), rgba(19, 17, 21, 0.9)) padding-box,
+    conic-gradient(from var(--l-giro),
+      rgba(255, 236, 200, 0.1) 0deg, rgba(134, 239, 172, 0.95) 35deg, rgba(232, 195, 106, 0.7) 75deg,
+      rgba(255, 236, 200, 0.1) 130deg, rgba(255, 236, 200, 0.1) 360deg) border-box;
+  box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.9), 0 0 26px -12px rgba(134, 239, 172, 0.45);
+  animation: login-girar 4s linear infinite;
+  backdrop-filter: blur(8px);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+.login-estado b { color: var(--l-texto); font-weight: 600; letter-spacing: -0.005em; }
+.login-latido {
+  position: relative;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #86efac;
+  box-shadow: 0 0 10px rgba(134, 239, 172, 0.85);
+}
+.login-latido::before, .login-latido::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(134, 239, 172, 0.75);
+  animation: login-onda 2.4s ease-out infinite;
+}
+.login-latido::after { animation-delay: 1.2s; }
+.login-ocupado {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.32rem 0.7rem 0.32rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(232, 195, 106, 0.09);
+  box-shadow: inset 0 0 0 1px rgba(232, 195, 106, 0.16);
+  color: var(--l-marfil);
+}
+.login-tarea-icono { display: flex; color: var(--oro); animation: login-aparecer 0.35s ease-out; }
+.login-tarea-icono .icon { width: 14px; height: 14px; }
+.login-tarea { display: inline-grid; }
+.login-tarea > span { grid-area: 1 / 1; }
+.login-tarea-molde { visibility: hidden; padding-right: 0.5ch; }
+/* Cursor de "escribiendo" */
+.login-tarea-texto::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  border-radius: 1px;
+  background: var(--oro);
+  animation: login-cursor 1s steps(1) infinite;
+}
+
+/* Héroe: el guardián (Guardian.jsx) y la bienvenida */
+.login-heroe { grid-column: 2; grid-row: 2; align-self: center; padding-right: clamp(2rem, 5vw, 5.5rem); display: grid; justify-items: start; gap: clamp(1rem, 2.2vw, 1.75rem); }
+.login-guardian { width: min(31vw, 44vh, 420px); margin-left: -4%; }
+.login-bienvenida {
+  margin: 0;
+  font-family: var(--f-display);
+  font-size: clamp(2.2rem, 3.6vw, 3.6rem);
   font-weight: 800;
-  line-height: 0.98;
-  letter-spacing: -0.04em;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
   text-wrap: balance;
 }
-.login-bienvenida span { color: #c4b5fd; }
+.login-bienvenida span { color: var(--oro); }
 
-/* Tarjeta de día */
+/* Tarjeta de laca */
 .login-tarjeta {
-  grid-column: 2;
-  grid-row: 1 / -1;
+  grid-column: 3;
+  grid-row: 2;
   align-self: center;
   position: relative;
   z-index: 1;
   width: 100%;
-  padding: 2.5rem 2.5rem 2.1rem;
+  padding: 2.7rem 2.6rem 2.1rem;
   border-radius: 22px;
-  background: var(--card);
-  color: var(--text);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.5),
-    0 0 90px rgba(123, 107, 255, 0.5),
-    0 30px 70px -24px rgba(91, 76, 240, 0.7),
-    0 40px 90px -40px rgba(0, 0, 0, 0.8);
+  background: rgba(23, 21, 26, 0.82);
+  border: 1px solid rgba(232, 195, 106, 0.28);
+  box-shadow: 0 0 80px -16px rgba(232, 195, 106, 0.32), 0 30px 60px -30px rgba(0, 0, 0, 0.9);
+  backdrop-filter: blur(12px);
 }
-.login-tarjeta ::selection { background: var(--primary-ring); color: inherit; }
+/* Encabezado: "Bienvenido a" + Ryu Hub | 竜 con la firma, y "Accedé al sistema"
+   entre dos filetes de oro. */
+.login-title { margin: 0; display: grid; justify-items: center; gap: 0.4rem; text-align: center; font-family: var(--f-display); font-weight: 500; }
+.login-title-pre { font-size: 1.05rem; color: var(--l-sub); letter-spacing: -0.01em; }
+.login-title-marca { display: flex; align-items: center; }
+.login-title .login-palabra { font-size: 2.75rem; }
+.login-title .login-kanji { margin-left: 0.6rem; font-size: 2.1rem; }
+.login-title .login-kanji::before { margin-right: 0.85rem; }
+.login-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin: 1.3rem 0 1.9rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--l-sub);
+}
+.login-subtitle::before, .login-subtitle::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, rgba(232, 195, 106, 0.5)); }
+.login-subtitle::after { background: linear-gradient(90deg, rgba(232, 195, 106, 0.5), transparent); }
 
-.login-title { margin: 0 0 0.35rem; font-size: 1.65rem; font-weight: 800; letter-spacing: -0.03em; }
-.login-subtitle { margin: 0 0 1.9rem; font-size: 0.92rem; color: var(--text-muted); }
-
-.login-tarjeta label { font-size: 0.84rem; }
-.login-tarjeta input { height: 48px; padding-right: 2.6rem; caret-color: var(--primary); }
-.login-tarjeta input::placeholder { color: var(--text-muted); }
-.login-tarjeta .input-ver { color: var(--text-muted); }
-/* Autocompletado del navegador: sin el celeste de Chrome dentro de la tarjeta. */
+.login-tarjeta label { font-size: 0.82rem; color: var(--l-sub); }
+.login-tarjeta input {
+  height: 48px;
+  padding-right: 2.6rem;
+  background: rgba(11, 10, 12, 0.85);
+  border-color: rgba(255, 236, 200, 0.12);
+  color: var(--l-texto);
+  caret-color: var(--oro);
+}
+.login-tarjeta input:hover { border-color: rgba(255, 236, 200, 0.22); }
+.login-tarjeta input:focus { border-color: rgba(232, 195, 106, 0.75); box-shadow: 0 0 0 4px rgba(232, 195, 106, 0.16); }
+.login-tarjeta input::placeholder { color: var(--l-muted); }
+.login-tarjeta .input-ver { color: var(--l-muted); }
+.login-tarjeta .input-ver:hover { color: var(--oro); background: rgba(232, 195, 106, 0.1); }
+/* Autocompletado del navegador: sin el celeste de Chrome sobre la laca. */
 .login-tarjeta input:-webkit-autofill {
-  -webkit-box-shadow: 0 0 0 1000px #fff inset;
-  -webkit-text-fill-color: var(--text);
+  -webkit-box-shadow: 0 0 0 1000px #100f12 inset;
+  -webkit-text-fill-color: var(--l-texto);
+  caret-color: var(--oro);
 }
 .login-tarjeta input:-webkit-autofill:focus {
-  -webkit-box-shadow: 0 0 0 1000px #fff inset, 0 0 0 4px var(--primary-ring);
+  -webkit-box-shadow: 0 0 0 1000px #100f12 inset, 0 0 0 4px rgba(232, 195, 106, 0.16);
 }
 
 .input-icon-wrap { position: relative; margin-top: 0.4rem; }
@@ -1951,91 +2056,261 @@ a.badge-sm:hover { filter: brightness(0.95); }
   top: 50%;
   transform: translateY(-50%);
   display: flex;
-  color: var(--text-soft);
+  color: var(--l-muted);
   pointer-events: none;
   transition: color 0.2s ease;
 }
 .input-icon .icon { width: 17px; height: 17px; }
-.input-icon-wrap:focus-within .input-icon { color: var(--primary); }
+.input-icon-wrap:focus-within .input-icon { color: var(--oro); }
 
+/* Error: bermellón de la marca (el mismo del kanji) */
 .login-error {
+  position: relative;
   display: flex;
-  align-items: flex-start;
-  gap: 0.55rem;
+  align-items: center;
+  gap: 0.8rem;
   margin-bottom: 1.2rem;
-  padding: 0.7rem 0.9rem;
+  padding: 0.8rem 1rem 0.8rem 0.85rem;
   border-radius: var(--radius-sm);
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #b91c1c;
-  font-size: 0.86rem;
+  border: 1px solid rgba(240, 88, 60, 0.55);
+  background:
+    linear-gradient(180deg, rgba(255, 140, 110, 0.1), transparent 45%),
+    linear-gradient(100deg, rgba(240, 88, 60, 0.26), rgba(240, 88, 60, 0.1) 70%);
+  box-shadow: 0 0 0 1px rgba(240, 88, 60, 0.08), 0 10px 30px -12px rgba(240, 88, 60, 0.55), inset 0 1px 0 rgba(255, 190, 170, 0.14);
+  overflow: hidden;
   animation: login-sacudir 0.4s ease;
 }
-.login-error .icon { width: 17px; height: 17px; margin-top: 1px; }
+.login-error::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--bermellon);
+  box-shadow: 0 0 12px var(--bermellon);
+}
+.login-error-icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--bermellon);
+  color: #fff;
+  box-shadow: 0 0 0 4px rgba(240, 88, 60, 0.18), 0 0 16px rgba(240, 88, 60, 0.6);
+}
+.login-error-icono .icon { width: 17px; height: 17px; }
+.login-error-texto { display: grid; gap: 0.1rem; min-width: 0; }
+.login-error-texto b { color: #fff1ec; font-size: 0.88rem; font-weight: 700; letter-spacing: 0.01em; }
+.login-error-texto span { color: var(--bermellon-claro); font-size: 0.84rem; }
+
+.login-mayusculas { display: flex; align-items: center; gap: 0.35rem; margin: -0.4rem 0 0.8rem 0.1rem; font-size: 0.8rem; font-weight: 500; color: #7dd3fc; }
+.login-mayusculas .icon { width: 14px; height: 14px; }
+
+/* Botón de oro, con un destello que lo cruza cada tanto */
+.login-tarjeta .login-btn {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 50px;
+  margin-top: 0.7rem;
+  border: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--oro-tinta);
+  background: linear-gradient(180deg, var(--oro-claro), var(--oro) 55%, #d3a64e);
+  box-shadow: 0 10px 26px -12px rgba(232, 195, 106, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.login-tarjeta .login-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+  transform: translateX(-120%);
+  animation: login-barrer-boton 5s ease-in-out infinite 1.5s;
+}
+.login-tarjeta .login-btn:hover { color: var(--oro-tinta); filter: brightness(1.06); transform: translateY(-1px); }
+.login-tarjeta .login-btn:focus-visible { outline: 2px solid var(--oro-claro); outline-offset: 3px; }
+.login-tarjeta .login-btn:disabled { cursor: progress; filter: saturate(0.8); }
+.login-tarjeta .login-btn .spinner-sm { border-color: rgba(27, 20, 7, 0.3); border-top-color: var(--oro-tinta); }
+/* El ícono de flecha es "arrowLeft": se da vuelta para que apunte a la derecha. */
+.login-btn-flecha { width: 16px; height: 16px; transform: rotate(180deg); transition: translate 0.18s ease; }
+.login-btn:hover .login-btn-flecha { translate: 3px 0; }
+
+.login-ayuda { margin: 1.3rem 0 0; font-size: 0.82rem; line-height: 1.45; text-align: center; color: var(--l-muted); }
+
+.login-pie { grid-column: 1 / 3; grid-row: 3; align-self: end; font-size: 0.75rem; color: var(--l-muted); }
+
+@keyframes login-girar { to { --l-giro: 360deg; } }
+@keyframes login-cursor { 50% { opacity: 0; } }
+@keyframes login-aparecer { from { opacity: 0; transform: translateY(35%); filter: blur(2px); } }
+@keyframes login-onda { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(3.4); opacity: 0; } }
+@keyframes login-barrer-boton { 0%, 60% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
 @keyframes login-sacudir {
   0%, 100% { transform: translateX(0); }
   20%, 60% { transform: translateX(-5px); }
   40%, 80% { transform: translateX(5px); }
 }
 
-.login-mayusculas {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin: -0.4rem 0 0.8rem 0.1rem;
-  font-size: 0.8rem;
-  font-weight: 500;
-  color: #b45309;
+/* ── Guardián ── (Guardian.jsx): el dragón pintado (assets/guardian.webp) en una capa propia;
+   encima, una copia más brillante que lo recorre (destello), la luz de la perla y los ojos. */
+.guardian { position: relative; aspect-ratio: 915 / 1290; container-type: inline-size; animation: guardian-flotar 7s ease-in-out infinite; }
+.guardian-capa { position: absolute; inset: 0; will-change: transform; }
+img.guardian-capa { display: block; width: 100%; height: 100%; }
+.guardian-destello {
+  filter: brightness(1.7) saturate(0.6);
+  mix-blend-mode: screen;
+  opacity: 0.7;
+  -webkit-mask-image: linear-gradient(115deg, transparent 44%, #000 50%, transparent 56%);
+  mask-image: linear-gradient(115deg, transparent 44%, #000 50%, transparent 56%);
+  -webkit-mask-size: 300% 100%;
+  mask-size: 300% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  animation: guardian-barrer 7s ease-in-out infinite;
 }
-.login-mayusculas .icon { width: 14px; height: 14px; }
+.guardian-luz {
+  position: absolute;
+  width: 62%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 226, 160, 0.8) 0, rgba(255, 138, 74, 0.3) 32%, transparent 70%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+  animation: guardian-pulso 3s ease-in-out infinite;
+}
+.guardian-luz-extra { animation: none; opacity: 0; }
+/* Ojos: el span de afuera late solo; el de adentro se enciende cuando el guardián reacciona */
+.guardian-ojo {
+  position: absolute;
+  width: 4.5%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  animation: guardian-ojo 3.2s ease-in-out infinite;
+}
+.guardian-ojo > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 210, 122, 0.95) 0, rgba(255, 61, 26, 0.55) 40%, transparent 72%);
+  transition: scale 0.4s;
+}
+/* En guardia (error de ingreso): ojos rojo intenso, latido rápido */
+.guardian-alerta .guardian-ojo { animation-duration: 0.9s; animation-name: guardian-ojo-alerta; }
+@keyframes guardian-ojo-alerta { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
+.guardian-alerta .guardian-ojo > span {
+  scale: 1.7;
+  background: radial-gradient(circle, rgba(255, 120, 80, 1) 0, rgba(255, 30, 10, 0.75) 38%, transparent 72%);
+}
+/* Brasas: suben desde la perla y las llamas, se desvían y se apagan */
+.guardian-brasa {
+  position: absolute;
+  width: calc(1.7cqi * var(--tam));
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff2c4 0, #ffb04a 35%, rgba(255, 90, 40, 0.6) 60%, transparent 72%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+  opacity: 0;
+  animation: guardian-brasa 6s linear infinite;
+}
+@keyframes guardian-flotar { 50% { transform: translateY(-6px); } }
+@keyframes guardian-barrer { 0% { -webkit-mask-position: 120% 0; mask-position: 120% 0; } 60%, 100% { -webkit-mask-position: -20% 0; mask-position: -20% 0; } }
+@keyframes guardian-ojo { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@keyframes guardian-brasa {
+  0% { opacity: 0; transform: translate(0, 0) scale(1); }
+  12% { opacity: 1; }
+  55% { opacity: 0.8; transform: translate(calc(var(--deriva) * 0.6), -14cqi) scale(0.85); }
+  100% { opacity: 0; transform: translate(var(--deriva), -30cqi) scale(0.3); }
+}
+@keyframes guardian-pulso { 50% { transform: scale(1.12); opacity: 0.75; } }
 
-.login-tarjeta .login-btn { width: 100%; height: 50px; margin-top: 0.7rem; font-size: 0.95rem; }
-.login-tarjeta .login-btn:disabled { cursor: progress; }
-/* El ícono de flecha es "arrowLeft": se da vuelta para que apunte a la derecha. */
-.login-btn-flecha { width: 16px; height: 16px; transform: rotate(180deg); transition: translate 0.18s ease; }
-.login-btn:hover .login-btn-flecha { translate: 3px 0; }
-
-.login-ayuda { margin: 1.4rem 0 0; font-size: 0.82rem; line-height: 1.45; color: var(--text-muted); }
-
-.login-pie { grid-column: 1; grid-row: 3; align-self: end; font-size: 0.75rem; color: rgba(255, 255, 255, 0.52); }
-
-/* Tablet: la bienvenida arriba y la tarjeta abajo, centradas. */
-@media (max-width: 1100px) {
+/* Tablet y celular: marca y estado arriba, el héroe en una fila (dragón + bienvenida)
+   y la tarjeta debajo, todo centrado en alto. */
+@media (max-width: 900px) {
   .login-shell {
-    grid-template-columns: minmax(0, 620px);
-    /* Filas 2 y 5 son aire: la bienvenida y la tarjeta quedan centradas en alto. */
-    grid-template-rows: auto minmax(1.5rem, 1fr) auto auto minmax(1.5rem, 1fr) auto;
-    justify-content: center;
-    justify-items: center;
-    padding: 2.2rem 2rem 1.8rem;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 1rem;
+    /* Filas 2 y 5 son aire: el héroe y la tarjeta quedan centrados en alto. */
+    grid-template-rows: auto minmax(1rem, 1fr) auto auto minmax(1rem, 1fr) auto;
+    row-gap: 0;
+    padding: 1.4rem clamp(1rem, 4vw, 2rem) calc(1rem + env(safe-area-inset-bottom));
   }
-  .login-bienvenida { grid-row: 3; align-self: end; margin: 0 0 1.7rem; font-size: clamp(2.6rem, 5.4vw, 3.3rem); text-align: center; }
-  .login-tarjeta { grid-column: 1; grid-row: 4; align-self: start; max-width: 460px; }
-  .login-pie { grid-row: 6; align-self: end; }
-  .login-shell { --brillo: 50% 72%; }
+  .login-heroe {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: center;
+    width: 100%;
+    max-width: 460px;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    padding-right: 0;
+    margin-bottom: 1.4rem;
+  }
+  .login-marca { grid-column: 1; }
+  .login-estado { grid-column: 2; }
+  /* El dragón se achica con el alto de la pantalla para que el formulario entre sin scroll. */
+  .login-guardian { width: clamp(84px, min(32vw, 17vh), 190px); margin-left: 0; }
+  .login-bienvenida { font-size: clamp(1.5rem, min(6.6vw, 4.6vh), 2.5rem); }
+  .login-tarjeta { grid-column: 1 / -1; grid-row: 4; justify-self: center; max-width: 460px; }
+  .login-pie { grid-column: 1 / -1; grid-row: 6; margin-top: 1rem; }
 }
-
-/* Celular: todo el ancho, Ingresar a la vista sin scrollear. */
-@media (max-width: 760px) {
+/* Celular: solo el dragón (centrado, grande) y la tarjeta con la marca y el logo. Sin la
+   barra de arriba, la frase ni el pie. La pantalla mide justo el alto visible y el dragón
+   toma todo lo que deja la tarjeta, así no hay scroll (en pantallas muy bajas, sí). */
+.login-title-logo { display: none; }
+@media (max-width: 560px) {
   .login-shell {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(1.25rem, 1fr) auto auto minmax(1.25rem, 1fr) auto;
-    justify-items: stretch;
-    padding: 1.4rem 1rem calc(1rem + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 540px;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
   }
-  .login-sello { margin: 0 0.3rem; font-size: 0.9rem; }
-  .login-bienvenida { margin: 0 0.3rem 1.4rem; font-size: clamp(1.9rem, 9.6vw, 2.6rem); text-align: left; }
-  .login-tarjeta { padding: 1.7rem 1.35rem 1.5rem; }
-  .login-title { font-size: 1.4rem; }
-  .login-subtitle { margin-bottom: 1.4rem; }
-  .login-tarjeta label { margin-bottom: 0.9rem; }
-  .login-tarjeta input { font-size: 16px; }
-  .login-ayuda { margin-top: 1.1rem; }
-  .login-pie { margin: 1rem 0.3rem 0; }
+  .login-marca, .login-estado, .login-bienvenida, .login-pie { display: none; }
+  .login-heroe { flex: 1 1 0; min-height: 0; display: flex; justify-content: center; align-items: center; margin: 0 0 0.5rem; }
+  .login-guardian { width: auto; height: 100%; max-height: 430px; }
+  .login-tarjeta { flex: none; padding: 1.4rem 1.25rem 1.2rem; border-radius: 18px; }
+  .login-title { gap: 0.3rem; }
+  .login-title-pre { font-size: 0.9rem; }
+  .login-title-logo { display: block; width: 34px; height: 34px; margin-right: 0.5rem; }
+  .login-title .login-palabra { font-size: 2rem; }
+  .login-title .login-kanji { font-size: 1.5rem; margin-left: 0.5rem; }
+  .login-title .login-kanji::before { margin-right: 0.6rem; }
+  .login-subtitle { margin: 0.85rem 0 1.1rem; }
+  .login-tarjeta label { margin-bottom: 0.8rem; }
+  .login-tarjeta input { height: 46px; font-size: 16px; }
+  .login-tarjeta .login-btn { margin-top: 0.2rem; }
+  .login-ayuda { margin-top: 0.9rem; font-size: 0.78rem; }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .login-error { animation: none; }
+/* Celular acostado (poco alto): dragón y bienvenida a la izquierda, tarjeta a la derecha. */
+@media (max-width: 960px) and (max-height: 560px) and (orientation: landscape) {
+  .login-shell {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0.75rem, 1fr) auto minmax(0.75rem, 1fr) auto;
+    column-gap: 1.5rem;
+    padding-top: 0.9rem;
+  }
+  .login-heroe { grid-column: 1; grid-row: 3; grid-template-columns: auto minmax(0, 1fr); margin: 0; gap: 1rem; }
+  .login-guardian { width: clamp(70px, 24vh, 130px); }
+  .login-bienvenida { font-size: clamp(1.3rem, 3.4vw, 2rem); }
+  .login-tarjeta { grid-column: 2; grid-row: 3; padding: 1.2rem 1.2rem 1rem; }
+  .login-title {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  .login-ocupado { display: none; }
+  .login-subtitle { margin: 0 0 0.8rem; }
+  .login-tarjeta label { margin-bottom: 0.6rem; }
+  .login-tarjeta input { height: 40px; font-size: 16px; }
+  .login-ayuda { display: none; }
+  .login-pie { grid-row: 5; margin-top: 0.5rem; }
 }
 
 /* ── Modal ──────────────────────────────────────────────────────────── */
@@ -4054,3 +4329,275 @@ button.log-evento:hover { text-decoration: underline; }
   .carritos-config { padding: 1.15rem; }
   .carritos-embudo { gap: 1rem; padding: 1rem 1.15rem; }
 }
+
+/* ── Chats: panel de filtros (dos filas, como la bandeja de AguirreSRL) ── */
+
+/* Colores de estado (filtros, etiquetas y opciones del modal): --c fuerte, --c-soft fondo. */
+.chip-revision, .chip-pendiente { --c: #e11d48; --c-soft: #ffe4e6; }
+.chip-reclamo { --c: var(--danger); --c-soft: var(--danger-soft); }
+.chip-compro, .chip-resuelto, .chip-atendido { --c: var(--success); --c-soft: var(--success-soft); }
+.chip-pedido { --c: var(--primary); --c-soft: var(--primary-soft); }
+.chip-intencion, .chip-en_proceso { --c: var(--info); --c-soft: var(--info-soft); }
+.chip-consulta { --c: #64748b; --c-soft: #f1f5f9; }
+.chip-todos { --c: var(--text); --c-soft: #eef0f5; }
+.badge-link { background: var(--primary-soft); color: var(--primary-dark); }
+.estado-opcion.estado-compro { --c: var(--success); --c-soft: var(--success-soft); }
+.estado-opcion.estado-pedido { --c: var(--primary); --c-soft: var(--primary-soft); }
+
+.pill-vivo { background: #fff; border: 1.5px solid var(--border-strong); box-shadow: var(--shadow-sm); }
+.pill-vivo strong { font-size: 0.95rem; }
+
+.filtros-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  background: linear-gradient(180deg, #fff, #fafbfe);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+}
+.filtros-fila { display: flex; align-items: center; flex-wrap: wrap; gap: 0.6rem 0.9rem; }
+.filtros-etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-soft);
+}
+.filtros-etiqueta .icon { width: 13px; height: 13px; color: var(--primary); }
+.filtros-etiqueta-fija { width: 132px; }
+.filtros-panel .chat-search { flex: 0 1 320px; max-width: none; min-width: 220px; background: #fff; }
+.filtros-panel .chat-search input { padding: 0.55rem 0; }
+.filtros-panel .chip-row { flex: 1; gap: 0.45rem; }
+
+/* Quién responde: botones pegados (segmentado). */
+.segmento { display: flex; align-items: center; }
+.segmento .filtros-etiqueta { margin: 0 0.7rem 0 0.3rem; }
+.segmento-opcion {
+  --c: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 38px;
+  margin-left: -1.5px;
+  padding: 0 0.85rem;
+  border: 1.5px solid var(--border-strong);
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+.segmento-opcion .icon { width: 15px; height: 15px; color: var(--c); }
+.segmento .filtros-etiqueta + .segmento-opcion { border-radius: 10px 0 0 10px; margin-left: 0; }
+.segmento-opcion:last-child { border-radius: 0 10px 10px 0; }
+.segmento-opcion:hover { background: #f6f7fb; }
+.seg-activo { --c: var(--success); }
+.seg-pausado { --c: var(--danger); }
+.segmento-opcion.active { position: relative; z-index: 1; background: var(--c); border-color: var(--c); color: #fff; }
+.segmento-opcion.active .icon { color: #fff; }
+.segmento-opcion:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-ring); z-index: 2; position: relative; }
+
+.filtros-limpiar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+  padding: 0.4rem 0.75rem;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--danger);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.filtros-limpiar .icon { width: 14px; height: 14px; }
+.filtros-limpiar:hover { background: var(--danger-soft); }
+
+/* Chips de estado: ícono de color, número en pastilla, el elegido pintado. */
+.filtros-panel .chip {
+  --c: var(--primary);
+  --c-soft: var(--primary-soft);
+  gap: 0.4rem;
+  padding: 0.38rem 0.75rem 0.38rem 0.7rem;
+  border: 1.5px solid var(--border-strong);
+  background: #fff;
+  color: var(--text);
+  box-shadow: none;
+}
+.filtros-panel .chip-revision, .filtros-panel .chip-pendiente { --c: #e11d48; --c-soft: #ffe4e6; }
+.filtros-panel .chip-reclamo { --c: var(--danger); --c-soft: var(--danger-soft); }
+.filtros-panel .chip-compro, .filtros-panel .chip-resuelto, .filtros-panel .chip-atendido { --c: var(--success); --c-soft: var(--success-soft); }
+.filtros-panel .chip-pedido { --c: var(--primary); --c-soft: var(--primary-soft); }
+.filtros-panel .chip-intencion, .filtros-panel .chip-en_proceso { --c: var(--info); --c-soft: var(--info-soft); }
+.filtros-panel .chip-consulta { --c: #64748b; --c-soft: #f1f5f9; }
+.filtros-panel .chip-todos { --c: var(--text); --c-soft: #eef0f5; }
+.filtros-panel .chip::before { content: none; }
+.filtros-panel .chip .icon { width: 14px; height: 14px; color: var(--c); }
+.filtros-panel .chip:hover { border-color: var(--c); color: var(--text); background: var(--c-soft); transform: translateY(-1px); box-shadow: 0 3px 10px rgba(17, 20, 42, 0.08); }
+.filtros-panel .chip.active { background: var(--c); border-color: var(--c); color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--c) 30%, transparent); }
+.filtros-panel .chip.active .icon { color: #fff; }
+.filtros-panel .chip.sin-chats { opacity: 0.5; }
+.filtros-panel .chip.sin-chats:hover { opacity: 1; }
+.chip-numero {
+  min-width: 22px;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: #eef0f5;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
+.filtros-panel .chip span.chip-numero { color: var(--text-muted); }
+.chip.active .chip-numero, .segmento-opcion.active .chip-numero { background: rgba(255, 255, 255, 0.25); color: #fff; }
+.filtros-panel .chip.active span.chip-numero { color: #fff; }
+
+/* Etiquetas de estado en la lista y la cabecera del chat. */
+.chat-item-tags .badge-link, .chat-header-sub .badge-link { background: var(--primary-soft); color: var(--primary-dark); }
+.chat-item-tags .tag .icon { width: 11px; height: 11px; }
+
+@media (max-width: 760px) {
+  .filtros-panel { padding: 0.75rem; border-radius: 14px; }
+  .filtros-panel .chat-search { flex: 1 1 100%; }
+  .segmento { width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .segmento .filtros-etiqueta { display: none; }
+  .segmento .segmento-opcion:first-of-type { border-radius: 10px 0 0 10px; margin-left: 0; }
+  .segmento-opcion { flex: 1 0 auto; justify-content: center; }
+  .filtros-etiqueta-fija { width: auto; }
+  .filtros-panel .chip-row { flex: 1 1 100%; margin: 0; padding: 0 0 0.2rem; }
+  .filtros-limpiar { margin-left: 0; }
+}
+
+/* ── Inicio: conversión del bot (embudo) ───────────────────────────── */
+
+.embudo-card {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.9fr) 2fr;
+  gap: 1.5rem 2rem;
+  align-items: center;
+  margin-bottom: 1.4rem;
+  overflow: hidden;
+}
+.embudo-resumen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  height: 100%;
+  justify-content: center;
+  padding: 1.25rem 1.35rem;
+  border-radius: 14px;
+  background:
+    radial-gradient(220px 140px at 100% 0%, rgba(34, 197, 94, 0.16), transparent 70%),
+    linear-gradient(160deg, #f4fbf6, #eef9f1);
+  border: 1px solid #d3f0dc;
+}
+.embudo-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #15803d;
+}
+.embudo-eyebrow .icon { width: 15px; height: 15px; }
+.embudo-tasa {
+  font-size: 3rem;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(180deg, #14532d 20%, #16a34a);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.embudo-resumen p { margin: 0; font-size: 0.86rem; color: var(--text-muted); line-height: 1.45; }
+.embudo-resumen p strong { color: var(--text); }
+
+.embudo-pasos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.embudo-paso { --c: var(--primary); --c-soft: var(--primary-soft); display: flex; flex-direction: column; gap: 0.35rem; }
+.embudo-paso.paso-chats { --c: #64748b; --c-soft: #eef0f5; }
+.embudo-paso.paso-link { --c: var(--primary); --c-soft: var(--primary-soft); }
+.embudo-paso.paso-pago { --c: var(--success); --c-soft: var(--success-soft); }
+.embudo-fila { display: flex; align-items: center; gap: 0.85rem; }
+.embudo-icono {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--c-soft);
+  color: var(--c);
+}
+.embudo-icono .icon { width: 18px; height: 18px; }
+.embudo-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.embudo-texto { font-size: 0.88rem; color: var(--text-muted); }
+.embudo-texto strong { margin-right: 0.2rem; font-size: 1.15rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.embudo-barra { height: 10px; border-radius: 999px; background: #f1f2f7; overflow: hidden; }
+.embudo-barra span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--c) 70%, #fff), var(--c));
+  transform-origin: left;
+  animation: embudo-crece 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes embudo-crece { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.embudo-flecha {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: 0.55rem;
+  padding: 0.12rem 0.6rem 0.12rem 0.45rem;
+  align-self: flex-start;
+  border-radius: 999px;
+  background: var(--c-soft);
+  color: var(--c);
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+.embudo-flecha .icon { width: 13px; height: 13px; transform: rotate(90deg); }
+.embudo-flecha strong { font-weight: 700; }
+.embudo-nota {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  justify-self: start;
+  margin-top: -0.5rem;
+  font-size: 0.82rem;
+  color: var(--warning);
+}
+.embudo-nota .icon { width: 15px; height: 15px; }
+.embudo-nota:hover { color: #b45309; text-decoration: underline; }
+
+@media (max-width: 900px) {
+  .embudo-card { grid-template-columns: 1fr; gap: 1.1rem; }
+  .embudo-tasa { font-size: 2.5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .embudo-barra span { animation: none; }
+}
+.filtros-panel .chip { font-size: 0.8rem; font-weight: 600; }
+.filtros-fila:last-child { align-items: flex-start; }
+.filtros-fila:last-child .filtros-etiqueta-fija { padding-top: 0.55rem; }
+/* Montos en USD: que "US$ 154" no se parta en dos líneas. */
+.kpi-valor { white-space: nowrap; }
+.kpi-medio .sparkline { flex-shrink: 1; min-width: 44px; }

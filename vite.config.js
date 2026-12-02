@@ -24,6 +24,7 @@ export default defineConfig({
       '/mercadopago/callback': API,
       '/plantillas': API,
       '/favicon.svg': API,
+      '/brand': API,
     },
   },
 });

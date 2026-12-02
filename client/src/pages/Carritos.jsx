@@ -61,10 +61,18 @@ export default function Carritos() {
   const [params, setParams] = useSearchParams();
   const estado = FILTROS.some(([k]) => k === params.get('estado')) ? params.get('estado') : '';
   const dias = ['7', '90'].includes(params.get('dias')) ? Number(params.get('dias')) : params.get('dias') === 'todo' ? null : 30;
-  const query = new URLSearchParams({ page: paginaDe(params), ...(estado ? { estado } : {}), ...(dias ? { dias } : {}) });
+  const q = params.get('q') || '';
+  const query = new URLSearchParams({ page: paginaDe(params), ...(estado ? { estado } : {}), ...(dias ? { dias } : {}), ...(q ? { buscar: q } : {}) });
   const { data, error, loading, reload, setData } = useApi(`/clientes/${clienteId}/carritos?${query}`);
   useEnVivo(['pedido'], reload);
   const [detalle, setDetalle] = useState(null);
+  const [busqueda, setBusqueda] = useState(q);
+
+  useEffect(() => {
+    if (busqueda.trim() === q) return undefined;
+    const t = setTimeout(() => cambiar({ q: busqueda.trim() }), 300);
+    return () => clearTimeout(t);
+  }, [busqueda]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Mientras se copian los carritos de Shopify, se vuelve a pedir (como el Dashboard).
   useEffect(() => {
@@ -149,11 +157,19 @@ export default function Carritos() {
       </>}
 
       <div className={`card ${loading && data ? 'is-loading' : ''}`}>
+        <div className="tabla-toolbar">
+          <label className="buscador">
+            <Icon name="search" />
+            <input type="search" value={busqueda} onChange={e => setBusqueda(e.target.value)}
+                   placeholder="Buscar por nombre, email, teléfono, producto o número de carrito…" aria-label="Buscar carritos" />
+            {busqueda && <button type="button" className="buscador-limpiar" onClick={() => setBusqueda('')} aria-label="Limpiar búsqueda"><Icon name="x" /></button>}
+          </label>
+        </div>
         {error && !data ? <ErrorCarga error={error} onReintentar={reload} />
           : !data ? <TablaCargando columnas={7} />
           : !data.rows.length ? (
-            <Empty icono="shoppingCart" titulo={estado ? 'No hay carritos con este filtro' : data.sincronizando ? 'Buscando carritos en Shopify…' : 'No hay carritos abandonados'}>
-              {estado ? 'Probá con otro período o estado.'
+            <Empty icono="shoppingCart" titulo={q ? 'No hay carritos que coincidan con la búsqueda' : estado ? 'No hay carritos con este filtro' : data.sincronizando ? 'Buscando carritos en Shopify…' : 'No hay carritos abandonados'}>
+              {q || estado ? 'Probá con otra búsqueda, período o estado.'
                 : data.sincronizando ? 'La primera vez trae los últimos 30 días. Tarda unos segundos.'
                 : cfg?.conectado ? 'Cuando alguien deje una compra sin pagar en tu tienda, la vas a ver acá.' : 'Conectá Shopify para empezar.'}
             </Empty>
@@ -193,7 +209,7 @@ export default function Carritos() {
 
       {detalle && (
         <DetalleCarrito carrito={detalle} cfg={cfg} clienteId={clienteId}
-                        onCerrar={() => setDetalle(null)} onEnviado={() => { setDetalle(null); reload(); }} />
+                        onCerrar={() => setDetalle(null)} onEnviado={(cerrar = true) => { if (cerrar) setDetalle(null); reload(); }} />
       )}
     </>
   );
@@ -417,7 +433,7 @@ function EstadoCarrito({ carrito: c, cfg }) {
   if (c.estado === 'recuperado' && c.recuperadoOrden) sub = c.recuperadoOrden;
   return (
     <div className="carrito-estado">
-      <span className={`badge badge-${tono}`} title={c.envioDetalle || ayuda}>{texto}</span>
+      <span className={`badge badge-${tono}`} title={ayuda}>{texto}</span>
       {sub && <small>{sub}</small>}
     </div>
   );
@@ -440,6 +456,8 @@ function Canales({ carrito: c }) {
 function DetalleCarrito({ carrito: c, cfg, clienteId, onCerrar, onEnviado }) {
   const avisar = useAvisar();
   const [enviando, setEnviando] = useState(false);
+  // Error del último "Enviar link" de este modal (no se muestran errores guardados de envíos viejos).
+  const [errorEnvio, setErrorEnvio] = useState(null);
   const checkoutAdmin = cfg?.shopDomain ? `https://${cfg.shopDomain}/admin/checkouts/${c.checkoutId}` : null;
   const ordenAdmin = cfg?.shopDomain && c.recuperadoOrdenId ? `https://${cfg.shopDomain}/admin/orders/${c.recuperadoOrdenId}` : null;
   const puedeEnviar = SE_PUEDE_ENVIAR.includes(c.estado) && c.url;
@@ -454,9 +472,17 @@ function DetalleCarrito({ carrito: c, cfg, clienteId, onCerrar, onEnviado }) {
   };
   const enviar = async () => {
     setEnviando(true);
+    setErrorEnvio(null);
     try {
       const r = await api(`/clientes/${clienteId}/carritos/${c.id}/enviar`, { method: 'POST' });
       avisar(r);
+      if (r.estado === 'error') {
+        // Queda abierto con el motivo, para poder corregir y reintentar.
+        setErrorEnvio(r.detalle || 'No se pudo enviar el link.');
+        setEnviando(false);
+        onEnviado(false);
+        return;
+      }
       if (r.detalle) avisar({ tipo: 'warning', mensaje: r.detalle });
       onEnviado();
     } catch (err) {
@@ -494,7 +520,7 @@ function DetalleCarrito({ carrito: c, cfg, clienteId, onCerrar, onEnviado }) {
         </div>
       </div>
 
-      {c.envioDetalle && <div className={`alert ${c.estado === 'error' ? 'alert-error' : 'alert-warning'}`}>{c.envioDetalle}</div>}
+      {errorEnvio && <div className="alert alert-error">{errorEnvio}</div>}
 
       <div className="carrito-detalle-items">
         {(c.items || []).map((i, n) => (

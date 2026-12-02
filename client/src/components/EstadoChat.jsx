@@ -7,7 +7,8 @@ import { api } from '../lib/api.js';
 // Estados que se pueden elegir a mano (mismas claves que ESTADOS en chatService).
 const OPCIONES = [
   { valor: 'reclamo', label: 'Reclamo Abierto', clase: 'badge-danger', ayuda: 'Tiene un problema o reclamo sin resolver.' },
-  { valor: 'pedido', label: 'Pedido Realizado', clase: 'badge-success', ayuda: 'Ya hizo un pedido.' },
+  { valor: 'compro', label: 'Compró', clase: 'badge-success', ayuda: 'Ya compró (con el link del bot o por otro lado).' },
+  { valor: 'pedido', label: 'Link Enviado', clase: 'badge-link', ayuda: 'Le mandaron el link de compra y todavía no compró.' },
   { valor: 'intencion', label: 'Intención De Compra', clase: 'badge-info', ayuda: 'Consultó productos que tenés y puede comprar.' },
   { valor: 'consulta', label: 'Solo Consulta', clase: 'badge-neutral', ayuda: 'Preguntó algo, sin intención de compra por ahora.' },
 ];
@@ -70,7 +71,7 @@ export default function EstadoChat({ base, chat, setChat, onCambio }) {
               <span className="estado-punto"><Icon name="refresh" /></span>
               <span className="estado-texto">
                 <strong>Automático</strong>
-                <small>Según pedidos, reclamos y consultas{auto ? `. Hoy sería: ${auto.label}` : ''}.</small>
+                <small>Según links de compra, reclamos y consultas{auto ? `. Hoy sería: ${auto.label}` : ''}.</small>
               </span>
             </label>
             {OPCIONES.map(o => (

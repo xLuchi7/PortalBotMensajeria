@@ -239,7 +239,7 @@ export default function Login() {
   // En el celular no se enfoca solo: el teclado taparía la pantalla de entrada.
   const [enfocar] = useState(() => window.matchMedia('(min-width: 761px)').matches);
 
-  useEffect(() => { document.title = 'Ingresar — Ryu Hub'; }, []);
+  useEffect(() => { document.title = 'Ryu Hub | Ingresar'; }, []);
   // La pantalla ya es oscura: avisarlo en <html> para que el modo oscuro forzado de
   // algunos navegadores de celular no la repinte (el resto del portal todavía es claro).
   useEffect(() => {

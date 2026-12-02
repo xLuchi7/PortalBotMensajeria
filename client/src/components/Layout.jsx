@@ -2,44 +2,51 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { Link, NavLink, Navigate, Outlet, useLocation, useMatch } from 'react-router-dom';
 import Icon from './Icon.jsx';
 import { api } from '../lib/api.js';
-import { useAvisar, useToast } from './Toasts.jsx';
-import { useConfirm } from './Confirm.jsx';
+import { useToast } from './Toasts.jsx';
+import BarraSuperior, { useAsistente, DragonVivo } from './BarraSuperior.jsx';
 import { useAuth } from '../lib/auth.jsx';
-import { iniciales, numero } from '../lib/format.js';
+import { iniciales } from '../lib/format.js';
 import { EventosContext, TIPOS_EVENTO, useEnVivo, useFuenteEventos } from '../lib/eventos.jsx';
+import { AvisosProvider, useAvisos } from './Avisos.jsx';
+import Tooltips from './Tooltips.jsx';
 
 // Un solo menú para admin y cliente: el admin lo ve cuando entra a un Cliente
 // puntual, el cliente siempre con el suyo. Para sumar una página, agregala acá
 // (y la ruta en App.jsx). `contador` es la clave de GET /contadores que se
-// muestra al lado; `alerta` lo pinta de rojo.
+// muestra al lado; `alerta` lo pinta de rosado y `tono: 'info'` de celeste.
+// `claves` son palabras extra para el buscador de arriba (BarraSuperior.jsx).
 const GRUPOS = [
   { titulo: null, items: [
-    { ruta: 'inicio', label: 'Inicio', icono: 'home' },
-    { ruta: 'dashboard', label: 'Dashboard', icono: 'barChart' },
+    { ruta: 'dashboard', label: 'Dashboard', icono: 'layoutDashboard', claves: 'inicio resumen hoy asistente ganancia rentabilidad roas ventas meta ads mercado pago' },
   ] },
   { titulo: 'Atención', items: [
-    { ruta: 'chats', label: 'Chats', icono: 'message', contador: 'chats', ayuda: 'esperan tu respuesta' },
-    { ruta: 'atencion-humana', label: 'Atención Humana', icono: 'user', contador: 'revision', ayuda: 'piden hablar con una persona', alerta: true },
-    { ruta: 'reclamos', label: 'Reclamos', icono: 'alertTriangle', contador: 'escalamientos', ayuda: 'sin resolver', alerta: true },
-    { ruta: 'consultas', label: 'Consultas', icono: 'search' },
+    { ruta: 'chats', label: 'Chats', icono: 'messages', contador: 'chats', ayuda: 'esperan tu respuesta', claves: 'mensajes conversaciones whatsapp' },
+    { ruta: 'atencion-humana', label: 'Atención Humana', icono: 'headset', contador: 'revision', ayuda: 'piden hablar con una persona', alerta: true, claves: 'persona humano revision pausado' },
+    { ruta: 'reclamos', label: 'Reclamos', icono: 'flag', contador: 'escalamientos', ayuda: 'sin resolver', alerta: true, claves: 'escalamientos quejas problemas' },
+    { ruta: 'consultas', label: 'Consultas', icono: 'messageQuestion', claves: 'preguntas' },
   ] },
   { titulo: 'Ventas', items: [
-    { ruta: 'ventas-bot', label: 'Ventas del Bot', icono: 'bot' },
-    { ruta: 'pedidos-shopify', label: 'Pedidos Shopify', icono: 'shoppingBag' },
-    { ruta: 'carritos-abandonados', label: 'Carritos Abandonados', icono: 'shoppingCart' },
-    { ruta: 'articulos', label: 'Artículos', icono: 'package' },
+    { ruta: 'ventas-bot', label: 'Ventas del Bot', icono: 'tagSparkle', claves: 'links compra carrito shopify ventas' },
+    { ruta: 'pedidos-shopify', label: 'Pedidos Shopify', icono: 'truck', claves: 'ordenes ventas compras' },
+    { ruta: 'carritos-abandonados', label: 'Carritos Abandonados', icono: 'shoppingCart', claves: 'checkout recuperar email plantilla' },
+    { ruta: 'articulos', label: 'Artículos', icono: 'package', claves: 'productos catalogo stock precios' },
   ] },
   { titulo: 'Configuración', items: [
-    { ruta: 'configuracion-ia', label: 'Configuración IA', icono: 'sparkles' },
-    { ruta: 'integraciones', label: 'Integraciones', icono: 'plug' },
+    { ruta: 'configuracion-ia', label: 'Configuración IA', icono: 'sparkles', claves: 'negocio datos horario telefono alertas aprendizajes enseñar respuestas preguntas' },
+    { ruta: 'integraciones', label: 'Integraciones', icono: 'plug', claves: 'shopify conectar' },
   ] },
 ];
 const ITEMS = GRUPOS.flatMap(g => g.items);
+const ADMIN = [
+  { to: '/clientes', label: 'Clientes', icono: 'store', claves: 'negocios comercios alta' },
+  { to: '/usuarios', label: 'Usuarios', icono: 'users', claves: 'cuentas accesos' },
+  { to: '/logs', label: 'Logs', icono: 'terminal', claves: 'errores registros' },
+];
 
 // En el celular el menú pasa a una barra abajo: estas cuatro y "Más" con el resto.
-const TABBAR = ['inicio', 'chats', 'ventas-bot', 'articulos'];
+const TABBAR = ['dashboard', 'chats', 'ventas-bot', 'articulos'];
 
-const CLAVE_COMPACTO = 'portal.menuCompacto';
+const CLAVE_FIJO = 'portal.menuFijo';
 
 // Datos del Cliente que se está viendo (nombre y estado del bot): los usan el
 // menú y varias páginas. setCliente permite actualizarlo sin volver a pedirlo
@@ -78,9 +85,8 @@ function useContadores(clienteId, pathname, fuente) {
   return contadores;
 }
 
-// Revisión humana: cuando aparece un chat nuevo en revisión avisa con un toast,
-// y mientras haya alguno el título de la pestaña lo muestra (se ve aunque estés
-// en otra pestaña).
+// Revisión humana: cuando aparece un chat nuevo en revisión avisa con un toast
+// (el título de la pestaña no lo muestra: los pendientes están en la barra de arriba).
 function useAvisoRevision(contadores) {
   const toast = useToast();
   const anterior = useRef(null);
@@ -98,29 +104,26 @@ function useAvisoRevision(contadores) {
     }
     anterior.current.n = n;
   }, [contadores, n, toast]);
-  useEffect(() => {
-    const limpio = document.title.replace(/^\(\d+\) ⚠ /, '');
-    document.title = n ? `(${n}) ⚠ ${limpio}` : limpio;
-  });
 }
 
-// Menú angosto (solo íconos). Se recuerda en este navegador.
+// El menú viene contraído (solo íconos) y se despliega encima del contenido al
+// pasar el mouse. El botón del pie lo deja fijo abierto; se recuerda en este navegador.
 function useCompacto() {
   const [compacto, setCompacto] = useState(() => {
-    try { return localStorage.getItem(CLAVE_COMPACTO) === '1'; } catch { return false; }
+    try { return localStorage.getItem(CLAVE_FIJO) !== '1'; } catch { return true; }
   });
   const alternar = () => setCompacto(c => {
-    try { localStorage.setItem(CLAVE_COMPACTO, c ? '0' : '1'); } catch { /* modo privado */ }
+    try { localStorage.setItem(CLAVE_FIJO, c ? '1' : '0'); } catch { /* modo privado */ }
     return !c;
   });
   return [compacto, alternar];
 }
 
 // El número va con key={n}: al cambiar se vuelve a montar y hace el "pop".
-function Contador({ n, alerta, ayuda, className = 'sidebar-contador' }) {
+function Contador({ n, alerta, tono, ayuda, className = 'sidebar-contador' }) {
   if (!n) return null;
   return (
-    <span key={n} className={`${className} ${alerta ? 'is-alerta' : ''}`} title={ayuda ? `${n} ${ayuda}` : undefined}>
+    <span key={n} className={`${className} ${alerta ? 'is-alerta' : tono ? `is-${tono}` : ''}`} title={ayuda ? `${n} ${ayuda}` : undefined}>
       {n > 99 ? '99+' : n}
     </span>
   );
@@ -154,37 +157,52 @@ export default function Layout() {
   const fuenteEventos = useFuenteEventos(clienteId);
   const contadores = useContadores(clienteId, location.pathname, fuenteEventos);
   useAvisoRevision(contadores);
+  const asistente = useAsistente(cliente, setCliente, clienteId);
+  // Los chats que piden una persona ya están en la campanita como Atención Humana.
+  const { avisos, contexto: avisosContexto } = useAvisos(clienteId, location.pathname);
 
   // Un usuario cliente solo entra a su propio negocio.
   if (!esAdmin && idEnRuta && idEnRuta !== usuario.clienteId) return <Navigate to="/" replace />;
 
   const enAdmin = esAdmin && !idEnRuta;
   const base = clienteId ? `/clientes/${clienteId}` : null;
+  // Todo el portal va "de noche" (paleta Laca, sección "Tema noche" de styles.css).
+  // El Dashboard tiene su diseño propio; el resto lleva además `vista-laca`, con los
+  // arreglos de los colores fijos que quedaban de la paleta vieja.
+  const esDashboard = Boolean(base) && /^\/clientes\/\d+\/(inicio|dashboard)\/?$/.test(location.pathname);
   // `contador` puede ser una clave o varias (se suman).
   const numero = i => (i.contador && contadores ? [].concat(i.contador).reduce((s, k) => s + (contadores[k] || 0), 0) : 0);
   const nombreNegocio = cliente?.razonSocial || (esAdmin ? null : usuario.razonSocial);
+  // Lo que encuentra el buscador de arriba (además de chats y artículos).
+  const secciones = [
+    ...(base ? GRUPOS.flatMap(g => g.items.map(i => ({ ...i, to: `${base}/${i.ruta}`, grupo: g.titulo || 'Principal' }))) : []),
+    ...(esAdmin ? ADMIN.map(i => ({ ...i, grupo: 'Administración' })) : []),
+  ];
 
   return (
     <ClienteContext.Provider value={{ cliente, setCliente, recargarCliente }}>
-      <div className={`app-shell ${compacto ? 'is-compacto' : ''} ${clienteId ? 'con-tabbar' : ''}`}>
-        <aside className={`sidebar ${clienteId ? 'con-cliente' : ''}`}>
-          <Link to="/" className="sidebar-brand" data-tip="Portal de Clientes">
-            <span className="brand-mark"><Icon name="bot" /></span>
-            <span className="brand-text"><strong>Portal de Clientes</strong><small>Tu asistente de ventas</small></span>
-          </Link>
+      <div className={`app-shell ${compacto ? 'is-compacto' : ''} ${clienteId ? 'con-tabbar' : ''} tema-noche ${esDashboard ? '' : 'vista-laca'}`}>
+        {/* La firma va fija arriba a la izquierda, como parte de la barra de arriba:
+            no se mueve al contraer o desplegar el menú. */}
+        <Link to="/" className="marco-marca" aria-label="Ryu Hub, ir al inicio">
+          <DragonVivo className="sidebar-dragon" />
+          <span className="sidebar-palabra" aria-hidden="true"><b>Ryu</b><i>Hub</i></span>
+          <span className="sidebar-kanji" lang="ja" aria-hidden="true">竜</span>
+        </Link>
 
-          {/* El negocio que se está viendo y, debajo, el widget con el estado del bot. */}
+        <aside className={`sidebar ${clienteId ? 'con-cliente' : ''}`}>
+
+          {/* El negocio que se está viendo (el estado del asistente va en la barra de arriba). */}
           {clienteId && (
             <div className="sidebar-negocio">
               <Link to={`${base}/configuracion-ia`} className="sidebar-negocio-link"
-                    data-tip={nombreNegocio || 'Tu negocio'}
-                    title={compacto ? undefined : `${nombreNegocio || 'Tu negocio'} · Ver Configuración IA`}>
+                    aria-label={`${nombreNegocio || 'Tu negocio'} · Ver Configuración IA`}>
                 <span className="sidebar-negocio-avatar">
                   {nombreNegocio ? iniciales(nombreNegocio) : '…'}
                 </span>
                 <span className="sidebar-negocio-texto">
-                  <small>{esAdmin ? 'Negocio' : 'Tu negocio'}</small>
                   <strong>{nombreNegocio || 'Cargando…'}</strong>
+                  <small>{esAdmin ? 'Negocio que estás viendo' : 'Ver Mi Negocio'}</small>
                 </span>
               </Link>
               {esAdmin && (
@@ -195,21 +213,16 @@ export default function Layout() {
             </div>
           )}
 
-          {clienteId && <WidgetBot cliente={cliente} setCliente={setCliente} clienteId={clienteId} />}
-
           {esAdmin && (
             <div className="sidebar-admin">
               <div className="sidebar-section">Administración</div>
-              <nav className="sidebar-nav">
-                <NavLink to="/clientes" end data-tip="Clientes" className={() => (enAdmin && location.pathname.startsWith('/clientes') ? 'active' : '')}>
-                  <span className="sidebar-icono"><Icon name="briefcase" /></span><span className="label">Clientes</span>
-                </NavLink>
-                <NavLink to="/usuarios" data-tip="Usuarios">
-                  <span className="sidebar-icono"><Icon name="users" /></span><span className="label">Usuarios</span>
-                </NavLink>
-                <NavLink to="/logs" data-tip="Logs">
-                  <span className="sidebar-icono"><Icon name="list" /></span><span className="label">Logs</span>
-                </NavLink>
+              <nav className="sidebar-nav" aria-label="Administración">
+                {ADMIN.map(i => (
+                  <NavLink key={i.to} to={i.to} end={i.to === '/clientes'}
+                           className={i.to === '/clientes' ? () => (enAdmin && location.pathname.startsWith('/clientes') ? 'active' : '') : undefined}>
+                    <span className="sidebar-icono"><Icon name={i.icono} /></span><span className="label">{i.label}</span>
+                  </NavLink>
+                ))}
               </nav>
             </div>
           )}
@@ -217,17 +230,17 @@ export default function Layout() {
           {clienteId && GRUPOS.map(g => (
             <div key={g.titulo || 'principal'} className="sidebar-grupo">
               {g.titulo && <div className="sidebar-section">{g.titulo}</div>}
-              <nav className="sidebar-nav">
+              <nav className="sidebar-nav" aria-label={g.titulo || 'Principal'}>
                 {g.items.map(i => {
                   const n = numero(i);
                   return (
-                    <NavLink key={i.ruta} to={`${base}/${i.ruta}`} data-tip={n ? `${i.label} · ${n} ${i.ayuda}` : i.label}>
+                    <NavLink key={i.ruta} to={`${base}/${i.ruta}`} aria-label={n ? `${i.label} · ${n} ${i.ayuda}` : undefined}>
                       <span className="sidebar-icono">
                         <Icon name={i.icono} />
-                        {n > 0 && <span className={`sidebar-punto ${i.alerta ? 'is-alerta' : ''}`} />}
+                        {n > 0 && <span className={`sidebar-punto ${i.alerta ? 'is-alerta' : i.tono ? `is-${i.tono}` : ''}`} />}
                       </span>
                       <span className="label">{i.label}</span>
-                      <Contador n={n} alerta={i.alerta} ayuda={i.ayuda} />
+                      <Contador n={n} alerta={i.alerta} tono={i.tono} ayuda={i.ayuda} />
                     </NavLink>
                   );
                 })}
@@ -235,28 +248,24 @@ export default function Layout() {
             </div>
           ))}
 
-
-          <button type="button" className="sidebar-colapsar" onClick={alternarCompacto}
-                  data-tip="Expandir menú" aria-label={compacto ? 'Expandir menú' : 'Contraer menú'} aria-pressed={compacto}>
-            <Icon name="panelLeft" /><span>Contraer menú</span>
+          <button type="button" className="sidebar-colapsar" onClick={alternarCompacto} aria-pressed={!compacto}
+            data-ayuda={compacto ? 'El menú queda abierto siempre' : 'El menú se contrae y se abre al pasar el mouse'}>
+            <span className="sidebar-colapsar-icono"><Icon name="panelLeft" /></span>
+            <span className="sidebar-colapsar-texto">Dejar abierto</span>
+            <span className="sidebar-colapsar-switch" aria-hidden="true" />
           </button>
-
-          <div className="sidebar-footer">
-            <span className="avatar">{iniciales(usuario.email)}</span>
-            <div className="sidebar-user">
-              <strong>{usuario.email}</strong>
-              <span>{esAdmin ? 'Administrador' : 'Usuario del negocio'}</span>
-            </div>
-            <button type="button" className="btn-logout" data-tip="Salir" aria-label="Salir" onClick={logout}>
-              <Icon name="logOut" />
-            </button>
-          </div>
         </aside>
 
-        <main className="main" key={location.pathname}>
-          {base && <AvisoRevision base={base} contadores={contadores} />}
-          <EventosContext.Provider value={fuenteEventos}><Outlet /></EventosContext.Provider>
-        </main>
+        <div className="app-columna">
+          <BarraSuperior secciones={secciones} clienteId={clienteId} base={base} cliente={cliente} nombreNegocio={nombreNegocio}
+                         asistente={asistente} contadores={contadores} avisos={avisos} usuario={usuario} esAdmin={esAdmin}
+                         logout={logout} pathname={location.pathname} />
+          <main className="main" key={location.pathname}>
+            <EventosContext.Provider value={fuenteEventos}><AvisosProvider value={avisosContexto}><Outlet /></AvisosProvider></EventosContext.Provider>
+          </main>
+        </div>
+
+        <Tooltips />
 
         {clienteId && (
           <BarraCelular base={base} numero={numero} pathname={location.pathname}
@@ -264,86 +273,6 @@ export default function Layout() {
         )}
       </div>
     </ClienteContext.Provider>
-  );
-}
-
-// ── Widget del bot ──────────────────────────────────────────────────────────
-
-// Abajo del menú: estado del asistente con un interruptor para prenderlo o
-// apagarlo sin ir a Configuración IA. Apagarlo pide confirmación porque deja de
-// responder a todos los chats.
-function WidgetBot({ cliente, setCliente, clienteId }) {
-  const avisar = useAvisar();
-  const confirmar = useConfirm();
-  const [guardando, setGuardando] = useState(false);
-  const on = cliente?.botActivo !== false;
-
-  const alternar = async () => {
-    if (!cliente || guardando) return;
-    const activo = !on;
-    if (!activo) {
-      const ok = await confirmar({
-        titulo: '¿Apagar el asistente?',
-        mensaje: 'Deja de responder a todos tus chats. Los mensajes se siguen guardando y los ves en Chats.',
-        boton: 'Apagar',
-      });
-      if (!ok) return;
-    }
-    setGuardando(true);
-    try {
-      const r = await api(`/clientes/${clienteId}/negocio/bot`, { method: 'POST', body: { activo } });
-      setCliente(c => ({ ...c, botActivo: r.activo }));
-      avisar(r);
-    } catch (err) { avisar(err); }
-    setGuardando(false);
-  };
-
-  const estado = !cliente ? 'is-cargando' : on ? 'is-on' : 'is-off';
-  const tip = !cliente ? 'Asistente' : on ? 'Asistente respondiendo · tocá para apagar' : 'Asistente apagado · tocá para prender';
-
-  return (
-    <div className={`widget-bot ${estado}`}>
-      <div className="widget-bot-cabeza">
-        <span className="widget-bot-icono"><Icon name="bot" /></span>
-        <span className="widget-bot-texto">
-          <strong>Asistente IA</strong>
-          <small><i className="widget-bot-dot" aria-hidden="true" />{!cliente ? 'Cargando…' : on ? 'Respondiendo' : 'Apagado'}</small>
-        </span>
-      </div>
-      <button type="button" className="widget-bot-boton" role="switch" aria-checked={on}
-              aria-label={on ? 'Apagar el asistente' : 'Prender el asistente'} data-tip={tip}
-              disabled={!cliente || guardando} onClick={alternar}>
-        <span className="widget-bot-boton-icono"><Icon name="power" /></span>
-        <span className="widget-bot-boton-texto">{guardando ? 'Guardando…' : on ? 'Apagar' : 'Encender'}</span>
-        <span className="widget-bot-switch" aria-hidden="true"><i /></span>
-      </button>
-    </div>
-  );
-}
-
-// ── Aviso de revisión humana ────────────────────────────────────────────────
-
-// Franja arriba de cada página mientras haya chats donde el bot se pausó porque
-// pidieron una persona o insultaron. Con uno solo lleva directo a ese chat.
-function AvisoRevision({ base, contadores }) {
-  const n = contadores?.revision || 0;
-  if (!n) return null;
-  const chats = contadores.revisionChats || [];
-  const unico = n === 1 && chats[0];
-  const destino = unico ? `${base}/atencion-humana?chat=${encodeURIComponent(chats[0].userId)}` : `${base}/atencion-humana`;
-  return (
-    <div className="aviso-revision" role="alert">
-      <span className="aviso-revision-icono"><Icon name="alertTriangle" /></span>
-      <div className="aviso-revision-texto">
-        <strong>{n === 1 ? 'Un chat pidió hablar con una persona' : `${n} chats pidieron hablar con una persona`}</strong>
-        <span>
-          {unico
-            ? `${chats[0].nombre || numero(chats[0].userId)}: ${chats[0].motivo || 'pidió hablar con una persona'}. El bot está pausado ahí.`
-            : 'Pidieron hablar con una persona o insultaron. El bot está pausado en esos chats.'}
-        </span>
-      </div>
-      <Link to={destino} className="btn btn-sm aviso-revision-btn">{unico ? 'Ir al chat' : 'Ver chats'} <Icon name="arrowRight" /></Link>
-    </div>
   );
 }
 
@@ -370,7 +299,7 @@ function BarraCelular({ base, numero, pathname, masAbierto, setMasAbierto, esAdm
             <NavLink key={ruta} to={`${base}/${ruta}`}>
               <span className="tabbar-icono">
                 <Icon name={i.icono} />
-                <Contador n={numero(i)} alerta={i.alerta} className="tabbar-contador" />
+                <Contador n={numero(i)} alerta={i.alerta} tono={i.tono} className="tabbar-contador" />
               </span>
               <span>{i.label}</span>
             </NavLink>
@@ -396,12 +325,12 @@ function BarraCelular({ base, numero, pathname, masAbierto, setMasAbierto, esAdm
                 <NavLink key={i.ruta} to={`${base}/${i.ruta}`}>
                   <Icon name={i.icono} />
                   {i.label}
-                  <Contador n={numero(i)} alerta={i.alerta} />
+                  <Contador n={numero(i)} alerta={i.alerta} tono={i.tono} />
                 </NavLink>
               ))}
               {esAdmin && (
                 <NavLink to="/clientes" end>
-                  <Icon name="briefcase" />
+                  <Icon name="store" />
                   Clientes
                 </NavLink>
               )}

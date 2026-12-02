@@ -92,21 +92,21 @@ export default function ConfiguracionIA() {
 
       <section className="seccion">
         <h2 className="seccion-titulo"><Icon name="clock" /> Horario de atención del bot</h2>
-        {error && !data ? <ErrorCarga error={error} onReintentar={reload} />
+        {error && !data ? <ErrorCarga error={error} onReintentar={reload} compacto />
           : !data ? <div className="card editor-card"><span className="skeleton" style={{ width: '60%' }} /></div>
           : <HorarioBot clienteId={clienteId} inicial={data.horarioBot} />}
       </section>
 
       <section className="seccion">
         <h2 className="seccion-titulo"><Icon name="phone" /> Aviso de revisión humana</h2>
-        {error && !data ? <ErrorCarga error={error} onReintentar={reload} />
+        {error && !data ? <ErrorCarga error={error} onReintentar={reload} compacto />
           : !data ? <div className="card editor-card"><span className="skeleton" style={{ width: '60%' }} /></div>
           : <TelefonoAlertas clienteId={clienteId} inicial={data.telefonoAlertas || ''} />}
       </section>
 
       <section className="seccion">
         <h2 className="seccion-titulo"><Icon name="sparkles" /> Lo que el bot sabe de tu negocio</h2>
-        {error && !data ? <ErrorCarga error={error} onReintentar={reload} />
+        {error && !data ? <ErrorCarga error={error} onReintentar={reload} compacto />
           : !data ? <div className="card editor-card"><span className="skeleton" style={{ width: '80%' }} /></div>
           : <EditorContexto clienteId={clienteId} inicial={data.contexto || ''} />}
       </section>

@@ -6,7 +6,6 @@ import Clientes from './pages/Clientes.jsx';
 import ClienteForm from './pages/ClienteForm.jsx';
 import Usuarios from './pages/Usuarios.jsx';
 import UsuarioForm from './pages/UsuarioForm.jsx';
-import InicioCliente from './pages/Inicio.jsx';
 import Chats from './pages/Chats.jsx';
 import Consultas from './pages/Consultas.jsx';
 import Pedidos from './pages/Pedidos.jsx';
@@ -65,8 +64,9 @@ export default function App() {
         <Route path="logs" element={<Privada admin><Logs /></Privada>} />
 
         <Route path="clientes/:clienteId">
-          <Route index element={<Navigate to="inicio" replace />} />
-          <Route path="inicio" element={<InicioCliente />} />
+          <Route index element={<Navigate to="dashboard" replace />} />
+          {/* Inicio y Dashboard son una sola pantalla: los links viejos siguen andando. */}
+          <Route path="inicio" element={<Navigate to="../dashboard" replace />} />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="chats" element={<Chats key="chats" />} />
           <Route path="mensajes" element={<RedirMensajes />} />

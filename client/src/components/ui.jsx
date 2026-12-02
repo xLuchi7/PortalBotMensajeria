@@ -5,9 +5,11 @@ import { numero } from '../lib/format.js';
 
 // Piezas chicas que se repiten en todas las páginas.
 
-// Título de la pestaña del navegador.
+// Título de la pestaña del navegador: "Ryu Hub | Pantalla".
+export const tituloPagina = titulo => (titulo ? `Ryu Hub | ${titulo}` : 'Ryu Hub');
+
 export function useTitulo(titulo) {
-  useEffect(() => { document.title = titulo ? `${titulo} — Portal de Clientes` : 'Portal de Clientes'; }, [titulo]);
+  useEffect(() => { document.title = tituloPagina(titulo); }, [titulo]);
 }
 
 export function paginaDe(params) {
@@ -80,13 +82,61 @@ export function TablaCargando({ filas = 6, columnas = 5 }) {
   );
 }
 
-export function ErrorCarga({ error, onReintentar }) {
+// Mensajes genéricos de api.js: no suman nada como detalle.
+const GENERICOS = ['Ocurrió Un Error, Probá De Nuevo', 'Sin Conexión Con El Servidor, Probá De Nuevo'];
+
+function tipoDeError(status) {
+  if (status === 0) return {
+    clase: 'offline', icono: 'wifiOff', marca: 'Sin conexión', titulo: 'Se cortó la conexión',
+    texto: 'No pudimos hablar con el servidor. Revisá tu internet: apenas vuelva, reintentamos solo.',
+  };
+  if (status === 403) return {
+    clase: 'permiso', icono: 'lock', marca: 'Sin permiso', titulo: 'No tenés acceso a esto',
+    texto: 'Tu usuario no tiene permiso para ver esta parte. Si te parece un error, pedile acceso a quien administra el portal.',
+  };
+  if (status === 404) return {
+    clase: 'falta', icono: 'search', marca: 'No encontrado', titulo: 'No encontramos lo que buscás',
+    texto: 'Puede que lo hayan borrado o que el link esté mal.',
+  };
+  if (status >= 500) return {
+    clase: 'servidor', icono: 'alertTriangle', marca: `Error ${status}`, titulo: 'No pudimos cargar esto',
+    texto: 'Algo falló de nuestro lado. Probá de nuevo en unos segundos; si sigue pasando, avisanos.',
+  };
+  return {
+    clase: 'servidor', icono: 'alertTriangle', marca: status ? `Error ${status}` : 'Error', titulo: 'No pudimos cargar esto',
+    texto: 'Probá de nuevo en unos segundos.',
+  };
+}
+
+// Estado de error de una carga: dentro de una .card se integra; suelto (formularios,
+// modales, secciones) arma su propio panel. Se achica solo según el ancho que tenga.
+export function ErrorCarga({ error, onReintentar, compacto = false }) {
+  const status = error?.status ?? 500;
+  const t = tipoDeError(status);
+  const detalle = error?.message && !GENERICOS.includes(error.message) ? error.message : null;
+
+  // Sin conexión: cuando el navegador vuelve a estar online, reintenta solo.
+  useEffect(() => {
+    if (status !== 0 || !onReintentar) return undefined;
+    window.addEventListener('online', onReintentar);
+    return () => window.removeEventListener('online', onReintentar);
+  }, [status, onReintentar]);
+
+  const reintentable = onReintentar && status !== 403 && status !== 404;
   return (
-    <div className="empty-state">
-      <Icon name="alertTriangle" />
-      <h3>No pudimos cargar esto</h3>
-      <p>{error?.message || 'Ocurrió un error.'}</p>
-      {onReintentar && <button type="button" className="btn btn-outline" onClick={onReintentar}><Icon name="refresh" /> Reintentar</button>}
+    <div className={`error-carga is-${t.clase} ${compacto ? 'is-franja' : ''}`} role="alert">
+      <div className="error-carga-cuerpo">
+        <span className="error-carga-sello"><Icon name={t.icono} /></span>
+        <span className="error-carga-marca">{t.marca}</span>
+        <h3>{t.titulo}</h3>
+        <p>{t.texto}</p>
+        {detalle && <p className="error-carga-detalle"><Icon name="info" /> <span>{detalle}</span></p>}
+        <div className="error-carga-acciones">
+          {reintentable && <button type="button" className="btn btn-primary" onClick={onReintentar}><Icon name="refresh" /> Reintentar</button>}
+          {!reintentable && <Link to="/" className="btn btn-primary"><Icon name="home" /> Ir al inicio</Link>}
+          {status === 0 && <button type="button" className="btn btn-outline" onClick={() => window.location.reload()}>Recargar la página</button>}
+        </div>
+      </div>
     </div>
   );
 }

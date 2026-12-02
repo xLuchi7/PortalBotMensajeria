@@ -4,7 +4,7 @@ import Icon from '../components/Icon.jsx';
 import BotSwitch from '../components/BotSwitch.jsx';
 import EstadoChat from '../components/EstadoChat.jsx';
 import AprendizajeForm from '../components/AprendizajeForm.jsx';
-import { Pagination, useTitulo } from '../components/ui.jsx';
+import { Pagination, tituloPagina, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useCliente } from '../components/Layout.jsx';
@@ -201,7 +201,7 @@ function useTiempoReal({ clienteId, huella, lista, chat, filas, titulo }) {
     const delCliente = cambiados.filter(f => f.ultimoRol === 'user').length;
     if (document.hidden && delCliente) {
       sinLeer.current += delCliente;
-      document.title = `(${sinLeer.current}) ${titulo} — Portal de Clientes`;
+      document.title = `(${sinLeer.current}) ${tituloPagina(titulo)}`;
     }
     const t = setTimeout(() => setNuevos(new Set()), 2600);
     return () => clearTimeout(t);
@@ -239,7 +239,7 @@ function useTiempoReal({ clienteId, huella, lista, chat, filas, titulo }) {
     const alVolver = () => {
       if (document.hidden) return;
       sinLeer.current = 0;
-      document.title = `${titulo} — Portal de Clientes`;
+      document.title = tituloPagina(titulo);
     };
     document.addEventListener('visibilitychange', alVolver);
     return () => document.removeEventListener('visibilitychange', alVolver);

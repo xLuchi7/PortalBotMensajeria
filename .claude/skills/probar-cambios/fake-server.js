@@ -243,22 +243,24 @@ stub('src/services/inicioService.js', {
       chats: [...chatsMeta.entries()].filter(([k, v]) => k.startsWith(`${clienteId}|`) && v.botActivo === false).length,
       escalamientos: escalamientos.filter(e => e.clienteId === clienteId && e.estado !== 'resuelto').length,
       pedidos: pedidos.filter(p => p.clienteId === clienteId && p.estado === 'pendiente').length,
-      revision: 0,
-      revisionChats: [],
+      revision: clienteId === 1 ? 1 : 0,
+      revisionChats: clienteId === 1 ? [{ userId: '59891000111', nombre: 'Natalia', motivo: 'La clienta pregunta si alguien del equipo la va a ayudar; ya había pedido que la contactaran' }] : [],
     };
   },
   // Resumen de Inicio con datos fijos (ventas del bot = links pagados).
-  async resumen(clienteId, dias) {
-    dias = dias === 30 ? 30 : 7;
-    const hoy = new Date();
+  async resumen(clienteId, { dias, desde, hasta } = {}) {
+    const rango = desde && hasta ? { desde, hasta } : null;
+    dias = rango ? Math.round((new Date(hasta) - new Date(desde)) / 86400000) + 1 : (dias === 30 ? 30 : 7);
+    const hoy = rango ? new Date(`${hasta}T12:00:00Z`) : new Date();
     const serie = Array.from({ length: dias }, (_, i) => {
       const d = new Date(hoy); d.setUTCDate(d.getUTCDate() - (dias - 1 - i));
       return { dia: d.toISOString().slice(0, 10), chats: 3 + (i % 4), respuestas: 10 + i, ventas: i % 3 === 0 ? 1 : 0, vendido: i % 3 === 0 ? 51.38 : 0, nuevos: i % 2, consultas: 2 };
     });
     const ahora = new Date().toISOString();
     return {
-      dias, periodos: [7, 30], hoy: { chats: 3, respuestasBot: 12 }, desde: '2026-01-01',
+      dias, rango, periodos: [7, 30], hoy: { chats: 3, respuestasBot: 12 }, desde: '2026-01-01',
       conVentas: clienteId === 1, moneda: 'USD', intenciones: { cantidad: 1, monto: 22.25 },
+      sinPagar: { cantidad: 2, monto: 71.15, previo: 40 },
       embudo: { chats: 25, conLink: 6, compraron: 4, pagaron: 3, tasaLink: 6 / 25, tasaCompra: 3 / 6, tasaTotal: 3 / 25, previo: { chats: 20, conLink: 3, pagaron: 1, tasaTotal: 1 / 20 } },
       kpis: { chats: { valor: 25, previo: 20 }, respuestasBot: { valor: 120, previo: 90 }, ventas: { valor: 3, previo: 1 },
               vendido: { valor: 154.13, previo: 51.38 }, consultas: { valor: 14, previo: 10 }, nuevos: { valor: 6, previo: 4 } },
@@ -267,21 +269,38 @@ stub('src/services/inicioService.js', {
       atencion: {
         reclamos: { total: 0, items: [] },
         porCobrar: { total: 1, items: [{ id: 3, userId: '59899111222', nombre: null, numero: '+598 99 111 222', monto: 4915, orden: '#1041', fecha: ahora }] },
-        sinResponder: { total: 0, items: [] },
+        sinResponder: { total: 2, items: [{ userId: '59899333444', nombre: 'Martín', numero: '+598 99 333 444', mensaje: '¿Tienen envío a Salto?', minutosRestantes: 95 }, { userId: '59891000111', nombre: 'Lucía', numero: '+598 91 000 111', mensaje: 'Quiero cambiar el color', minutosRestantes: 600 }] },
       },
       actividad: [
         { tipo: 'venta', id: '4', userId: '59894422029', nombre: 'Ana', detalle: 'pagado', monto: 2055, articulo: '#1042', fecha: ahora },
         { tipo: 'link', id: '2', userId: '59899333444', nombre: 'Martín', detalle: 'enviado', monto: 890, fecha: ahora },
+        // Reclamo largo y consultas repetidas: para probar el motivo en 2 líneas y el "preguntó 2 veces".
+        { tipo: 'reclamo', id: '7', userId: '59891222333', nombre: 'Andreas', detalle: 'Cliente pregunta por su pedido #1509 (aún no llegó y no tuvo respuesta a su email). Informa un pago por Mercado Pago el 24/11 que quiere verificar. El número de pedido no está vinculado a este WhatsApp.', fecha: ahora },
+        { tipo: 'consulta', id: '11', userId: '59893444555', nombre: 'Matias Garcia', articulo: 'Estaca Solar Premium x4 - 8 LEDs cálidas', detalle: 'estacas', sinStock: false, fecha: ahora },
+        { tipo: 'consulta', id: '10', userId: '59893444555', nombre: 'Matias Garcia', articulo: 'Estaca Solar Premium x4 - 8 LEDs cálidas', detalle: 'estacas', sinStock: false, fecha: ahora },
+        { tipo: 'contacto', userId: '59893444555', nombre: 'Matias Garcia', fecha: ahora },
       ],
-      ultimoMensaje: null,
+      ultimoMensaje: { userId: '59894422029', nombre: 'Ana', numero: '+598 94 422 029', fecha: new Date(Date.now() - 3 * 60000).toISOString() },
+      arranque: clienteId === 2 ? { contexto: true, articulos: 0, telefonoAlertas: false, aprendizajes: 0, shopify: false, primerMensaje: true } : null,
+      masBuscado: { total: 9, productos: 3, items: [{ motivo: 'sinStock', articuloId: 1, texto: 'Farol colgante vintage', veces: 5, personas: 4, ultima: ahora, stockActual: 0 }, { motivo: 'noEsta', articuloId: null, texto: 'lámpara de pie', veces: 3, personas: 3, ultima: ahora, stockActual: null }] },
     };
   },
 });
 
 // Dashboard: sin syncs reales (index.js arranca la copia horaria de órdenes).
 stub('src/services/dashboardService.js', {
-  async datos() { throw new Error('dashboardService.datos sin stub en fake-server'); },
-  async detalle() { return { filas: [] }; },
+  async datos(clienteId, rango) { return require('./dash-stub.js').datos(clienteId, rango); },
+  // 40 órdenes para probar la tabla del detalle (scroll, encabezado y Total fijos).
+  async detalle(clienteId, { fuente }) {
+    if (fuente !== 'ordenes') return { movimientos: [], total: 0 };
+    const movimientos = Array.from({ length: 40 }, (_, i) => ({
+      id: String(1640 - i), nombre: `#${1640 - i}`, productos: `${1 + (i % 3)} × Estaca Solar Premium x4`, fecha: `2026-11-${String(30 - (i % 6)).padStart(2, '0')}`, hora: '10:15',
+      estado: i % 13 === 5 ? 'cancelada' : 'ok', cuenta: i % 13 !== 5, canal: i % 4 === 0 ? 'whatsapp' : 'web', unidades: 1 + (i % 3),
+      reembolsado: 0, descuentos: i % 2 ? 9.63 : 0, total: 58.28 * (1 + (i % 3)), ventas: 58.28 * (1 + (i % 3)), costo: 14.66 * (1 + (i % 3)), sinCosto: false,
+    }));
+    return { movimientos, total: movimientos.length };
+  },
+  async avisosConexiones(clienteId) { return clienteId === 1 ? [{ id: 'mp', tipo: 'error', icono: 'wallet', titulo: 'Mercado Pago se desconectó', texto: 'El token venció. Volvé a conectar la cuenta.', accion: { tipo: 'boton', texto: 'Reconectar', modal: 'mp' } }] : []; },
   async actualizar() {}, async guardarConfig() {}, programarSync() {}, async sincronizarOrdenes() { return 0; },
   iniciarSyncPeriodica() {}, async sincronizarMeta() {}, async sincronizarMp() {},
   diasEntre: (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000),

@@ -1,340 +1,320 @@
 ---
-name: Portal de Clientes
-description: El panel donde cada comercio ve todo lo que su asistente de WhatsApp hace por él.
+name: Ryu Hub
+description: El panel de laca donde cada comercio ve y controla lo que su asistente de WhatsApp hace por él.
 colors:
-  violeta-asistente: "#5b4cf0"
-  violeta-hondo: "#4a3bd8"
-  violeta-luz: "#7b6bff"
-  violeta-profundo: "#4231c9"
-  lavanda-brillo: "#a18fff"
-  lavanda-encendida: "#c4b5fd"
-  violeta-destello: "#8b7dff"
-  lavanda-niebla: "#efedff"
-  noche-vidriera: "#0b0d1f"
-  noche-menu: "#0e1024"
-  tinta: "#11142a"
-  texto-apagado: "#6b7088"
-  texto-suave: "#9a9eb3"
-  fondo-dia: "#f5f6fa"
-  tarjeta: "#ffffff"
-  borde: "#e7e9f0"
-  borde-tarjeta: "#eceef4"
-  borde-fuerte: "#d9dce6"
-  verde-vivo: "#4ade80"
-  verde-exito: "#16a34a"
-  verde-exito-suave: "#dcfce7"
-  ambar-pronto: "#d97706"
-  ambar-pronto-suave: "#fef3c7"
-  rojo-urgente: "#dc2626"
-  rojo-urgente-suave: "#fee2e2"
-  azul-info: "#2563eb"
-  azul-info-suave: "#dbeafe"
+  oro: "#e8c36a"
+  oro-claro: "#f7e3a6"
+  oro-hondo: "#a87d32"
+  oro-tinta: "#1b1407"
+  bermellon: "#f0583c"
+  bermellon-texto: "#ff8a70"
+  bermellon-claro: "#ffb4a3"
+  laca-marco: "#0b0a0c"
+  laca-hoja: "#121013"
+  laca-panel: "#17151a"
+  laca-tarjeta: "#18161b"
+  laca-panel-alto: "#1f1c22"
+  laca-flotante: "#1c191f"
+  laca-borde: "rgba(255, 236, 200, 0.09)"
+  laca-borde-fuerte: "rgba(255, 236, 200, 0.16)"
+  laca-texto: "#f5efe4"
+  laca-sub: "#b9b0a1"
+  laca-muted: "#8f8779"
+  marfil: "#d8cfbf"
+  oro-apagado: "#a08d66"
+  verde-bien: "#86efac"
+  celeste-espera: "#7dd3fc"
 typography:
   display:
-    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
-    fontSize: "clamp(1.75rem, 2.8vw, 2.45rem)"
+    fontFamily: "Sora, Manrope, system-ui, sans-serif"
+    fontSize: "clamp(2.2rem, 3.6vw, 3.6rem)"
+    fontWeight: 800
+    lineHeight: 1.02
+    letterSpacing: "-0.045em"
+  headline:
+    fontFamily: "Sora, Manrope, system-ui, sans-serif"
+    fontSize: "clamp(1.45rem, 2.1vw, 1.9rem)"
     fontWeight: 800
     lineHeight: 1.1
     letterSpacing: "-0.04em"
-  bienvenida:
-    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
-    fontSize: "clamp(2.75rem, 7.9vw - 2.45rem, 4.75rem)"
+  seccion:
+    fontFamily: "Sora, Manrope, system-ui, sans-serif"
+    fontSize: "1.45rem"
     fontWeight: 800
-    lineHeight: 0.98
-    letterSpacing: "-0.04em"
-  headline:
-    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
-    fontSize: "1.6rem"
-    fontWeight: 800
-    letterSpacing: "-0.02em"
+    lineHeight: 1.15
+    letterSpacing: "-0.035em"
   title:
-    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
-    fontSize: "1.3rem"
+    fontFamily: "Sora, Manrope, system-ui, sans-serif"
+    fontSize: "0.98rem"
     fontWeight: 700
-    letterSpacing: "-0.03em"
+    letterSpacing: "-0.015em"
   numeral:
-    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
-    fontSize: "2.35rem"
+    fontFamily: "Sora, Manrope, system-ui, sans-serif"
+    fontSize: "clamp(1.6rem, 2.2vw, 2.15rem)"
     fontWeight: 700
     lineHeight: 1.05
     letterSpacing: "-0.045em"
     fontFeature: "tnum"
   body:
-    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    fontFamily: "Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif"
     fontSize: "15px"
     fontWeight: 400
     lineHeight: 1.5
   label:
-    fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
-    fontSize: "0.7rem"
+    fontFamily: "Manrope, system-ui, sans-serif"
+    fontSize: "0.68rem"
     fontWeight: 600
-    letterSpacing: "0.06em"
+    letterSpacing: "0.14em"
+  kanji:
+    fontFamily: "'Noto Serif JP', 'Yu Mincho', 'Hiragino Mincho ProN', serif"
+    fontWeight: 700
 rounded:
   xs: "9px"
   sm: "10px"
+  nav: "11px"
   md: "14px"
   lg: "16px"
+  modal: "20px"
   xl: "22px"
   pill: "999px"
 spacing:
+  xs: "0.35rem"
   sm: "0.6rem"
-  md: "1.1rem"
-  lg: "1.4rem"
-  xl: "2.4rem"
+  md: "0.9rem"
+  lg: "1.3rem"
+  xl: "2.8rem"
 components:
   button-primary:
-    backgroundColor: "{colors.violeta-asistente}"
-    textColor: "{colors.tarjeta}"
+    backgroundColor: "{colors.oro}"
+    textColor: "{colors.oro-tinta}"
+    typography: "{typography.body}"
     rounded: "{rounded.sm}"
     padding: "0.6rem 1.1rem"
-  button-primary-hover:
-    backgroundColor: "{colors.violeta-hondo}"
-    textColor: "{colors.tarjeta}"
   button-outline:
-    backgroundColor: "{colors.tarjeta}"
-    textColor: "{colors.tinta}"
+    backgroundColor: "rgba(255, 255, 255, 0.04)"
+    textColor: "{colors.laca-texto}"
     rounded: "{rounded.sm}"
     padding: "0.6rem 1.1rem"
   button-outline-hover:
-    backgroundColor: "{colors.lavanda-niebla}"
-    textColor: "{colors.violeta-asistente}"
-  button-accent:
-    backgroundColor: "{colors.lavanda-niebla}"
-    textColor: "{colors.violeta-hondo}"
-    rounded: "{rounded.sm}"
-    padding: "0.6rem 1.1rem"
+    backgroundColor: "rgba(232, 195, 106, 0.14)"
+    textColor: "{colors.laca-texto}"
   input:
-    backgroundColor: "{colors.tarjeta}"
-    textColor: "{colors.tinta}"
+    backgroundColor: "rgba(255, 255, 255, 0.05)"
+    textColor: "{colors.laca-texto}"
     rounded: "{rounded.sm}"
     padding: "0.65rem 0.8rem"
   card:
-    backgroundColor: "{colors.tarjeta}"
+    backgroundColor: "{colors.laca-tarjeta}"
+    textColor: "{colors.laca-texto}"
     rounded: "{rounded.md}"
-  kpi:
-    backgroundColor: "{colors.tarjeta}"
-    typography: "{typography.numeral}"
-    rounded: "{rounded.lg}"
-    padding: "1.3rem 1.4rem 1.2rem"
+    padding: "1.15rem 1.25rem"
   kpi-destacado:
-    backgroundColor: "{colors.violeta-asistente}"
-    textColor: "{colors.tarjeta}"
-    typography: "{typography.numeral}"
-    rounded: "{rounded.lg}"
-    padding: "1.3rem 1.4rem 1.2rem"
+    backgroundColor: "{colors.oro}"
+    textColor: "{colors.oro-tinta}"
+    rounded: "{rounded.md}"
+  nav-item:
+    textColor: "{colors.laca-sub}"
+    rounded: "{rounded.nav}"
+    padding: "0.5rem 0.75rem"
+    height: "40px"
+  nav-item-active:
+    backgroundColor: "rgba(232, 195, 106, 0.1)"
+    textColor: "{colors.oro-claro}"
   badge:
     rounded: "{rounded.pill}"
     padding: "0.3rem 0.8rem"
-    width: "124px"
-  hero:
-    backgroundColor: "{colors.noche-vidriera}"
-    textColor: "{colors.tarjeta}"
-    typography: "{typography.display}"
-    rounded: "{rounded.xl}"
-    padding: "2.3rem 2.4rem"
-  sidebar:
-    backgroundColor: "{colors.noche-menu}"
-    textColor: "{colors.texto-suave}"
-  login:
-    backgroundColor: "{colors.noche-menu}"
-    textColor: "{colors.tarjeta}"
-    typography: "{typography.bienvenida}"
-  login-tarjeta:
-    backgroundColor: "{colors.tarjeta}"
-    textColor: "{colors.tinta}"
-    rounded: "{rounded.xl}"
-    padding: "2.5rem 2.5rem 2.1rem"
-    width: "460px"
+  badge-error:
+    backgroundColor: "rgba(240, 88, 60, 0.14)"
+    textColor: "{colors.bermellon-texto}"
+  tooltip:
+    backgroundColor: "{colors.laca-flotante}"
+    textColor: "{colors.laca-texto}"
+    rounded: "{rounded.nav}"
+    padding: "0.55rem 0.75rem"
+  modal:
+    backgroundColor: "{colors.laca-panel}"
+    textColor: "{colors.laca-texto}"
+    rounded: "{rounded.modal}"
+    padding: "1.6rem"
 ---
 
-# Design System: Portal de Clientes
+# Design System: Ryu Hub
 
 ## Overview
 
-**Creative North Star: "La vidriera de noche"**
+**Creative North Star: "La laca y el sello"**
 
-El portal es una vidriera iluminada de noche. Los marcos oscuros (el login, el menú lateral y el hero del Inicio) son la vidriera. El hero del Inicio tiene fondo casi negro con una aurora violeta, una trama de puntos que aparece de a poco y vidrio esmerilado. El login es la noche del menú a pantalla completa: una trama de puntos viva, recorrida por ondas de luz, y un brillo violeta detrás de una tarjeta de día blanca que hace de fuente de luz. Ahí se exhibe lo que el asistente hizo solo. Adentro está el mostrador: un espacio de trabajo claro, de tarjetas blancas con bordes suaves y mucho aire, donde el comercio lee, responde y confirma sin ruido.
+Ryu Hub es una pieza de laca japonesa: un negro cálido y profundo, pulido, donde lo valioso se lee en oro y la firma va en bermellón, como el sello hanko al pie de un documento. La marca es un dragón (竜) que cuida el negocio del comercio; no aparece como ilustración en cada pantalla, sino como material: las olas seigaiha tenues al pie del menú, las brasas que encienden las olas en el Login y en la cabecera del Dashboard, el 竜 en bermellón como sello. El comercio tiene que sentir que entra a un lugar propio, premium y de confianza, que le trabaja.
 
-La sensación buscada es **llamativa, tecnológica y cálida**. Llamativa, porque el portal tiene que impresionar de entrada: degradés, brillo y vidrio en los marcos, un número protagonista lleno de violeta. Tecnológica, porque hay latidos de "en vivo", contadores que saltan cuando cambian y la precisión de los números tabulares. Cálida, porque el violeta tira a lavanda, los textos hablan de "tu asistente" y nada se siente frío ni de planilla.
+Todo el sistema es oscuro. El marco (menú lateral + barra de arriba) es una sola pieza de laca sin líneas entre sí, y el contenido es una hoja un punto más clara con la esquina de arriba a la izquierda redonda. Sobre esa hoja, los paneles son superficies de laca con un velo de luz arriba y un borde casi invisible de tono cálido. La densidad es de pantalla de trabajo: se lee de un paneo, los números grandes van en Sora y el resto en Manrope, y el color fuerte aparece poco y con motivo.
 
-El equilibrio se encontró iterando y es la parte más frágil del sistema: **base sobria y pocos momentos de color fuerte**. Ya se probó la versión toda gris ("demasiado sobria") y la versión multicolor, y ninguna de las dos funcionó.
+El mundo se movió de un violeta sobre blanco ("La vidriera de noche") a Laca. Se rechazaron explícitamente: lo todo gris ("demasiado sobrio", "de planilla"), lo multicolor por sección, las superficies blancas, la luz que sigue al mouse (molestaba en los botones), las franjas de aviso que ocupan espacio y el ámbar como "por confirmar" (se confundía con el oro).
 
 **Key Characteristics:**
-- Dos climas: noche para la marca y lo que impresiona, día para trabajar.
-- Un solo acento, el violeta. El rojo y el ámbar quedan reservados para lo urgente.
-- Pocos momentos de color fuerte por pantalla: un KPI lleno, barras con degradé, pastillas de urgencia.
-- Los números mandan: grandes, ajustados y tabulares.
-- Movimiento vivo pero corto: hover que levanta, latidos, contadores que hacen "pop".
+- Negro cálido de laca, nunca negro puro ni grises fríos.
+- Oro para lo valioso y lo activo; bermellón para la firma de marca y para los errores.
+- Sora para títulos y números; Manrope para todo lo demás; Noto Serif JP solo para el 竜.
+- Paneles con velo de luz arriba y borde cálido translúcido; profundidad por sombra oscura, brillo de oro solo en lo lleno.
+- Animación viva en la marca (Login, dragón del menú, cabecera): se anima igual con "reducir movimiento", por decisión del negocio.
 
 ## Colors
 
-Una familia violeta-lavanda sobre neutros fríos casi azulados, con semáforo (verde, ámbar, rojo) solo para estados.
+Una laca de tres capas de negro cálido, un acento de oro con su tinta y un bermellón de sello; los estados usan tonos claros sobre velos translúcidos.
 
 ### Primary
-- **Violeta Asistente** (violeta-asistente): el color de la marca y de la acción. Lo usan el botón principal, los links, el foco, el ícono de cada KPI y el ítem activo del menú. Es el centro de todos los degradés.
-- **Violeta Hondo** (violeta-hondo): hover y estado presionado del violeta, y texto sobre lavanda.
-- **Violeta Luz → Violeta Profundo** (violeta-luz → violeta-profundo): los extremos del degradé del KPI destacado (140°). El botón principal usa una versión más corta del mismo degradé (180°).
-- **Lavanda Brillo** (lavanda-brillo): el tope del degradé de las barras del gráfico y los brillos sobre fondo oscuro. En el login es la cola de las estelas que viajan por la trama.
-- **Lavanda Encendida** (lavanda-encendida): la luz sobre noche. Es el color de los puntos de la trama del login cuando los toca una onda, de la segunda línea de la bienvenida y de los íconos del vidrio del hero. Solo sobre fondo oscuro.
-- **Violeta Destello** (violeta-destello): el violeta claro que brilla sobre noche. Lo usan el punto de aviso del menú compacto, el arranque del degradé de los avatares y del sello del login, y la selección de texto sobre el login.
-- **Lavanda Niebla** (lavanda-niebla): fondos suaves de acento, como el chip del ícono, el botón acento, el hover de botones e íconos y la ayuda de página.
+- **Oro** (#e8c36a): el acento único. Lo activo (ítem del menú, pestaña elegida, preset del período), el botón principal, las barras y líneas de gráficos, los focos (`outline` de 2px). Lleno solo en una pieza por pantalla (el primer número del pulso, el botón principal).
+- **Oro Claro** (#f7e3a6): el oro como texto sobre laca: títulos de tarjeta en hover, montos destacados (la ganancia en la dona), links dentro de modales, texto de pastillas de aviso. Es también el extremo luminoso de los degradés de oro.
+- **Oro Hondo** (#a87d32): el extremo oscuro de los degradés de oro y el color de los resplandores (sombras de oro, velo arriba del fondo).
+- **Tinta de Oro** (#1b1407): el texto sobre cualquier superficie llena de oro (botón principal, KPI destacado, total de atención). Nunca blanco sobre oro.
+
+### Secondary
+- **Bermellón** (#f0583c): el sello. El 竜 del menú y del Login, el ojo del dragón, la Publicidad en la dona y en la cascada de ganancia, y **todo error** (borde, ícono, barra de la card de error).
+- **Bermellón Texto** (#ff8a70): el bermellón legible como texto chico sobre laca (pérdida en el pulso, badge de cancelado, motivo de reclamo, salir de la sesión).
+- **Bermellón Claro** (#ffb4a3): el avatar de tono bermellón y detalles del Login.
 
 ### Neutral
-- **Noche Vidriera** (noche-vidriera): el fondo del hero del Inicio.
-- **Noche Menú** (noche-menu): el fondo del menú lateral, de la barra inferior en el celular y del login a pantalla completa, siempre con un brillo violeta radial.
-- **Tinta** (tinta): el texto principal. Es un azul noche, no un negro puro.
-- **Texto Apagado / Texto Suave** (texto-apagado, texto-suave): subtítulos y ayudas, y encabezados de tabla y fechas secundarias.
-- **Fondo Día** (fondo-dia): el fondo del área de trabajo.
-- **Tarjeta** (tarjeta): todas las superficies de trabajo.
-- **Borde / Borde Tarjeta / Borde Fuerte** (borde, borde-tarjeta, borde-fuerte): de más suave a más marcado. Borde Tarjeta es el de los KPIs y paneles del Inicio, y Borde Fuerte el de los inputs y el botón outline.
+- **Laca Marco** (#0b0a0c): menú lateral, barra de arriba, fondo del Login y del 竜.
+- **Laca Hoja** (#121013): el fondo del contenido, con un resplandor de oro arriba a la derecha y un toque de bermellón abajo a la izquierda (radiales al 9% y 3,5%).
+- **Laca Panel** (#17151a) / **Laca Tarjeta** (#18161b) / **Laca Panel Alto** (#1f1c22): modales, tarjetas del Dashboard y superficies elevadas (opciones de select, paneles de la barra).
+- **Laca Flotante** (#1c191f): tooltips y encabezado/total fijos de las tablas de detalle (opacos: lo que pasa por debajo no se ve).
+- **Laca Borde** (rgba(255, 236, 200, 0.09)) y **Laca Borde Fuerte** (rgba(255, 236, 200, 0.16)): bordes cálidos de paneles y campos.
+- **Laca Texto** (#f5efe4): texto principal, marfil cálido. **Laca Sub** (#b9b0a1): texto secundario y del menú. **Laca Muted** (#8f8779): ayudas y subtítulos. **Marfil** (#d8cfbf): detalles del Login. **Oro Apagado** (#a08d66): los rótulos de grupo del menú.
 
 ### Estados
-- **Verde Vivo** (verde-vivo): solo para el punto que late cuando el asistente está respondiendo.
-- **Verde Éxito** (verde-exito, verde-exito-suave): entregado, resuelto, activo.
-- **Ámbar Pronto** (ambar-pronto, ambar-pronto-suave): pendiente, o falta poco para que se cierre la ventana de 24 h.
-- **Rojo Urgente** (rojo-urgente, rojo-urgente-suave): reclamos abiertos, asistente apagado, ventana a punto de cerrarse, errores.
-- **Azul Info** (azul-info, azul-info-suave): estados intermedios como confirmado o en proceso.
+- **Verde Bien** (#86efac) sobre rgba(134, 239, 172, 0.12): entregado, resuelto, conectado, ventas del bot, "Todo al día".
+- **Celeste Espera** (#7dd3fc) sobre rgba(125, 211, 252, 0.14): por confirmar, en proceso, intenciones de compra.
+- **Oro** sobre rgba(232, 195, 106, 0.13): pendiente, "queda poco".
+- **Bermellón Texto** sobre rgba(240, 88, 60, 0.14): urgente, cancelado, error.
 
 ### Named Rules
-**The One Accent Rule.** El violeta es el único acento de marca. Una sección nueva no trae su propio color: si necesita distinguirse, usa la intensidad del violeta (niebla, sólido, degradé), no otro tono.
+**The Gold Is Value Rule.** El oro marca lo que vale: el dato importante, lo activo, la acción principal. Si todo brilla en oro, nada vale; lleno, una sola pieza por pantalla.
 
-**The Earned Red Rule.** El rojo y el ámbar significan "esto te espera". Nunca se usan como decoración ni para categorizar: si algo es rojo, el comercio tiene que hacer algo.
+**The Seal Rule.** El bermellón es el sello de la marca y la voz de los errores. No se usa como decoración ni para "resaltar": si aparece, es la firma (竜, dragón) o algo salió mal o cuesta plata (publicidad, pérdida).
 
-**The Few Loud Moments Rule.** Cada pantalla de trabajo tiene, como mucho, uno o dos elementos de color lleno, como el KPI destacado o el degradé de un gráfico. Todo lo demás es blanco, tinta y borde suave.
+**The No Amber Rule.** "Por confirmar" y "en proceso" van en celeste, nunca en ámbar ni naranja: el ámbar se confunde con el oro.
 
 ## Typography
 
-**Display Font:** Inter (con -apple-system, Segoe UI, sans-serif)
-**Body Font:** Inter
-**Label/Mono Font:** Inter para etiquetas. ui-monospace / Consolas solo para códigos y SKUs.
+**Display Font:** Sora (con Manrope y system-ui de respaldo)
+**Body Font:** Manrope (con system-ui, -apple-system, Segoe UI)
+**Firma:** Noto Serif JP, cargada solo para el carácter 竜
 
-**Character:** una sola familia trabajada por peso y tracking. Los títulos van pesados (800) y apretados (-0.02 a -0.045em), para que suenen seguros y modernos. El cuerpo es neutro y cómodo a 15px.
+**Character:** Sora es la letra de la marca: geométrica, firme, con tracking apretado en los pesos 700–800; le da a los números el peso de un tablero. Manrope es cálida y muy legible en tamaños chicos, para leer rápido en celular.
 
 ### Hierarchy
-- **Display** (800, clamp 1.75–2.45rem, 1.1): el saludo del hero del Inicio. Solo sobre noche.
-- **Bienvenida** (800, clamp 2.75–4.75rem, 0.98): la bienvenida del login en dos líneas, la segunda en Lavanda Encendida. Es el tamaño más grande del sistema y existe solo ahí. En tablet baja a clamp 2.6–3.3rem centrada, y en el celular a clamp 1.9–2.6rem alineada a la izquierda. Solo sobre noche.
-- **Headline** (800, 1.6rem): el h1 de cada página.
-- **Title** (700, 1.3rem): títulos de sección, como "Cómo te fue".
-- **Numeral** (700, 2.35rem, 1.05, tabular): el número de cada KPI. Sobre blanco lleva un degradé de tinta a violeta (de #11142a a #3d31b0) y sobre el KPI destacado va en blanco.
-- **Body** (400, 15px, 1.5): texto general. Los subtítulos de página van a 0.92rem en Texto Apagado, con un ancho máximo de 720px.
-- **Label** (600, 0.7rem, 0.06em, MAYÚSCULAS): encabezados de tabla y rótulos de tarjetas de vidrio (estos últimos a 0.68rem y 0.09em).
+- **Display** (800, clamp(2.2rem, 3.6vw, 3.6rem), 1.02, -0.045em): la frase del Login ("Todo tu negocio, en una sola mirada."), con la palabra clave en oro.
+- **Headline** (800, clamp(1.45rem, 2.1vw, 1.9rem), 1.1, -0.04em): el saludo de la cabecera del Dashboard, un solo h1 con "Buenas tardes," en peso 500 y color sub, y el nombre del negocio en oro claro.
+- **Sección** (800, 1.45rem, 1.15, -0.035em): títulos de sección (Rentabilidad, Tu asistente) y el h1 de cada página (1.6rem).
+- **Title** (700, 0.98rem, -0.015em): títulos de tarjeta; pasan a oro claro en hover.
+- **Numeral** (700, clamp(1.6rem, 2.2vw, 2.15rem), 1.05, -0.045em, cifras tabulares): números del pulso, KPIs, centro de la dona (32px), montos de la cascada.
+- **Body** (400, 15px, 1.5): todo el texto corrido; ayudas largas a un máximo de 720–820px.
+- **Label** (600, 0.68rem, 0.14em, MAYÚSCULAS): solo los rótulos de grupo del menú lateral, en oro apagado.
 
 ### Named Rules
-**The Tabular Numbers Rule.** Todo número que se compara o se actualiza (KPIs, contadores, precios, stock, fechas en tablas) va con `font-variant-numeric: tabular-nums`.
+**The Sora Speaks Numbers Rule.** Todo número grande nuevo (tarjeta, KPI, total) va en Sora con cifras tabulares: se suma a la lista de selectores al principio de styles.css.
 
-**The Tight Headline Rule.** Desde 1.3rem para arriba el tracking siempre es negativo. El cuerpo nunca lleva tracking negativo.
+**The No Kicker Rule.** Nada de rótulo chico en mayúsculas arriba de un título. Si hace falta contexto, va en el título mismo o en el subtítulo de abajo.
 
 ## Layout
 
-Hay un shell de dos columnas: el menú lateral fijo (que puede compactarse a 72px, solo íconos con globitos) y el área de trabajo, con un máximo de 1480px y un padding de 2rem por 2.75rem. Las páginas siguen el patrón encabezado (h1 + subtítulo + acciones a la derecha), luego la ayuda desplegable y después el contenido.
+El shell es una grilla de dos columnas: menú lateral de 248px (colapsable) y una columna con la barra de arriba (64px) y el contenido. El contenido (`.main`) tiene un máximo de 1480px y padding de 1.75rem 2.75rem 3rem.
 
-El ritmo del Inicio es generoso. El hero separa 2.4rem del resto y los KPIs van en una grilla de 4 columnas con 1.1rem de separación. Los paneles se apilan con títulos de sección que llevan su propio subtítulo. Las tablas son densas pero respiran: celdas de 0.9rem por 1.3rem.
+El Dashboard se lee de arriba hacia abajo en un paneo: cabecera compacta (sello, saludo, frase de hoy, en vivo, bandeja de pendientes, período y fuentes), el pulso (un número principal de 1.5fr y cuatro de 1fr) y las secciones Rentabilidad y Tu asistente, separadas por 2.8rem, cada una con su encabezado (sello cuadrado de 42px + título + filete de oro que se apaga hacia la derecha). Las grillas de tarjetas usan gap de 1rem: principal 1.75fr / 1fr, de a tres, y de a dos (1fr / 1.15fr) al final.
 
-Responsive:
-- **≤1180px y ≤900px:** las grillas se reacomodan.
-- **≤760px (celular):** el menú lateral se reduce a la tarjeta del negocio. La navegación pasa a una barra inferior tipo app con 4 pestañas más "Más", que abre una hoja desde abajo. El contenido deja espacio para esa barra y para el área segura del teléfono.
-- **≤480px:** últimos ajustes de densidad.
+Puntos de quiebre: 1180px (la barra de arriba se compacta), 1100px (el pulso se reacomoda), 900px (grillas a una columna, menú oculto), 760px (celular: período en un solo chip a todo el ancho, fuentes compactas, tablas como fichas, modales a 1.25rem de padding), 640px y 480px (el nombre del negocio sale de la barra). El celular es tan importante como la compu: se verifica a 360, 390, 430 y 768px sin scroll horizontal.
 
-El login no usa el shell: es una grilla propia a pantalla completa. En la compu va el sello arriba a la izquierda, la bienvenida a la izquierda centrada en vertical y la tarjeta de 460px a la derecha. Hasta 1100px se apilan centradas (bienvenida arriba, tarjeta abajo). En el celular la tarjeta va a todo el ancho, con 1rem de margen, e Ingresar queda a la vista sin scrollear.
+**The No Ellipsis Rule.** Ningún texto importante se corta con "…": se reacomoda en dos renglones, se achica con container queries o pasa a su propio renglón (con el texto entero en tooltip si es largo).
 
 ## Elevation & Depth
 
-El sistema es híbrido: superficies casi planas en reposo, con elevación como respuesta y luz de color en los momentos fuertes. Las tarjetas de trabajo llevan sombras ambientales muy tenues. Lo destacado (botón principal, KPI destacado, hero) proyecta una sombra teñida de violeta o de noche. Sobre la noche, la profundidad sale de capas: aurora desenfocada, trama de puntos y vidrio con `backdrop-filter` en el hero, y brillo radial con trama viva en el login.
+Profundidad por capas de laca y sombras oscuras largas, no por bordes duros. Cada panel tiene un velo de luz arriba (linear-gradient de rgba(255,255,255,0.045) a transparente en 120px) y un filo de luz interior de 1px. El brillo de oro se reserva para lo lleno y para el hover.
 
 ### Shadow Vocabulary
-- **Reposo** (`box-shadow: 0 1px 2px rgba(17, 20, 42, 0.05)`): stats y KPIs quietos.
-- **Tarjeta** (`box-shadow: 0 1px 2px rgba(17, 20, 42, 0.04), 0 6px 20px rgba(17, 20, 42, 0.05)`): tarjetas, tablas y modales.
-- **Elevada** (`box-shadow: 0 12px 40px rgba(17, 20, 42, 0.12)`): toasts y popovers.
-- **Levante violeta** (`box-shadow: 0 16px 34px -14px rgba(91, 76, 240, 0.3)`): hover de un KPI.
-- **Brillo destacado** (`box-shadow: 0 16px 32px -14px rgba(91, 76, 240, 0.65)`): el KPI lleno.
-- **Botón principal** (`box-shadow: 0 1px 2px rgba(91, 76, 240, 0.25), 0 6px 16px rgba(91, 76, 240, 0.28)`).
-- **Vidriera** (`box-shadow: 0 24px 48px -20px rgba(17, 20, 42, 0.45)`): el hero oscuro.
-- **Tarjeta de luz** (`box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5), 0 0 90px rgba(123, 107, 255, 0.5), 0 30px 70px -24px rgba(91, 76, 240, 0.7), 0 40px 90px -40px rgba(0, 0, 0, 0.8)`): la tarjeta del login sobre la noche. Un filo blanco, un halo violeta parejo alrededor (la tarjeta es la fuente de luz; lo pidió el usuario sobre el boceto), otro corrido hacia abajo y una sombra negra profunda.
+- **Panel** (`box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 40px -22px rgba(0, 0, 0, 0.85)`): toda tarjeta en reposo.
+- **Panel tomando luz** (`box-shadow: inset 0 1px 0 rgba(247, 227, 166, 0.1), 0 22px 44px -24px rgba(0, 0, 0, 0.95), 0 18px 40px -28px rgba(232, 195, 106, 0.32)`): hover de tarjetas del Dashboard, junto con el borde a rgba(232, 195, 106, 0.26).
+- **Oro lleno** (`box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 24px 50px -22px rgba(232, 195, 106, 0.7)`): KPI destacado y botón principal.
+- **Modal** (`box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 40px 90px -30px rgba(0, 0, 0, 0.9), 0 0 60px -20px rgba(168, 125, 50, 0.45)`): con fondo rgba(6, 5, 7, 0.74) y blur de 6px detrás.
+- **Flotante** (`box-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 236, 200, 0.06)`): tooltips y paneles de la barra de arriba.
 
 ### Named Rules
-**The Lift On Touch Rule.** Lo que se puede tocar se levanta al pasar el mouse (de -1px a -3px) y gana sombra. Lo que no se toca no se mueve.
+**The Light Not Lift Rule.** Una tarjeta que no se puede tocar no se levanta ni cambia el cursor en hover: toma luz (borde a oro, sombra más honda, título en oro claro). Solo lo clickeable se desplaza.
 
-**The Colored Light Rule.** Las sombras de color (violeta) son solo para los elementos de color lleno. Una tarjeta blanca del área de trabajo nunca proyecta luz violeta en reposo. La única tarjeta blanca con halo violeta es la del login, porque está sobre la noche y es la fuente de la luz.
+**The Opaque Sticky Rule.** Lo que queda fijo sobre contenido que scrollea (encabezado y Total de tablas, barra superior) es opaco; nunca translúcido.
 
 ## Shapes
 
-Las esquinas son generosas y crecen con la importancia del elemento:
-- 9px: botones de ícono y chips pequeños.
-- 10px: botones, inputs y avisos.
-- 12px: segmentados y chips de ícono grandes.
-- 14px: tarjetas y modales.
-- 16px: KPIs.
-- 18px: vidrio del hero.
-- 22px: el hero, la tarjeta del login y la hoja del celular (esta última solo en las esquinas superiores).
+Esquinas generosas y consistentes, sin ángulos rectos en superficies. Botones y campos en 10px, ítems del menú y tooltips en 11px, tarjetas en 14px (16px en las del asistente), modales en 20px (18px en celular) y la tarjeta del Login en 22px. El sello de sección es un cuadrado de 13px de radio. Pastillas, badges y chips de período van en píldora (999px).
 
-Las pastillas (badges, contadores, "queda" de la ventana de 24 h, ayuda de página) son siempre redondas del todo. Los bordes son de 1px y muy suaves. Los acentos estructurales son una barra violeta de 3px a la izquierda (ayuda de página y ítem activo del menú, con brillo) y anillos decorativos dentro del KPI destacado.
+Motivos recurrentes: olas seigaiha (círculos concéntricos de oro al 7,5% en una trama de 64×32) al pie del menú y como fondo de la cabecera; filetes de oro que se apagan hacia un costado en lugar de líneas divisorias plenas; ninguna barrita de color lateral para marcar activo o error.
 
 ## Components
 
 ### Buttons
-Táctiles y seguros: responden al hover levantándose y al click hundiéndose.
-- **Shape:** esquinas suaves (10px). Texto en 600 a 0.88rem, con ícono opcional a 0.5rem de separación.
-- **Primary:** degradé vertical de Violeta Luz suave (#6b5df4) a Violeta Asistente, texto blanco y sombra violeta. Es lo único violeta lleno en una barra de acciones.
-- **Hover / Focus:** sube 1px y se oscurece hacia Violeta Hondo con más sombra. El foco es un anillo violeta de 3px al 18%. Al presionar baja 1px.
-- **Outline:** blanco con Borde Fuerte. En hover se tiñe de Lavanda Niebla con borde y texto violeta.
-- **Accent:** Lavanda Niebla con texto Violeta Hondo, para acciones secundarias que igual tienen que verse.
-- **Danger outline:** blanco con borde rojo claro y texto rojo, para borrar o desconectar.
-- **Icon button:** 34px, transparente. En hover se tiñe de lavanda, o de rojo si la acción destruye algo.
+Firmes y cálidos; el principal es una pieza de oro.
+- **Shape:** curva suave (10px).
+- **Primary:** degradé vertical de oro claro a oro, tinta de oro, peso 600–700, padding 0.6rem 1.1rem, con brillo interior arriba y sombra de oro. En hover se aclara (brightness 1.06).
+- **Outline:** fondo rgba(255,255,255,0.04), borde fuerte cálido, texto laca; en hover, velo de oro al 14% y borde de oro al 55%.
+- **Ícono:** 34×34, radio 9px, texto muted; en hover blanco sobre rgba(255,255,255,0.08).
+- **Focus:** contorno de 2px en oro (o anillo de oro al 32%).
 
-### Chips
-- **Badges de estado:** pastillas de 124px de ancho fijo, para que alineen en columnas. Llevan fondo suave del estado y texto oscuro del mismo tono (pendiente en ámbar, confirmado en azul, entregado en verde, cancelado en rojo, neutro en gris). Cuando el estado se puede cambiar, el badge es un select con flecha.
-- **Contadores:** neutros en el menú y rojos cuando la sección está marcada como alerta. Hacen "pop" (escala 0.3 → 1.18 → 1) cada vez que cambia el número.
-- **Queda (ventana de 24 h):** gris normal, ámbar si falta poco y rojo si es urgente.
-- **Segmentado:** riel gris claro de 12px con opciones de 9px. La opción elegida va en blanco con sombra suave.
+### Chips y pastillas
+- **Período / segmentados:** contenedor rgba(255,255,255,0.05) con filo interior; la opción activa lleva degradé de oro translúcido, filo de oro claro y texto blanco u oro claro.
+- **Badges de estado:** píldora con velo translúcido del tono y texto en el tono claro (ver Estados).
+- **Bandeja de pendientes (cabecera):** un solo panel partido por filetes; cada pendiente es número grande en Sora en su tono + frase en dos renglones + flecha.
 
 ### Cards / Containers
-- **Corner Style:** 14px las tarjetas y 16px los KPIs.
-- **Background:** Tarjeta (blanco) sobre Fondo Día.
-- **Shadow Strategy:** Reposo o Tarjeta (ver Elevation & Depth). Los KPIs suben 3px con Levante violeta.
-- **Border:** 1px en Borde o Borde Tarjeta. En hover el KPI pasa a un borde lavanda (#dcd8fb).
-- **Internal Padding:** 1.3–1.4rem. Los encabezados de tarjeta van a 1rem por 1.3rem, con una línea divisoria.
+- **Corner Style:** 14px (16px en las tarjetas del asistente).
+- **Background:** Laca Tarjeta con velo de luz arriba.
+- **Shadow Strategy:** Panel en reposo, Panel tomando luz en hover (ver Elevation).
+- **Border:** 1px de Laca Borde.
+- **Internal Padding:** 1.15rem 1.25rem en grillas del Dashboard; 1.45rem 1.55rem en tarjetas sueltas.
 
 ### Inputs / Fields
-- **Style:** blanco, borde de 1px en Borde Fuerte y 10px de esquina. La etiqueta va arriba en 600 a 0.85rem.
-- **Focus:** el borde pasa a Violeta Asistente con un halo de 4px al 18%.
-- **Error / Disabled:** el campo vacío que importa (por ejemplo, stock en 0) va en rojo claro con borde rojo.
+- **Style:** fondo rgba(255,255,255,0.05), borde Laca Borde Fuerte, radio 10px, padding 0.65rem 0.8rem.
+- **Focus:** borde de oro y anillo de oro translúcido; en modales el hover ya entibia el borde a oro al 45%.
+- **Error:** siempre en bermellón (borde, ícono en círculo bermellón con halo, título + detalle).
+- **Fechas:** nunca el `<input type="date">` nativo; se usa el calendario de rango propio (semana de lunes a domingo, días fuera de rango apagados, rango en velo de oro, puntas llenas de oro).
 
 ### Navigation
-- **Menú lateral (noche):** fondo Noche Menú con brillo radial violeta. Arriba, la marca y la tarjeta del negocio con avatar en degradé lila y un punto verde que late, que se vuelve roja si el asistente está apagado. Los ítems llevan ícono, etiqueta y contador, agrupados por sección.
-- **Ítem activo:** tinte en degradé violeta, anillo interior y una barra de luz violeta a la izquierda. El hover es un velo blanco al 6%.
-- **Compacto:** 72px, solo íconos, con un puntito si hay algo pendiente y globito con el nombre al pasar el mouse.
-- **Celular:** barra inferior fija con desenfoque. La pestaña activa lleva una cápsula violeta detrás del ícono y "Más" abre una hoja oscura con grilla de 3 columnas.
+- **Menú lateral:** Laca Marco con olas seigaiha al pie. Ítems de 40px de alto, radio 11px, Manrope 500 0.88rem en Laca Sub; hover con velo cálido al 4% y el ícono crece a 1.1. **Activo:** luz de oro que nace del ícono (radial al 20%) sobre un velo de oro, filo fino de oro y texto oro claro 600, sin barrita lateral.
+- **Marca:** dragón + "Ryu Hub" + 竜 en bermellón; el ciclo de 7s cruza una luz por el dragón, enciende "Ryu" y "Hub" y prende la firma.
+- **Barra de arriba:** 64px, misma laca que el menú, sin línea entre ellos. Buscador (Ctrl+K), avisos, interruptor del asistente, campana en oro y usuario, separados por filetes.
+- **Celular:** el menú se oculta y la barra lleva marca + negocio (el nombre sale por debajo de 480px).
 
-### KPI destacado (signature)
-El primer KPI de un tablero va lleno: degradé de 140° de Violeta Luz a Violeta Profundo, un brillo blanco radial en la esquina superior derecha, un anillo blanco translúcido gigante que se escapa por la esquina inferior y todo el texto en blanco. Es el número más importante del período y el único color lleno de la fila.
+### Tooltips
+Laca flotante con filo de oro al 28%, radio 11px, Manrope 500 0.78rem, flecha a juego, entrada de 0.14s. Reemplazan al `title` nativo en todo el portal (adentro de un `<dialog>` queda el nativo).
 
-### Hero de vidriera (signature)
-Es una tarjeta oscura de 22px con dos auroras violetas desenfocadas que se mueven lento (18 s), una trama de puntos que aparece hacia la derecha y, a la derecha, una tarjeta de vidrio esmerilado con lo que hizo el asistente. Cada ítem lleva un ícono lavanda, un número con degradé de blanco a lavanda y una descripción. Debajo del saludo hay una pastilla "en vivo" con un punto verde que late.
+### Modales
+Laca Panel con resplandor de oro hondo arriba a la derecha, borde blanco al 9%, radio 20px, padding 1.6rem, título blanco 700 1.2rem, acciones separadas por un filete. Las tablas de detalle tienen encabezado y Total fijos y opacos.
 
-### Login: trama viva (signature)
-La noche del login es la trama de puntos del portal a pantalla completa, dibujada en un canvas: un punto redondo de 1.3px cada 28px, en blanco al 13%, pre-dibujado una sola vez. Detrás de la tarjeta hay un brillo violeta radial (Violeta Asistente al 55% que se apaga hacia el 68% del radio), centrado siempre en la tarjeta: el canvas le pasa al CSS su centro real (`--brillo`).
-- **Anillos fijos:** dos anillos de puntos encendidos rodean siempre la tarjeta (a su radio + 50px, fuerte, y a + 215px, más suave) y respiran despacio. Son el estado de reposo: la pantalla nunca se ve apagada.
-- **Ondas:** cada 4.2s sale de la tarjeta un anillo de luz que recorre la trama con un ease-out exponencial y se apaga mientras avanza. Los puntos que toca se encienden en Lavanda Encendida y crecen hasta unos 2.5px.
-- **Estelas:** una estela de 220–360px (160–280px apiladas) viaja por una línea de la trama hacia la tarjeta cada 0.85s (1.5s en tablet y celular), de Lavanda Brillo transparente a una punta blanca con resplandor violeta; al cargar ya hay tres a mitad de camino. Llegan desde la izquierda si la tarjeta está a la derecha, y desde arriba si está abajo. La que llega a la tarjeta le dispara un pulso chico; la que no la cruza se va por el borde.
-- **Pulsos:** al enfocar un campo sale un pulso medio, al escribir uno chico (como mucho cada 450ms) y al tocar Ingresar el más fuerte.
-- **Tarjeta:** blanca, de 22px y 460px de ancho, con la sombra Tarjeta de luz. Adentro van el título (800, 1.65rem), el subtítulo en Texto Apagado, los campos de 48px con ícono a la izquierda que se pone violeta al enfocar, y el botón principal a todo el ancho (50px) con una flecha que se corre 3px en hover.
-- **Bienvenida:** dos líneas en el paso Bienvenida a la izquierda (arriba en tablet y celular), con la segunda en Lavanda Encendida. Arriba, el sello de marca con el logo en degradé desde Violeta Destello.
-- **Reduced motion:** la trama queda quieta con los dos anillos encendidos y las tres estelas iniciales congeladas, como un dibujo. No hay ondas, respiración, pulsos ni sacudida del error.
+### Gráficos
+- **Series:** oro (principal), laca muted (secundaria), verde (tercera); publicidad y costos que duelen en bermellón.
+- **Barras y líneas:** degradé de oro con resplandor (drop-shadow de oro al 45%), más intenso en hover.
+- **Dona "a dónde fue cada dólar":** el centro siempre dice "Te quedó / % / monto", con el monto en oro claro (bermellón si es pérdida).
+- **Cascada de ganancia:** la facturación arranca entera; cada costo baja desde donde terminó el anterior; Publicidad en bermellón; el resultado cierra en oro.
+
+### Firma: el Guardián y las brasas
+El Login lleva al guardián (dragón dorado y bermellón, imagen WebP) con ojos y perla que reaccionan al escribir, y un fondo de olas seigaiha casi apagadas que las brasas flotantes revelan al pasar. La cabecera del Dashboard repite ese mundo en calmo (`Brasas.jsx`). No se usan en otras pantallas.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** usar el violeta (#5b4cf0) como único acento y variar su intensidad (niebla, sólido, degradé) para jerarquizar.
-- **Do** dejar como mucho uno o dos momentos de color lleno por pantalla de trabajo: un KPI destacado, un degradé de gráfico, una pastilla urgente.
-- **Do** reservar los marcos de noche (#0b0d1f, #0e1024) para la marca: login, menú, hero. Ahí van la aurora y el vidrio (hero), la trama viva (login) y los brillos.
-- **Do** levantar lo tocable en hover (de -1px a -3px) y hundirlo al click, en transiciones de 0.12–0.2s.
-- **Do** poner los números grandes, con tracking negativo y tabulares.
-- **Do** respetar `prefers-reduced-motion`: sin auroras, latidos, pops ni deslizamientos, y la trama del login quieta con un anillo fijo.
+- **Do** usar el oro (#e8c36a) para lo activo y lo valioso, y llenar de oro como mucho una pieza por pantalla, siempre con Tinta de Oro (#1b1407) encima.
+- **Do** mostrar todo error en bermellón (#f0583c para borde e ícono, #ff8a70 para texto sobre laca).
+- **Do** poner los números grandes en Sora con cifras tabulares.
+- **Do** dar hover de luz a las tarjetas no clickeables (borde a oro al 26%, sombra más honda, título en oro claro) sin moverlas.
+- **Do** pulir cada pantalla que se toque: todas ya van en Laca (`.tema-noche` en todo el portal), pero las que no son el Dashboard llevan `.vista-laca`, una capa de arreglos genéricos al final de styles.css que pisa los colores fijos viejos (blancos, violeta #5b4cf0). Al rediseñar una vista, sus reglas salen de esa capa y pasan a su sección. Es deuda del rediseño, no un tema alternativo.
+- **Do** verificar en 360, 390, 768 y 1440px sin scroll horizontal ni textos cortados.
+- **Do** animar la marca (Login, dragón del menú, cabecera) igual con `prefers-reduced-motion`, por decisión del negocio.
 
 ### Don't:
-- **Don't** volver a la versión toda gris: el usuario la rechazó por "demasiado sobria".
-- **Don't** asignar un color distinto a cada sección o métrica: la versión multicolor también se descartó.
-- **Don't** usar rojo o ámbar fuera de estados que piden acción.
-- **Don't** llevar aurora, vidrio o fondos oscuros al área de trabajo clara. La noche es el marco, no el contenido.
-- **Don't** poner sombras violetas en tarjetas blancas del área de trabajo en reposo.
-- **Don't** usar negro puro para texto: Tinta (#11142a) es el más oscuro.
+- **Don't** usar superficies blancas, grises fríos, negro puro (#000) ni blanco puro para texto largo.
+- **Don't** volver al violeta (#5b4cf0) ni a la versión todo gris ("demasiado sobria") ni a un color distinto por sección.
+- **Don't** usar ámbar o naranja para "por confirmar": va en celeste (#7dd3fc).
+- **Don't** usar el bermellón como decoración o para resaltar algo bueno.
+- **Don't** poner luz que siga al mouse ni franjas de luz periódicas en pantallas de trabajo.
+- **Don't** agregar franjas de aviso que ocupen espacio: los avisos van al botón de avisos de la barra de arriba.
+- **Don't** marcar activo o error con una barrita de color a un costado.
+- **Don't** poner un rótulo chico en mayúsculas arriba de los títulos, ni texto con degradé fuera del logo.
+- **Don't** cortar textos importantes con "…".
+- **Don't** usar el `<input type="date">` nativo ni el `title` nativo fuera de los `<dialog>`.

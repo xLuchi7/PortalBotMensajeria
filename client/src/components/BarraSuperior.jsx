@@ -169,7 +169,7 @@ function Asistente({ asistente, cargando }) {
 const PENDIENTES = [
   { clave: 'revision', ruta: 'atencion-humana', icono: 'headset', titulo: 'Atención Humana', uno: 'Un chat pide hablar con una persona', varios: 'chats piden hablar con una persona', tono: 'alerta' },
   { clave: 'escalamientos', ruta: 'reclamos', icono: 'flag', titulo: 'Reclamos', uno: 'Un reclamo sin resolver', varios: 'reclamos sin resolver', tono: 'alerta' },
-  { clave: 'pedidos', ruta: 'pedidos', icono: 'truck', titulo: 'Pedidos', uno: 'Un pedido por confirmar', varios: 'pedidos por confirmar', tono: 'info' },
+  { clave: 'pedidos', ruta: 'pedidos', icono: 'receipt', titulo: 'Pedidos', uno: 'Un pedido por confirmar', varios: 'pedidos por confirmar', tono: 'info' },
   { clave: 'chats', ruta: 'chats', icono: 'messages', titulo: 'Chats', uno: 'Un chat espera tu respuesta', varios: 'chats esperan tu respuesta', tono: '' },
 ];
 
@@ -303,7 +303,7 @@ function Resaltar({ texto, q }) {
 const ALCANCES = [
   { id: 'todo', label: 'Todo' },
   { id: 'chats', label: 'Chats', icono: 'messages', datos: true },
-  { id: 'pedidos', label: 'Pedidos', icono: 'truck', datos: true },
+  { id: 'pedidos', label: 'Pedidos', icono: 'receipt', datos: true },
   { id: 'articulos', label: 'Artículos', icono: 'package', datos: true },
   { id: 'secciones', label: 'Secciones', icono: 'grid' },
 ];
@@ -487,7 +487,7 @@ function Buscador({ secciones, clienteId, base, asistente, pathname, celu, cerra
           const nombre = p.nombre || `#${p.id}`;
           return {
             key: `ped-${p.id}`,
-            icono: p.linkId ? 'tagSparkle' : 'truck',
+            icono: p.linkId ? 'tagSparkle' : 'receipt',
             label: p.contactoNombre ? `${nombre} · ${p.contactoNombre}` : nombre,
             detalle: [p.fecha ? fecha(p.fecha).dia : null, resumenItems(p.items)].filter(Boolean).join(' · '),
             chip: ESTADO_PEDIDO[p.estado] || null,

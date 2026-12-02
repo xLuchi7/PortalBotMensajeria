@@ -102,6 +102,13 @@ export default {
 
   shoppingCart: wrap(duo('<path d="M6.3 7.5h14.2l-1.7 6.6a1.5 1.5 0 0 1-1.4 1.1H9.1a1.5 1.5 0 0 1-1.5-1.2Z"/>') + '<path d="M2.5 3.5h2.2a1 1 0 0 1 1 .8L7.6 14a1.5 1.5 0 0 0 1.5 1.2h8.3a1.5 1.5 0 0 0 1.4-1.1l1.7-6.6H6.3"/><circle cx="9.5" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/>'),
 
+  // Pedidos: ticket de la orden con el borde de abajo cortado (no confundir con
+  // truck, que es Envíos, ni con shoppingBag, que es la tienda).
+  receipt: wrap(
+    duo('<path d="M6 2.75h12a1 1 0 0 1 1 1V21l-2.33-1.5L14.33 21 12 19.5 9.67 21 7.33 19.5 5 21V3.75a1 1 0 0 1 1-1Z"/>') +
+    '<path d="M6 2.75h12a1 1 0 0 1 1 1V21l-2.33-1.5L14.33 21 12 19.5 9.67 21 7.33 19.5 5 21V3.75a1 1 0 0 1 1-1Z"/><path d="M8.75 7.5h6.5"/><path d="M8.75 11h6.5"/><path d="M8.75 14.5h3.5"/>'
+  ),
+
   shoppingBag: wrap(
     duo('<path d="M5.5 7.5h13l-.9 11.6a2 2 0 0 1-2 1.9H8.4a2 2 0 0 1-2-1.9Z"/>') +
     '<path d="M5.5 7.5h13l-.9 11.6a2 2 0 0 1-2 1.9H8.4a2 2 0 0 1-2-1.9Z"/><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5"/>'

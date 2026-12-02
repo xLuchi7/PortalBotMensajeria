@@ -7626,6 +7626,7 @@ body:has(.app-shell.tema-noche) { background: #121013; }
 .seg-hero.is-problema::before, .seg-hero.is-cancelado::before { background: linear-gradient(90deg, var(--tarjeta), var(--bermellon) 50%, var(--tarjeta)); }
 .seg-hero-top { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; font-size: 0.8rem; color: var(--s-muted); text-transform: uppercase; letter-spacing: 0.12em; font-weight: 600; }
 .seg-pedido strong { margin-left: 0.25rem; color: var(--oro); font-family: var(--f-display); font-size: 1rem; letter-spacing: 0; }
+.seg-fecha { display: inline-flex; align-items: center; padding: 0.22rem 0.65rem; border: 1px solid var(--linea); border-radius: 999px; background: var(--hundido); color: var(--s-sub); font-size: 0.74rem; font-weight: 600; letter-spacing: 0.02em; text-transform: none; font-variant-numeric: tabular-nums; }
 .seg-saludo { margin: 1.1rem 0 0; color: var(--s-sub); }
 .seg-hero h1 { margin: 0.3rem 0 0; font-family: var(--f-display); font-size: clamp(1.45rem, 5.5vw, 1.85rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.035em; }
 .seg-hero.is-entregado h1 { color: var(--verde); }
@@ -7697,6 +7698,11 @@ body:has(.app-shell.tema-noche) { background: #121013; }
 .seg-boton:hover { color: var(--oro-tinta); filter: brightness(1.05); }
 .seg-boton:focus-visible, .seg-actualizar:focus-visible, .seg-link:focus-visible { outline: 2px solid var(--oro-claro); outline-offset: 3px; }
 .seg-boton .icon { width: 18px; height: 18px; }
+/* Escribirle a la tienda es la salida secundaria: oro en el borde, no en el relleno,
+   para que no compita con el estado del pedido. */
+.seg-whatsapp { margin-top: 0.3rem; background: transparent; border: 1px solid rgba(232, 195, 106, 0.45); color: var(--oro); font-weight: 600; }
+.seg-whatsapp:hover { color: var(--oro-claro); border-color: var(--oro); background: rgba(232, 195, 106, 0.08); filter: none; }
+.seg-whatsapp .icon { color: var(--oro); }
 .seg-vacio { text-align: center; padding: 2.4rem 1.6rem; }
 .seg-vacio > .icon { width: 34px; height: 34px; color: var(--oro); }
 .seg-vacio h1 { margin: 0.8rem 0 0.4rem; font-family: var(--f-display); font-size: 1.3rem; }

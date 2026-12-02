@@ -27,7 +27,8 @@ const GRUPOS = [
   ] },
   { titulo: 'Ventas', items: [
     { ruta: 'ventas-bot', label: 'Ventas del Bot', icono: 'tagSparkle', claves: 'links compra carrito shopify ventas' },
-    { ruta: 'pedidos-shopify', label: 'Pedidos Shopify', icono: 'truck', claves: 'ordenes ventas compras' },
+    { ruta: 'pedidos-shopify', label: 'Pedidos Shopify', icono: 'shoppingBag', claves: 'ordenes ventas compras' },
+    { ruta: 'envios', label: 'Envíos', icono: 'truck', claves: 'seguimiento tracking guia correo despacho entrega' },
     { ruta: 'carritos-abandonados', label: 'Carritos Abandonados', icono: 'shoppingCart', claves: 'checkout recuperar email plantilla' },
     { ruta: 'articulos', label: 'Artículos', icono: 'package', claves: 'productos catalogo stock precios' },
   ] },

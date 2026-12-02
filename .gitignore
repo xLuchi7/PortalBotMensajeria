@@ -23,7 +23,7 @@ Thumbs.db
 # Frontend compilado (lo genera npm run build)
 client/dist/
 
-# Claude Code: configuración local de cada dev (hooks de Impeccable)
+# Claude Code: configuración local de cada dev
 .claude/settings.local.json
 
 # Impeccable (plugin de diseño): solo lo usa quien diseña, no se versiona

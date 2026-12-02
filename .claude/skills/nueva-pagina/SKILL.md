@@ -17,7 +17,7 @@ description: Use when adding a new page, section, or form to the portal (API rou
    }));
    ```
    Solo admin: agregar `requireAdmin` antes de `resolveClienteAccess`. Nunca mandar secretos o tokens en la respuesta.
-2. **Servicio** en `src/services/`: `const pool = await getPool(); pool.request().input('clienteId', sql.Int, clienteId).query(...)`. Siempre filtrar por `clienteId`.
+2. **Servicio** en `src/services/`: `await ejecutar('dbo.usp_Portal_Cosa', { clienteId: [sql.Int, clienteId] })` (procedure nuevo con la skill `sql-cambio`). Siempre filtrar por `clienteId`.
 3. **Página** `client/src/pages/Cosa.jsx`:
    ```jsx
    const { clienteId } = useParams();

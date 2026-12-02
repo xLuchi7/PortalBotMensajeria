@@ -29,6 +29,7 @@ const aprendizajes = require('../services/aprendizajeService');
 const linksCompra = require('../services/linkCompraService');
 const pedidosShopify = require('../services/pedidoShopifyService');
 const carritos = require('../services/carritoService');
+const seguimientos = require('../services/seguimientoService');
 const dashboard = require('../services/dashboardService');
 const metaAds = require('../services/metaAdsService');
 const mercadoPago = require('../services/mercadoPagoService');
@@ -250,6 +251,22 @@ router.post('/interno/eventos', (req, res) => {
   eventos.emitir(clienteId, tipo, { userId });
   res.json({ ok: true });
 });
+
+// ── Seguimiento público de un envío (link que recibe el comprador) ──────────
+// Sin login: el token (24 caracteres al azar) es la llave. Solo datos del envío,
+// nada del comprador salvo su primer nombre.
+const consultasSeguimiento = crearLimite({ max: 30, ventanaMs: 60 * 1000 });
+
+router.get('/publico/seguimiento/:token', h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex');
+  const ip = req.ip || 'sin-ip';
+  if (consultasSeguimiento.bloqueado(ip)) return falla(res, 429, 'Demasiadas Consultas: Probá De Nuevo En Un Minuto');
+  consultasSeguimiento.sumar(ip);
+  const datos = await seguimientos.publico(String(req.params.token || ''));
+  if (!datos) return falla(res, 404, 'No Encontramos Ese Seguimiento');
+  res.json({ ok: true, seguimiento: datos });
+}));
 
 // De acá para abajo todo requiere login.
 router.use(requireAuth);
@@ -982,14 +999,19 @@ router.post('/clientes/:clienteId/carritos/:id/enviar', resolveClienteAccess, h(
   const cfg = await carritos.leerConfig(req.clienteId);
   if (!cfg) return falla(res, 503, SIN_SQL_CARRITOS);
   if (!bot.envioHabilitado()) return falla(res, 409, 'Envío De Mensajes Sin Configurar');
-  if (!cfg.email && !cfg.whatsapp) return falla(res, 400, 'Activá Al Menos Un Canal: Mail O WhatsApp');
-  const r = await carritos.enviarCarrito(req.clienteId, parseInt(req.params.id, 10), cfg, { manual: true, usuario: req.session.usuario.nombre || req.session.usuario.email });
+  // Canales elegidos en el detalle del carrito; sin elegir, los de la configuración.
+  const elegidos = Array.isArray(req.body?.canales) ? req.body.canales : null;
+  const canales = elegidos ? { email: elegidos.includes('email'), whatsapp: elegidos.includes('whatsapp') } : { email: cfg.email, whatsapp: cfg.whatsapp };
+  if (!canales.email && !canales.whatsapp) return falla(res, 400, 'Elegí Al Menos Un Canal: Mail O WhatsApp');
+  const r = await carritos.enviarCarrito(req.clienteId, parseInt(req.params.id, 10), cfg, { manual: true, canales, usuario: req.session.usuario.nombre || req.session.usuario.email });
   eventos.emitir(req.clienteId, 'pedido');
   if (r.estado === 'enviado') {
-    const canales = [r.emailEstado === 'enviado' && 'Mail', r.whatsappEstado === 'enviado' && 'WhatsApp'].filter(Boolean).join(' Y ');
-    return r.detalle ? aviso(res, `Link Enviado Por ${canales} (Con Avisos)`, r) : ok(res, `Link Enviado Por ${canales}`, r);
+    const enviados = [r.emailEstado === 'enviado' && 'Mail', r.whatsappEstado === 'enviado' && 'WhatsApp'].filter(Boolean).join(' Y ');
+    const titulo = `Link ${r.reenvio ? 'Reenviado' : 'Enviado'} Por ${enviados}`;
+    return r.detalle ? aviso(res, `${titulo} (Con Avisos)`, r) : ok(res, titulo, r);
   }
-  if (r.estado === 'no_disponible') return falla(res, 409, 'Este Carrito Ya Se Envió O Ya Compró');
+  if (r.estado === 'no_disponible') return falla(res, 409, 'Este Carrito Ya Compró O Se Está Enviando');
+  if (r.estado === 'recuperado') return aviso(res, 'No Se Reenvió: Ya Compró Después Del Link (Carrito Recuperado)', r);
   if (r.estado === 'compro_solo') return aviso(res, 'No Se Envió: Ya Hizo Una Compra En Tu Tienda', r);
   if (r.estado === 'sin_contacto') return aviso(res, 'No Se Envió: El Carrito No Tiene Email Ni WhatsApp', r);
   if (r.estado === 'pendiente') return aviso(res, 'No Se Envió: La Plantilla De WhatsApp Todavía No Está Aprobada', r);
@@ -1014,6 +1036,113 @@ router.post('/clientes/:clienteId/carritos/plantilla', resolveClienteAccess, h(a
   }
   const estado = await carritos.estadoPlantilla(req.clienteId, cfg, { fresco: true });
   ok(res, 'Plantilla Enviada A Revisión De Meta', { plantilla: { ...estado, texto: carritos.PLANTILLA.cuerpo } });
+}));
+
+// ── Envíos (seguimiento de las compras del bot: Shopify + Marco Postal) ─────
+
+const SIN_SQL_ENVIOS = 'Falta Correr El SQL Del Seguimiento De Envíos';
+
+router.get('/clientes/:clienteId/envios', resolveClienteAccess, h(async (req, res) => {
+  const cfg = await seguimientos.leerConfig(req.clienteId);
+  if (!cfg) return falla(res, 503, SIN_SQL_ENVIOS);
+  const resultado = await seguimientos.listar(req.clienteId, { page: paginaDe(req), estado: req.query.estado, buscar: req.query.buscar });
+  res.json({
+    ...resultado,
+    config: seguimientos.configPublica(cfg),
+    revisando: seguimientos.revisando(req.clienteId),
+    envioMensajes: bot.envioHabilitado(),
+  });
+}));
+
+router.post('/clientes/:clienteId/envios/config', resolveClienteAccess, h(async (req, res) => {
+  const actual = await seguimientos.leerConfig(req.clienteId);
+  if (!actual) return falla(res, 503, SIN_SQL_ENVIOS);
+  const body = req.body || {};
+  if (body.activo === true && !actual.conectado) return falla(res, 409, 'Primero Conectá Tu Tienda De Shopify');
+  const whatsapp = body.whatsapp ?? actual.whatsapp;
+  const email = body.email ?? actual.email;
+  if ((body.activo ?? actual.activo) === true && whatsapp === false && email === false) return falla(res, 400, 'Elegí Al Menos Un Canal: WhatsApp O Mail');
+  const cfg = await seguimientos.guardarConfig(req.clienteId, body);
+  const mensaje = cfg.activo && !actual.activo ? 'Seguimiento De Envíos Activado'
+    : !cfg.activo && actual.activo ? 'Seguimiento De Envíos Pausado'
+    : 'Configuración Guardada';
+  // Al activarlo se completan las compras pagadas que todavía no tienen seguimiento (sin avisarles).
+  if (cfg.activo && !actual.activo) seguimientos.revisar(req.clienteId).catch(() => {});
+  ok(res, mensaje, { config: seguimientos.configPublica(cfg) });
+}));
+
+router.post('/clientes/:clienteId/envios/revisar', resolveClienteAccess, h(async (req, res) => {
+  const cfg = await seguimientos.leerConfig(req.clienteId);
+  if (!cfg) return falla(res, 503, SIN_SQL_ENVIOS);
+  if (!cfg.conectado) return falla(res, 409, 'Primero Conectá Tu Tienda De Shopify');
+  seguimientos.revisar(req.clienteId).catch(() => {});
+  ok(res, 'Revisando Los Envíos En Shopify Y Marco Postal', { revisando: true });
+}));
+
+router.get('/clientes/:clienteId/envios/plantillas', resolveClienteAccess, h(async (req, res) => {
+  const cfg = await seguimientos.leerConfig(req.clienteId);
+  if (!cfg) return falla(res, 503, SIN_SQL_ENVIOS);
+  res.json(await seguimientos.estadoPlantillas(req.clienteId, cfg, { fresco: req.query.fresco === '1' }));
+}));
+
+router.post('/clientes/:clienteId/envios/plantillas/:tipo', resolveClienteAccess, h(async (req, res) => {
+  const cfg = await seguimientos.leerConfig(req.clienteId);
+  if (!cfg) return falla(res, 503, SIN_SQL_ENVIOS);
+  if (!Object.hasOwn(seguimientos.PLANTILLAS, req.params.tipo)) return falla(res, 404, 'No Encontrado');
+  try {
+    await seguimientos.crearPlantilla(req.clienteId, cfg, req.params.tipo);
+  } catch (err) {
+    console.warn(`[seguimiento] No se pudo crear la plantilla ${req.params.tipo} (cliente ${req.clienteId}):`, err.message);
+    return falla(res, 502, 'Meta No Aceptó La Plantilla', { detalle: err.message });
+  }
+  const plantillas = await seguimientos.estadoPlantillas(req.clienteId, cfg, { fresco: true });
+  ok(res, 'Plantilla Enviada A Revisión De Meta', { plantillas });
+}));
+
+router.get('/clientes/:clienteId/envios/:id', resolveClienteAccess, h(async (req, res) => {
+  const d = await seguimientos.detalle(req.clienteId, Number(req.params.id));
+  if (!d) return falla(res, 404, 'Envío No Encontrado');
+  res.json(d);
+}));
+
+router.post('/clientes/:clienteId/envios/:id/actualizar', resolveClienteAccess, h(async (req, res) => {
+  const s = await seguimientos.procesar(req.clienteId, Number(req.params.id), { consultarShopify: true });
+  if (!s) return falla(res, 404, 'Envío No Encontrado');
+  const d = await seguimientos.detalle(req.clienteId, Number(req.params.id));
+  d?.errorConsulta ? aviso(res, 'Actualizado (Con Avisos)', { envio: d }) : ok(res, 'Envío Actualizado', { envio: d });
+}));
+
+router.post('/clientes/:clienteId/envios/:id/guia', resolveClienteAccess, h(async (req, res) => {
+  const guia = texto(req.body?.guia, 60).trim();
+  let r;
+  try {
+    r = await seguimientos.cargarGuia(req.clienteId, Number(req.params.id), guia);
+  } catch (err) {
+    return falla(res, 502, 'No Se Pudo Consultar A Marco Postal, Probá De Nuevo', { detalle: err.message });
+  }
+  if (!r.ok) {
+    if (r.motivo === 'invalida') return falla(res, 400, 'La Guía Solo Puede Tener Letras, Números Y Guiones');
+    if (r.motivo === 'no_encontrada') return falla(res, 404, 'Marco Postal No Encontró Esa Guía');
+    return falla(res, 404, 'Envío No Encontrado');
+  }
+  const d = await seguimientos.detalle(req.clienteId, Number(req.params.id));
+  ok(res, guia ? 'Guía Guardada' : 'Guía Borrada: Se Toma La De Shopify', { envio: d });
+}));
+
+router.post('/clientes/:clienteId/envios/:id/enviar', resolveClienteAccess, h(async (req, res) => {
+  if (!bot.envioHabilitado()) return falla(res, 409, 'Envío De Mensajes Sin Configurar');
+  const elegidos = Array.isArray(req.body?.canales) ? req.body.canales : [];
+  const canales = { whatsapp: elegidos.includes('whatsapp'), email: elegidos.includes('email') };
+  if (!canales.whatsapp && !canales.email) return falla(res, 400, 'Elegí Al Menos Un Canal: WhatsApp O Mail');
+  const r = await seguimientos.enviarManual(req.clienteId, Number(req.params.id), { canales, usuario: req.session.usuario.nombre || req.session.usuario.email });
+  if (r.estado === 'inexistente') return falla(res, 404, 'Envío No Encontrado');
+  if (r.estado === 'cancelado') return falla(res, 409, 'El Pedido Está Cancelado');
+  const d = await seguimientos.detalle(req.clienteId, Number(req.params.id));
+  if (r.estado === 'enviado') {
+    const por = [r.whatsapp === 'enviado' && 'WhatsApp', r.email === 'enviado' && 'Mail'].filter(Boolean).join(' Y ');
+    return r.detalle ? aviso(res, `Seguimiento Enviado Por ${por} (Con Avisos)`, { ...r, envio: d }) : ok(res, `Seguimiento Enviado Por ${por}`, { ...r, envio: d });
+  }
+  aviso(res, 'No Se Pudo Enviar El Seguimiento', { ...r, envio: d });
 }));
 
 // ── Dashboard (Shopify + Meta Ads + costos) ─────────────────────────────────

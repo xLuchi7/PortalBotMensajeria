@@ -22,6 +22,8 @@ function Formulario({ clienteId, inicial, onClose, onGuardado }) {
   const [respuesta, setRespuesta] = useState(inicial.respuesta || '');
   const [guardando, setGuardando] = useState(false);
   const desdeChat = Boolean(inicial.origenUserId) && !inicial.id;
+  // Viene con la situación escrita (ej. desde "Lo que te piden y no tenés"): el cursor va a la respuesta.
+  const soloFaltaRespuesta = Boolean(inicial.pregunta) && !inicial.respuesta;
 
   const guardar = async () => {
     if (guardando) return;
@@ -46,13 +48,13 @@ function Formulario({ clienteId, inicial, onClose, onGuardado }) {
       )}
       <label>
         Ante esta pregunta o situación
-        <textarea rows={2} maxLength={300} required autoFocus value={pregunta} onChange={e => setPregunta(e.target.value)}
+        <textarea rows={2} maxLength={300} required autoFocus={!soloFaltaRespuesta} value={pregunta} onChange={e => setPregunta(e.target.value)}
                   placeholder="Ej: Preguntan si hacen envíos a su ciudad o si llega a donde viven" />
         <span className="field-hint">{pregunta.length}/300</span>
       </label>
       <label>
         El bot responde o hace esto
-        <textarea rows={4} maxLength={1000} required value={respuesta} onChange={e => setRespuesta(e.target.value)}
+        <textarea rows={4} maxLength={1000} required autoFocus={soloFaltaRespuesta} value={respuesta} onChange={e => setRespuesta(e.target.value)}
                   placeholder="Ej: Decile que sí, que enviamos a todo el país, y ofrecele mandarle el link de compra para que vea el costo del envío." />
         <span className="field-hint">{respuesta.length}/1000</span>
       </label>

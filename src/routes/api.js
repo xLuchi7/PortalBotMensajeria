@@ -346,8 +346,15 @@ router.get('/clientes/:clienteId/contadores', resolveClienteAccess, h(async (req
 }));
 
 router.get('/clientes/:clienteId/inicio', resolveClienteAccess, h(async (req, res) => {
+  // Con ?desde&hasta (días locales) el resumen es de ese rango; si no, de los últimos ?dias (7 o 30).
+  const desde = fechaValida(req.query.desde);
+  const hasta = fechaValida(req.query.hasta);
+  if (desde && hasta) {
+    if (desde > hasta || dashboard.diasEntre(desde, hasta) > MAX_DIAS_DASHBOARD) return falla(res, 400, 'Revisá Las Fechas');
+    return res.json(await memo(req.clienteId, `inicio:${desde}:${hasta}`, () => inicio.resumen(req.clienteId, { desde, hasta })));
+  }
   const dias = parseInt(req.query.dias, 10) || 7;
-  res.json(await memo(req.clienteId, `inicio:${dias}`, () => inicio.resumen(req.clienteId, dias)));
+  res.json(await memo(req.clienteId, `inicio:${dias}`, () => inicio.resumen(req.clienteId, { dias })));
 }));
 
 router.put('/clientes/:clienteId', requireAdmin, resolveClienteAccess, h(async (req, res) => {
@@ -1148,6 +1155,12 @@ function fechaValida(v) {
   const d = new Date(`${v}T00:00:00Z`);
   return Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v ? null : v;
 }
+
+// Avisos de conexiones para la barra de arriba (Meta / Mercado Pago / Shopify con error).
+router.get('/clientes/:clienteId/avisos', resolveClienteAccess, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ avisos: await memo(req.clienteId, 'avisos', () => dashboard.avisosConexiones(req.clienteId)) });
+}));
 
 router.get('/clientes/:clienteId/dashboard', resolveClienteAccess, h(async (req, res) => {
   const desde = fechaValida(req.query.desde);

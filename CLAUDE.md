@@ -29,7 +29,8 @@ Stack: Node 22 + Express 5 (API JSON en `/api`), React 19 + React Router 7 con V
 - `src/routes/api.js`: toda la API. `shopify.js`: webhooks + OAuth. `conexiones.js`: callbacks Meta/MP.
 - `src/services/`: uno por tabla/feature (`chatService`, `articuloService`, `metaService`, `shopify*`, `dashboardService`, `carritoService`, `eventosService`, `logService`, `cryptoService`…).
 - `client/src/`: `App.jsx` (rutas, `<Privada admin>`), `pages/` (una por pantalla), `components/Layout.jsx` (menú `GRUPOS`, `useCliente()`), `components/ui.jsx` (`PageHead`, `PageHelp`, `Stats`, `Empty`, `TablaCargando`, `ErrorCarga`, `Pagination`, `useTitulo`), `Toasts.jsx`, `Confirm.jsx`, `Modal.jsx`, `Form.jsx`, `lib/` (`api.js`, `eventos.jsx` con `useEnVivo`, `format.js`, `icons.js`).
-- `client/src/styles.css`: un solo CSS con secciones `/* ── Nombre ── */` y variables en `:root`.
+- `client/src/styles.css`: un solo CSS con secciones `/* ── Nombre ── */` y variables en `:root`. Todo el portal va de noche con la paleta **Laca** (sección "Tema noche"; `Layout.jsx` pone `tema-noche` y, fuera del Dashboard, `vista-laca`, que corrige colores fijos viejos). Estilos nuevos: solo variables, nada de colores fijos. Errores siempre en bermellón (`--danger`, `--rosado`). Tipografía: Manrope + Sora (`--f-display`) para títulos y números grandes.
+- Barra de arriba (`components/BarraSuperior.jsx`): buscador Ctrl+K (las `claves` de cada ítem de `GRUPOS` son palabras extra), campanita con avisos (`components/Avisos.jsx`) + pendientes, menú de usuario. Menú lateral contraído que se abre al pasar el mouse (fijo con `localStorage` `portal.menuFijo`). `components/Tooltips.jsx` reemplaza el `title` nativo. Detalle en `docs/FUNCIONES.md`.
 - Pantalla que se actualiza sola: `useEnVivo`, nunca `setInterval` (ver tiempo real en `docs/FUNCIONES.md`).
 
 ## Cómo trabajar

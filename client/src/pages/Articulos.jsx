@@ -28,8 +28,17 @@ export default function Articulos() {
   const confirmar = useConfirm();
   const avisar = useAvisar();
   const [importando, setImportando] = useState(false);
-  const [detalle, setDetalle] = useState(null);
+  // ?ver=<id> abre el detalle (lo usa el buscador de arriba).
+  const ver = parseInt(params.get('ver'), 10) || null;
+  const [detalle, setDetalle] = useState(ver);
+  useEffect(() => { if (ver) setDetalle(ver); }, [ver]);
+  const cerrarDetalle = () => {
+    setDetalle(null);
+    if (params.has('ver')) { const nuevos = new URLSearchParams(params); nuevos.delete('ver'); setParams(nuevos, { replace: true }); }
+  };
   const [busqueda, setBusqueda] = useState(q);
+  // Si la búsqueda llega por la URL (buscador de arriba), se refleja en el campo.
+  useEffect(() => { setBusqueda(b => (b.trim() === q ? b : q)); }, [q]);
   const sync = useShopifySync(clienteId, { alTerminar: reload });
   const conShopify = data?.shopifyConexion;
 
@@ -138,7 +147,7 @@ export default function Articulos() {
       </div>
 
       <ImportarExcel clienteId={clienteId} open={importando} onClose={(huboCambios) => { setImportando(false); if (huboCambios) reload(); }} />
-      <DetalleArticulo clienteId={clienteId} articuloId={detalle} conexion={conShopify} onClose={() => setDetalle(null)} />
+      <DetalleArticulo clienteId={clienteId} articuloId={detalle} conexion={conShopify} onClose={cerrarDetalle} />
       {sync.dialogo}
     </>
   );

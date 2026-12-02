@@ -345,12 +345,20 @@ function nombreTienda(cfg) {
   return cfg.nombreTienda || cfg.razonSocial || 'nuestra tienda';
 }
 
+// Canal de un reenvío: lo que salió ahora manda; si ahora no salió, queda lo de antes.
+function canalReenvio(ahora, antes) {
+  if (ahora === 'enviado' || antes === 'enviado') return 'enviado';
+  return ahora && ahora !== 'omitido' ? ahora : antes || ahora;
+}
+
 /**
- * Manda el link de un carrito por los canales activos. Nunca dos veces: si el
- * carrito ya se envió, lo tomó otro proceso o ya compró, devuelve { estado: 'no_disponible' }.
- * manual: botón "Enviar ahora" (también para vencidos o con error).
+ * Manda el link de un carrito. Nunca dos veces solo: si el carrito ya se envió,
+ * lo tomó otro proceso o ya compró, devuelve { estado: 'no_disponible' }.
+ * manual: botón "Enviar link ahora" del portal. Vale también para vencidos, con
+ * error, sin contacto y para reenviar uno ya enviado; `canales` ({ email, whatsapp })
+ * elige por dónde sale (si no, los canales activos de la configuración).
  */
-async function enviarCarrito(clienteId, id, cfg, { manual = false, usuario = null } = {}) {
+async function enviarCarrito(clienteId, id, cfg, { manual = false, usuario = null, canales = null } = {}) {
   const r = await ejecutar('dbo.usp_Portal_CarritoReservar', {
     clienteId: [sql.Int, clienteId],
     id: [sql.Int, id],
@@ -358,27 +366,44 @@ async function enviarCarrito(clienteId, id, cfg, { manual = false, usuario = nul
   });
   const c = r.recordset[0];
   if (!c) return { estado: 'no_disponible' };
+  const porEmail = manual && canales ? Boolean(canales.email) : cfg.email;
+  const porWhatsapp = manual && canales ? Boolean(canales.whatsapp) : cfg.whatsapp;
+  const reenvio = c.estadoAntes === 'enviado';
 
-  const cerrar = (estado, { emailEstado = null, whatsappEstado = null, detalle = null } = {}) => ejecutar('dbo.usp_Portal_CarritoEnvioCerrar', {
+  const cerrar = (estado, { emailEstado = null, whatsappEstado = null, detalle = null, enviadoEn = null, enviadoPor = usuario } = {}) => ejecutar('dbo.usp_Portal_CarritoEnvioCerrar', {
     clienteId: [sql.Int, clienteId],
     id: [sql.Int, id],
     estado: [sql.NVarChar(20), estado],
     emailEstado: [sql.NVarChar(20), emailEstado],
     whatsappEstado: [sql.NVarChar(20), whatsappEstado],
     detalle: [sql.NVarChar(1000), detalle ? String(detalle).slice(0, 1000) : null],
-    enviadoPor: [sql.NVarChar(255), usuario],
+    enviadoPor: [sql.NVarChar(255), enviadoPor],
+    enviadoEn: [sql.DateTime2, enviadoEn],
+  });
+  // Un reenvío que no salió deja el carrito como estaba (enviado, con su fecha y sus canales).
+  const restaurar = detalle => cerrar('enviado', {
+    emailEstado: c.emailAntes, whatsappEstado: c.whatsappAntes, detalle, enviadoEn: c.enviadoAntes, enviadoPor: c.enviadoPorAntes,
   });
 
   try {
     // ¿Compró por otro lado mientras tanto (otro carrito, otra pestaña)? Entonces no se le escribe.
-    const orden = await buscarOrden(clienteId, c, desdeArgentina(c.creadoEn)).catch(() => null);
+    // En un reenvío, una compra posterior al primer link es un carrito recuperado.
+    const desde = reenvio && c.enviadoAntes ? desdeArgentina(c.enviadoAntes) : desdeArgentina(c.creadoEn);
+    const orden = await buscarOrden(clienteId, c, desde).catch(() => null);
     if (orden) {
-      await marcarCompra(clienteId, id, { estado: 'compro_solo', fecha: orden.createdAt, orden: orden.name, ordenId: Number(shopify.idNumerico(orden.id)) });
+      const datosOrden = { fecha: orden.createdAt, orden: orden.name, ordenId: Number(shopify.idNumerico(orden.id)) };
+      if (reenvio) {
+        await restaurar(c.envioDetalleAntes);
+        await marcarCompra(clienteId, id, { estado: 'recuperado', total: Number(orden.totalPriceSet?.shopMoney?.amount ?? c.total), ...datosOrden });
+        return { estado: 'recuperado' };
+      }
+      await marcarCompra(clienteId, id, { estado: 'compro_solo', ...datosOrden });
       return { estado: 'compro_solo' };
     }
     if (!c.url) {
-      await cerrar('error', { detalle: 'Shopify no devolvió el link de recuperación de este carrito.' });
-      return { estado: 'error' };
+      if (reenvio) await restaurar(c.envioDetalleAntes);
+      else await cerrar('error', { detalle: 'Shopify no devolvió el link de recuperación de este carrito.' });
+      return { estado: 'error', detalle: 'Shopify no devolvió el link de recuperación de este carrito.' };
     }
 
     let items = [];
@@ -390,7 +415,7 @@ async function enviarCarrito(clienteId, id, cfg, { manual = false, usuario = nul
     let whatsappEstado = 'omitido';
     let esperaPlantilla = false;
 
-    if (cfg.email) {
+    if (porEmail) {
       if (!c.email) detalles.push('Sin email en Shopify');
       else {
         const m = armarEmail({ tienda, nombre, items, total: c.total, url: c.url });
@@ -399,7 +424,7 @@ async function enviarCarrito(clienteId, id, cfg, { manual = false, usuario = nul
         if (!e.ok) detalles.push(`Mail: ${detalleError(e)}`);
       }
     }
-    if (cfg.whatsapp) {
+    if (porWhatsapp) {
       if (!c.whatsapp) detalles.push('Sin teléfono válido para WhatsApp');
       // WhatsApp no deja que un número se mande un mensaje a sí mismo (Meta responde "(#100) Invalid parameter").
       else if (await esNumeroDelNegocio(clienteId, c.whatsapp)) detalles.push('El teléfono del carrito es el mismo WhatsApp del negocio');
@@ -415,19 +440,42 @@ async function enviarCarrito(clienteId, id, cfg, { manual = false, usuario = nul
       }
     }
 
+    const detalle = detalles.join(' · ') || null;
+    const salio = emailEstado === 'enviado' || whatsappEstado === 'enviado';
+
+    if (reenvio) {
+      if (salio) {
+        await cerrar('enviado', {
+          emailEstado: canalReenvio(emailEstado, c.emailAntes), whatsappEstado: canalReenvio(whatsappEstado, c.whatsappAntes), detalle,
+        });
+      } else {
+        await restaurar(detalle);
+      }
+      const estado = salio ? 'enviado' : esperaPlantilla ? 'pendiente' : detalles.length ? 'error' : 'sin_contacto';
+      console.log(`[carritos] Reenvío del carrito ${c.nombre || id} (cliente ${clienteId}): ${estado} (mail ${emailEstado}, WhatsApp ${whatsappEstado}).`);
+      return { estado, emailEstado, whatsappEstado, detalle, reenvio: true };
+    }
+
     // Sin ningún envío porque la plantilla todavía no está aprobada (y el mail no
     // falló): vuelve a "esperando" y sale solo en la próxima revisión.
-    const estado = emailEstado === 'enviado' || whatsappEstado === 'enviado' ? 'enviado'
+    const estado = salio ? 'enviado'
       : esperaPlantilla && emailEstado !== 'error' ? 'pendiente'
       : emailEstado === 'error' || whatsappEstado === 'error' ? 'error'
       : 'sin_contacto';
     if (estado === 'pendiente') { emailEstado = null; whatsappEstado = null; }
-    await cerrar(estado, { emailEstado, whatsappEstado, detalle: detalles.join(' · ') || null });
+    // Un envío manual que no intentó nada (ej. el canal elegido no tiene dato) deja
+    // el carrito como estaba: uno que esperaba su envío automático lo sigue esperando.
+    if (manual && estado === 'sin_contacto') {
+      await cerrar(c.estadoAntes, { emailEstado: c.emailAntes, whatsappEstado: c.whatsappAntes, detalle, enviadoPor: c.enviadoPorAntes });
+      return { estado, emailEstado, whatsappEstado, detalle };
+    }
+    await cerrar(estado, { emailEstado, whatsappEstado, detalle });
     console.log(`[carritos] Carrito ${c.nombre || id} (cliente ${clienteId}): ${estado} (mail ${emailEstado}, WhatsApp ${whatsappEstado}).`);
-    return { estado, emailEstado, whatsappEstado, detalle: detalles.join(' · ') || null };
+    return { estado, emailEstado, whatsappEstado, detalle };
   } catch (err) {
     console.error(`[carritos] Error mandando el carrito ${id} (cliente ${clienteId}):`, err.message);
-    await cerrar('error', { detalle: `Error: ${err.message}` }).catch(() => {});
+    if (reenvio) await restaurar(`Error: ${err.message}`).catch(() => {});
+    else await cerrar('error', { detalle: `Error: ${err.message}` }).catch(() => {});
     return { estado: 'error', detalle: err.message };
   }
 }
@@ -687,6 +735,7 @@ module.exports = {
   textoPlantilla,
   normalizarWhatsapp,
   primerNombre,
+  esNumeroDelNegocio,
   revisar,
   sincronizando,
   refrescarSiHaceFalta,

@@ -210,4 +210,4 @@ function armarEmail({ tienda, nombre, items = [], total, url }) {
   return { asunto, html, texto, imagenes };
 }
 
-module.exports = { armarEmail };
+module.exports = { armarEmail, escapar, rotulo, C, FUENTE, DISPLAY, IMAGEN_SHOPIFY };

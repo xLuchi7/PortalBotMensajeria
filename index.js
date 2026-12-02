@@ -29,6 +29,7 @@ const apiRoutes = require('./src/routes/api');
 const shopifyRoutes = require('./src/routes/shopify');
 const shopifySync = require('./src/services/shopifySyncService');
 const carritos = require('./src/services/carritoService');
+const seguimientos = require('./src/services/seguimientoService');
 const dashboard = require('./src/services/dashboardService');
 const { getPool } = require('./src/services/db');
 const logs = require('./src/services/logService');
@@ -132,13 +133,14 @@ app.use((err, req, res, next) => {
 
 const server = app.listen(config.port, () => {
   console.log(`Portal Mensajeria running on port ${config.port}`);
-  // Las tareas periódicas (sync de Shopify, carritos abandonados, órdenes del
-  // Dashboard) corren solo en el servidor de verdad: un `npm run dev` contra la
+  // Las tareas periódicas (sync de Shopify, carritos abandonados, seguimiento de
+  // envíos, órdenes del Dashboard) corren solo en el servidor de verdad: un `npm run dev` contra la
   // misma base mandaría mails/WhatsApp repetidos y, sin llegar a Shopify (la app
   // tiene restricción de IPs), dejaba las conexiones en error. TAREAS_PERIODICAS=1 las fuerza.
   if (config.produccion || process.env.TAREAS_PERIODICAS === '1') {
     shopifySync.iniciarSyncPeriodica();
     carritos.iniciarRevisionPeriodica();
+    seguimientos.iniciarRevisionPeriodica();
     dashboard.iniciarSyncPeriodica();
   } else {
     console.log('[app] Desarrollo: tareas periódicas apagadas (TAREAS_PERIODICAS=1 para prenderlas).');

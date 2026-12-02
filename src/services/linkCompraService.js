@@ -1,6 +1,7 @@
 const { ejecutar, sql } = require('./db');
 const shopify = require('./shopifyClient');
 const avisos = require('./avisoService');
+const seguimientos = require('./seguimientoService');
 
 // Links de compra: el bot (Bot_Mensajeria, linkCompraService) le manda a la persona
 // un link al checkout de Shopify con el carrito armado y lo registra en LinksCompra
@@ -125,7 +126,14 @@ async function actualizarDesdeOrden(clienteId, payload) {
   });
 
   if (link.estado !== estadoFinal) console.log(`[links] Link ${link.id} (cliente ${clienteId}) pasó a ${estadoFinal} (orden ${payload.name || orderId}).`);
-  if (cancelado) return true;
+
+  // Seguimiento del envío (gracias + link de seguimiento + novedades). Si está
+  // activo, los avisos de pago y despacho de abajo no se mandan (serían repetidos).
+  const conSeguimiento = await seguimientos.desdeWebhook(clienteId, { link, estado: estadoFinal, payload }).catch((err) => {
+    console.error(`[links] Seguimiento de la orden ${payload.name || orderId} (cliente ${clienteId}) falló:`, err.message);
+    return seguimientos.estaActivo(clienteId).catch(() => false);
+  });
+  if (cancelado || conSeguimiento) return true;
 
   // Mismos avisos por WhatsApp que los pedidos (si el Cliente los activó en Integraciones).
   const nombre = payload.name || link.shopifyOrderName || 'tu pedido';

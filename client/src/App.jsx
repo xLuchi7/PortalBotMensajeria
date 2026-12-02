@@ -13,6 +13,8 @@ import Pedidos from './pages/Pedidos.jsx';
 import PedidosShopify from './pages/PedidosShopify.jsx';
 import VentasBot from './pages/VentasBot.jsx';
 import Carritos from './pages/Carritos.jsx';
+import Envios from './pages/Envios.jsx';
+import Seguimiento from './pages/Seguimiento.jsx';
 import Articulos from './pages/Articulos.jsx';
 import ArticuloForm from './pages/ArticuloForm.jsx';
 import ConfiguracionIA from './pages/ConfiguracionIA.jsx';
@@ -53,6 +55,8 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      {/* Público: el link de seguimiento que recibe el comprador (sin login). */}
+      <Route path="/seguimiento/:token" element={<Seguimiento />} />
       <Route element={<Privada><Layout /></Privada>}>
         <Route index element={<Inicio />} />
 
@@ -80,6 +84,7 @@ export default function App() {
           <Route path="ventas-bot" element={<VentasBot />} />
           <Route path="links-compra" element={<Navigate to="../ventas-bot" replace />} />
           <Route path="carritos-abandonados" element={<Carritos />} />
+          <Route path="envios" element={<Envios />} />
           <Route path="articulos" element={<Articulos />} />
           <Route path="articulos/nuevo" element={<ArticuloForm />} />
           <Route path="articulos/:id/editar" element={<ArticuloForm />} />

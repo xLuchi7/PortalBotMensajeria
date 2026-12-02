@@ -26,6 +26,7 @@ const GRUPOS = [
   { titulo: 'Ventas', items: [
     { ruta: 'ventas-bot', label: 'Ventas del Bot', icono: 'bot' },
     { ruta: 'pedidos-shopify', label: 'Pedidos Shopify', icono: 'shoppingBag' },
+    { ruta: 'envios', label: 'Envíos', icono: 'truck' },
     { ruta: 'carritos-abandonados', label: 'Carritos Abandonados', icono: 'shoppingCart' },
     { ruta: 'articulos', label: 'Artículos', icono: 'package' },
   ] },

@@ -4,6 +4,7 @@ import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
 import { CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
+import { useConfirm } from '../components/Confirm.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
 import { fecha, numero, plata, plural } from '../lib/format.js';
@@ -29,7 +30,8 @@ const FILTROS = [
 ];
 const PERIODOS = [[7, '7 días'], [30, '30 días'], [90, '90 días'], [null, 'Todo']];
 const HORAS = [1, 3, 6, 12, 23, 24, 48];
-const SE_PUEDE_ENVIAR = ['pendiente', 'vencido', 'error', 'sin_contacto'];
+// A mano se puede mandar (o reenviar) mientras no haya comprado.
+const SE_PUEDE_ENVIAR = ['pendiente', 'vencido', 'error', 'sin_contacto', 'enviado'];
 
 function porcentaje(parte, total) {
   return total ? `${Math.round((parte / total) * 100)}%` : '-';
@@ -455,7 +457,18 @@ function Canales({ carrito: c }) {
 
 function DetalleCarrito({ carrito: c, cfg, clienteId, onCerrar, onEnviado }) {
   const avisar = useAvisar();
+  const confirmar = useConfirm();
   const [enviando, setEnviando] = useState(false);
+  // Por dónde sale el envío manual: arranca con los canales activos que el carrito
+  // puede usar (o con todos los que puede, si la configuración no tiene ninguno).
+  const tieneEmail = Boolean(c.email);
+  const tieneWhatsapp = Boolean(c.whatsapp);
+  const [canales, setCanales] = useState(() => {
+    const email = tieneEmail && Boolean(cfg?.email);
+    const whatsapp = tieneWhatsapp && Boolean(cfg?.whatsapp);
+    return email || whatsapp ? { email, whatsapp } : { email: tieneEmail, whatsapp: tieneWhatsapp };
+  });
+  const reenvio = c.estado === 'enviado';
   // Error del último "Enviar link" de este modal (no se muestran errores guardados de envíos viejos).
   const [errorEnvio, setErrorEnvio] = useState(null);
   const checkoutAdmin = cfg?.shopDomain ? `https://${cfg.shopDomain}/admin/checkouts/${c.checkoutId}` : null;
@@ -471,10 +484,20 @@ function DetalleCarrito({ carrito: c, cfg, clienteId, onCerrar, onEnviado }) {
     }
   };
   const enviar = async () => {
+    const elegidos = Object.keys(canales).filter(k => canales[k]);
+    if (!elegidos.length) return avisar({ tipo: 'warning', mensaje: 'Elegí Al Menos Un Canal' });
+    if (reenvio) {
+      const si = await confirmar({
+        titulo: '¿Reenviar el link?',
+        mensaje: `Ya le mandamos el link${c.enviadoEn ? ` el ${fechaTexto(c.enviadoEn)}` : ''}. Lo va a recibir de nuevo por ${elegidos.map(k => (k === 'email' ? 'mail' : 'WhatsApp')).join(' y ')}.`,
+        boton: 'Reenviar',
+      });
+      if (!si) return;
+    }
     setEnviando(true);
     setErrorEnvio(null);
     try {
-      const r = await api(`/clientes/${clienteId}/carritos/${c.id}/enviar`, { method: 'POST' });
+      const r = await api(`/clientes/${clienteId}/carritos/${c.id}/enviar`, { method: 'POST', body: { canales: elegidos } });
       avisar(r);
       if (r.estado === 'error') {
         // Queda abierto con el motivo, para poder corregir y reintentar.
@@ -522,6 +545,22 @@ function DetalleCarrito({ carrito: c, cfg, clienteId, onCerrar, onEnviado }) {
 
       {errorEnvio && <div className="alert alert-error">{errorEnvio}</div>}
 
+      {puedeEnviar && (
+        <fieldset className="carrito-canales-envio">
+          <legend>{reenvio ? 'Reenviar el link por' : 'Mandar el link por'}</legend>
+          <label className={`check-row ${!tieneWhatsapp ? 'is-off' : ''}`}>
+            <input type="checkbox" checked={canales.whatsapp} disabled={!tieneWhatsapp || enviando}
+                   onChange={e => setCanales(v => ({ ...v, whatsapp: e.target.checked }))} />
+            <span><Icon name="message" /> WhatsApp <small>{tieneWhatsapp ? numero(c.whatsapp) : 'sin teléfono válido'}</small></span>
+          </label>
+          <label className={`check-row ${!tieneEmail ? 'is-off' : ''}`}>
+            <input type="checkbox" checked={canales.email} disabled={!tieneEmail || enviando}
+                   onChange={e => setCanales(v => ({ ...v, email: e.target.checked }))} />
+            <span><Icon name="mail" /> Mail <small>{tieneEmail ? c.email : 'sin email'}</small></span>
+          </label>
+        </fieldset>
+      )}
+
       <div className="carrito-detalle-items">
         {(c.items || []).map((i, n) => (
           <div key={n} className="carrito-detalle-item">
@@ -550,7 +589,7 @@ function DetalleCarrito({ carrito: c, cfg, clienteId, onCerrar, onEnviado }) {
         )}
         {puedeEnviar && (
           <button type="button" className="btn btn-primary" onClick={enviar} disabled={enviando}>
-            {enviando ? <><span className="spinner spinner-sm" /> Enviando…</> : <><Icon name="send" /> Enviar link ahora</>}
+            {enviando ? <><span className="spinner spinner-sm" /> Enviando…</> : <><Icon name="send" /> {reenvio ? 'Reenviar link' : 'Enviar link ahora'}</>}
           </button>
         )}
         {!puedeEnviar && <button type="button" className="btn btn-primary" onClick={onCerrar}>Cerrar</button>}

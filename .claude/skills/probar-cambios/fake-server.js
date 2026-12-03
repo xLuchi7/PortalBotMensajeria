@@ -11,6 +11,11 @@ process.env.PORT = '3197';
 process.env.DB_SERVER = 'fake';
 process.env.BOT_URL = 'http://fake-bot';
 process.env.BOT_API_TOKEN = 'x';
+// Tiendanube y Mercado Libre "configurados" (las llamadas a sus APIs están parchadas abajo).
+process.env.TIENDANUBE_APP_ID = '999';
+process.env.TIENDANUBE_CLIENT_SECRET = 'secreto-tn';
+process.env.ML_CLIENT_ID = '777';
+process.env.ML_CLIENT_SECRET = 'secreto-ml';
 
 function stub(rel, exports) {
   const file = path.resolve(root, rel);
@@ -82,7 +87,61 @@ class EstadoFinalError extends Error {}
 // avisoService.leerConfig, listarDePedido), en vez de romper con un 500.
 const vacio = () => ({ recordset: [], recordsets: [[]], rowsAffected: [0] });
 const requestFalso = () => { const r = { input: () => r, query: async () => vacio(), batch: async () => vacio(), execute: async () => vacio() }; return r; };
-stub('src/services/db.js', { sql: require(path.resolve(root, 'node_modules/mssql')), getPool: async () => ({ request: requestFalso }), ejecutar: async () => vacio() });
+// Procedures que tienen versión en memoria (servicios reales que llaman a ejecutar):
+// spFalsos['dbo.usp_X'] = (p) => resultado, con p = { nombre: valor }.
+const spFalsos = {};
+const ejecutarFalso = async (proc, params = {}) => {
+  const fn = spFalsos[proc];
+  if (!fn) return vacio();
+  const p = Object.fromEntries(Object.entries(params).map(([k, [, v]]) => [k, v]));
+  return fn(p);
+};
+stub('src/services/db.js', { sql: require(path.resolve(root, 'node_modules/mssql')), getPool: async () => ({ request: requestFalso }), ejecutar: ejecutarFalso, conectada: async () => true });
+
+// Perfil y Configuración: foto de cada usuario y logo de cada Cliente (imagenService real).
+const imagenesFalsas = { foto: new Map(), logo: new Map() };
+const guardarImagenFalsa = (mapa, id, imagen, tipo) => {
+  if (!imagen) { mapa.delete(id); return vacio(); }
+  const version = new Date().toISOString().slice(0, 23);
+  mapa.set(id, { imagen, tipo, version });
+  return { recordset: [{ version }], recordsets: [[{ version }]] };
+};
+const leerImagenFalsa = (mapa, id) => { const f = mapa.get(id); return { recordset: f ? [f] : [], recordsets: [f ? [f] : []] }; };
+spFalsos['dbo.usp_Portal_UsuarioFotoGuardar'] = p => guardarImagenFalsa(imagenesFalsas.foto, p.usuarioId, p.imagen, p.tipo);
+spFalsos['dbo.usp_Portal_UsuarioFotoObtener'] = p => leerImagenFalsa(imagenesFalsas.foto, p.usuarioId);
+spFalsos['dbo.usp_Portal_ClienteLogoGuardar'] = p => guardarImagenFalsa(imagenesFalsas.logo, p.clienteId, p.imagen, p.tipo);
+spFalsos['dbo.usp_Portal_ClienteLogoObtener'] = p => leerImagenFalsa(imagenesFalsas.logo, p.clienteId);
+spFalsos['dbo.usp_Portal_ImagenesVersion'] = p => ({ recordset: [{ fotoVersion: imagenesFalsas.foto.get(p.usuarioId)?.version || null, logoVersion: imagenesFalsas.logo.get(p.clienteId)?.version || null }] });
+
+// Formularios (WhatsAppFlows / FlowRespuestas) en memoria.
+const flowsDb = new Map(); // flowId -> { clienteId, nombre, definicion, fechaAlta }
+const flowRespuestas = []; // { id, clienteId, flowId, userId, respuesta, fecha }
+const isoAr = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 19);
+spFalsos['dbo.usp_Portal_FlowsListar'] = ({ clienteId }) => ({
+  recordset: [...flowsDb.entries()].filter(([, x]) => x.clienteId === clienteId).map(([flowId, x]) => ({
+    flowId, nombre: x.nombre, definicion: x.definicion, fechaAlta: x.fechaAlta, actualizadoEn: null,
+    respuestas: flowRespuestas.filter(r => r.clienteId === clienteId && r.flowId === flowId).length,
+  })),
+});
+spFalsos['dbo.usp_Portal_FlowObtener'] = ({ clienteId, flowId }) => {
+  const x = flowsDb.get(flowId);
+  return { recordset: x && x.clienteId === clienteId ? [{ flowId, nombre: x.nombre, definicion: x.definicion }] : [] };
+};
+spFalsos['dbo.usp_Portal_FlowGuardar'] = ({ clienteId, flowId, nombre, definicion }) => {
+  const x = flowsDb.get(flowId);
+  if (x && x.clienteId !== clienteId) throw Object.assign(new Error('El formulario es de otro Cliente.'), { number: 50020 });
+  flowsDb.set(flowId, { clienteId, nombre, definicion, fechaAlta: x?.fechaAlta || isoAr() });
+  return vacio();
+};
+spFalsos['dbo.usp_Portal_FlowBorrar'] = ({ clienteId, flowId }) => { if (flowsDb.get(flowId)?.clienteId === clienteId) flowsDb.delete(flowId); return vacio(); };
+spFalsos['dbo.usp_Portal_FlowRespuestasListar'] = ({ clienteId, flowId, desde, cantidad }) => {
+  const todas = flowRespuestas.filter(r => r.clienteId === clienteId && (!flowId || r.flowId === flowId)).sort((a, b) => b.id - a.id);
+  const filas = todas.slice(desde, desde + cantidad).map(r => {
+    const x = flowsDb.get(r.flowId);
+    return { id: r.id, flowId: r.flowId, formulario: x?.nombre || null, definicion: x?.definicion || null, userId: r.userId, respuesta: r.respuesta, contacto: contactoNombre(clienteId, r.userId), fecha: r.fecha };
+  });
+  return { recordsets: [filas, [{ total: todas.length }]], recordset: filas };
+};
 // Sesiones en memoria (el real las guarda en la tabla Sesiones).
 stub('src/services/sesionStore.js', require(path.resolve(root, 'node_modules/express-session')).MemoryStore);
 
@@ -117,10 +176,57 @@ stub('src/services/aprendizajeService.js', {
   },
 });
 
+// Invitaciones (activar cuenta / recuperar contraseña) en memoria. El último
+// link generado queda en GET :3198/ultimo-link para que el e2e lo abra.
+const invitacionesMem = []; // { token, usuarioId, tipo, usada, expira }
+let ultimoLink = null;
+stub('src/services/invitacionService.js', {
+  tokenValido: t => typeof t === 'string' && t.length >= 20,
+  async leer(token) {
+    const i = invitacionesMem.find(x => x.token === token && !x.usada && x.expira > Date.now());
+    const u = i && usuarios.find(x => x.id === i.usuarioId && x.activo);
+    if (!u) return null;
+    return { tipo: i.tipo, email: u.email, razonSocial: clientes.find(c => c.id === u.clienteId)?.razonSocial ?? null };
+  },
+  async consumir(token, password) {
+    const i = invitacionesMem.find(x => x.token === token && !x.usada && x.expira > Date.now());
+    const u = i && usuarios.find(x => x.id === i.usuarioId && x.activo);
+    if (!u) return null;
+    i.usada = true;
+    invitacionesMem.filter(x => x.usuarioId === u.id).forEach(x => { x.usada = true; });
+    u.password = password;
+    u.passwordCambiadaEn = new Date().toISOString();
+    const c = clientes.find(x => x.id === u.clienteId);
+    return { id: u.id, clienteId: u.clienteId, email: u.email, rol: u.rol, razonSocial: c?.razonSocial ?? null, passwordCambiadaEn: u.passwordCambiadaEn, tipo: i.tipo };
+  },
+  async invitar({ usuario, tipo, baseUrl }) {
+    invitacionesMem.filter(x => x.usuarioId === usuario.id).forEach(x => { x.usada = true; });
+    const token = require('crypto').randomBytes(32).toString('base64url');
+    invitacionesMem.push({ token, usuarioId: usuario.id, tipo, usada: false, expira: Date.now() + 3600e3 });
+    ultimoLink = `${baseUrl}${tipo === 'reset' ? '/recuperar/' : '/activar/'}${token}`;
+    return { link: ultimoLink, enviado: !usuario.email.includes('falla'), tipo, email: usuario.email };
+  },
+  async duenoDe(clienteId) {
+    let u = usuarios.find(x => x.clienteId === clienteId && x.rol === 'cliente' && x.activo);
+    const c = clientes.find(x => x.id === clienteId);
+    if (!u && c?.email && !usuarios.some(x => x.email === c.email)) {
+      u = { id: usuarios.length + 1, email: c.email, password: null, rol: 'cliente', clienteId, activo: true };
+      usuarios.push(u);
+    }
+    return u ? { id: u.id, email: u.email, razonSocial: c?.razonSocial, pendiente: !u.password } : null;
+  },
+  async usuarioParaRecuperar(email) {
+    const u = usuarios.find(x => x.email === email && x.activo);
+    return u ? { id: u.id, email: u.email, razonSocial: clientes.find(c => c.id === u.clienteId)?.razonSocial, pendiente: !u.password } : null;
+  },
+});
+
 stub('src/services/usuarioService.js', {
   PASSWORD_MIN: 10,
+  COSTO_BCRYPT: 4,
+  marcaPassword: f => (f ? new Date(f).toISOString() : null),
   async autenticar(email, password) {
-    const u = usuarios.find(x => x.email === email && x.password === password && x.activo);
+    const u = usuarios.find(x => x.email === email && x.password && x.password === password && x.activo);
     if (!u) return null;
     const c = clientes.find(x => x.id === u.clienteId);
     return { id: u.id, clienteId: u.clienteId, email: u.email, rol: u.rol, razonSocial: c ? c.razonSocial : null, passwordCambiadaEn: u.passwordCambiadaEn ?? null };
@@ -133,7 +239,7 @@ stub('src/services/usuarioService.js', {
     return { id: u.id, email: u.email, rol: u.rol, clienteId: u.clienteId, razonSocial: c ? c.razonSocial : null,
       activo: Boolean(u.activo) && (!c || c.activo), passwordCambiadaEn: u.passwordCambiadaEn ?? null };
   },
-  async listarUsuarios(page) { return pag(usuarios.map(u => ({ ...u, password: undefined, razonSocial: clientes.find(c => c.id === u.clienteId)?.razonSocial })), page); },
+  async listarUsuarios(page) { return pag(usuarios.map(u => ({ ...u, password: undefined, pendiente: !u.password, razonSocial: clientes.find(c => c.id === u.clienteId)?.razonSocial })), page); },
   async obtenerUsuario(id) { const u = usuarios.find(x => x.id === id); return u ? { id: u.id, email: u.email, rol: u.rol, clienteId: u.clienteId, activo: u.activo } : null; },
   async crearUsuario(d) { if (usuarios.some(u => u.email === d.email)) { const e = new Error('dup'); e.number = 2627; throw e; } usuarios.push({ id: usuarios.length + 1, activo: true, ...d }); },
   async actualizarUsuario(id, d) {
@@ -153,7 +259,23 @@ stub('src/services/clienteService.js', {
   async obtenerCliente(id) { const c = clientes.find(x => x.id === Number(id)); if (!c) return null; const { contexto, ...resto } = c; return resto; },
   async setBotGeneral(id, a) { clientes.find(x => x.id === id).botActivo = a; },
   async setBotChatsNuevos(id, a) { clientes.find(x => x.id === id).botChatsNuevosActivo = a; },
-  async crearCliente(d) { if (clientes.some(c => c.cuit === d.cuit)) { const e = new Error('dup'); e.number = 2627; throw e; } clientes.push({ id: clientes.length + 1, activo: true, botActivo: true, botChatsNuevosActivo: true, contexto: '', ...d }); },
+  async altaCliente(d) {
+    if (clientes.some(c => c.cuit === d.cuit)) { const e = new Error('dup'); e.number = 2627; throw e; }
+    if (usuarios.some(u => u.email === d.email)) { const e = new Error("Violation of UNIQUE KEY constraint. Cannot insert duplicate key in object 'dbo.Usuarios'."); e.number = 2627; throw e; }
+    const id = clientes.length + 1;
+    clientes.push({ id, activo: true, botActivo: true, botChatsNuevosActivo: true, contexto: '', ...d, telefono: d.telefono || null });
+    const usuarioId = usuarios.length + 1;
+    usuarios.push({ id: usuarioId, email: d.email, password: null, rol: 'cliente', clienteId: id, activo: true });
+    return { clienteId: id, usuarioId };
+  },
+  async onboardingEstado(id) {
+    const c = clientes.find(x => x.id === Number(id));
+    if (!c) return null;
+    const s = Number(id) === 1 ? conexion1 : null;
+    return { whatsapp: Boolean(c.telefono), telefono: c.telefono, tienda: s?.shopDomain ?? null, tiendaEstado: s?.estado ?? null,
+      negocio: (c.contexto || '').length >= 40, articulos: articulos.filter(a => a.clienteId === c.id && a.activo).length, aprendizajes: 0,
+      telefonoAlertas: c.telefonoAlertas ?? null, email: c.email };
+  },
   async actualizarCliente(id, d) { Object.assign(clientes.find(x => x.id === Number(id)), d); },
   async obtenerContexto(id) { return clientes.find(x => x.id === id).contexto; },
   async actualizarContexto(id, t) { clientes.find(x => x.id === id).contexto = t; },
@@ -161,6 +283,9 @@ stub('src/services/clienteService.js', {
   async activarCliente(id) { clientes.find(x => x.id === Number(id)).activo = true; },
   async obtenerTelefonoAlertas(id) { return clientes.find(x => x.id === Number(id))?.telefonoAlertas ?? null; },
   async setTelefonoAlertas(id, t) { clientes.find(x => x.id === Number(id)).telefonoAlertas = t; },
+  horarios: {},
+  async obtenerHorarioBot(id) { return this.horarios[id] || { desde: null, hasta: null }; },
+  async setHorarioBot(id, desde, hasta) { this.horarios[id] = { desde, hasta }; },
   async zonaHorariaValida(z) { return typeof z === 'string' && /Standard Time$/.test(z); },
   mismoTelefono: (a, b) => String(a || '').replace(/\D/g, '') === String(b || '').replace(/\D/g, ''),
 });
@@ -228,6 +353,11 @@ stub('src/services/chatService.js', {
     const k = `${clienteId}|${userId}`; chatsMeta.set(k, { botActivo: true, ...(chatsMeta.get(k) || {}), nombre: nombre || null }); return true;
   },
   async atenderRevision() { return true; },
+  // Bandejas de Atención Humana y Reclamos: la misma lista que Chats.
+  async listarHumanoSolicitado(clienteId, o = {}) { return this.listarChats(clienteId, { page: o.page, q: o.q }); },
+  async listarReclamosBandeja(clienteId, o = {}) { return this.listarChats(clienteId, { page: o.page, q: o.q }); },
+  async noLeidos() { return new Map(); },
+  async marcarVisto() {},
   async huellaBandeja(clienteId) {
     const ms = mensajes.filter(m => m.clienteId === clienteId);
     const pausados = [...chatsMeta.entries()].filter(([k, v]) => k.startsWith(`${clienteId}|`) && v.botActivo === false).length;
@@ -332,17 +462,107 @@ stub('src/services/pedidoShopifyService.js', {
 });
 
 // Alta de Clientes: sin esto se llamaba a la API real de Meta con el token del .env.
+// WhatsApp (Embedded Signup + plantillas) en memoria: plantillasMeta[wabaId] = [...]
+class ErrorMetaFake extends Error { constructor(m, o = {}) { super(m); Object.assign(this, { codigo: null, subcodigo: null, status: 400 }, o); } }
+const plantillasMeta = {};
+const flowsMeta = {}; // wabaId -> [{ id, nombre, estado, categorias, errores, json }]
+let flowSeq = 0;
+let ultimoFlowJson = null;
 stub('src/services/metaService.js', {
+  ErrorMeta: ErrorMetaFake,
   async suscribirClientePorTelefono(telefono) {
     if (String(telefono).replace(/\D/g, '').startsWith('000')) throw new Error('No encontramos ninguna Cuenta de WhatsApp Business con ese teléfono (fake).');
     return 'waba-fake';
   },
+  signupConfigurado: () => true,
+  envioConfigurado: () => true,
+  async canjearCodigoSignup(code) { if (code === 'codigo-malo') throw new ErrorMetaFake('Invalid code'); return 'TOKEN-' + code; },
+  async datosNumero(id) { return { display_phone_number: '+54 9 11 5555-0000', verified_name: 'Tienda Fake', quality_rating: 'GREEN' }; },
+  async suscribirWaba() {},
+  async registrarNumero(id) { if (String(id).startsWith('999')) throw new ErrorMetaFake('Two step verification PIN mismatch'); },
+  async listarPlantillas(waba) { return (plantillasMeta[waba] || []).map(p => ({ ...p })); },
+  async crearPlantilla(waba, d) {
+    plantillasMeta[waba] = plantillasMeta[waba] || [];
+    if (plantillasMeta[waba].some(p => p.nombre === d.nombre)) throw new ErrorMetaFake('Template already exists', { subcodigo: 2388024 });
+    plantillasMeta[waba].push({ id: String(Date.now()), nombre: d.nombre, estado: d.nombre.startsWith('rechazar') ? 'REJECTED' : 'PENDING', idioma: d.idioma, categoria: d.categoria,
+      motivo: d.nombre.startsWith('rechazar') ? 'TAG_CONTENT_MISMATCH' : null, encabezado: d.encabezado, cuerpo: d.cuerpo, pie: d.pie, botones: (d.botones || []).map(b => ({ tipo: b.tipo, texto: b.texto, url: b.url || null, flowId: b.flowId || null })) });
+    return { id: '1', estado: 'PENDING', categoria: d.categoria };
+  },
+  async borrarPlantilla(waba, nombre) { plantillasMeta[waba] = (plantillasMeta[waba] || []).filter(p => p.nombre !== nombre); },
+  async estadoPlantilla(waba, nombre) { const p = (plantillasMeta[waba] || []).find(x => x.nombre === nombre); return p ? { nombre, estado: p.estado, idioma: p.idioma } : null; },
+  tokenDeWaba: async () => 'TOKEN',
+  olvidarToken() {},
+  // Flows: un nombre que empieza con "errores" vuelve con errores de validación de Meta.
+  async listarFlows(waba) { return (flowsMeta[waba] || []).map(x => ({ id: x.id, nombre: x.nombre, estado: x.estado, categorias: x.categorias, errores: [...x.errores] })); },
+  async crearFlow(waba, { nombre, categorias, flowJson }) {
+    flowsMeta[waba] = flowsMeta[waba] || [];
+    if (flowsMeta[waba].some(x => x.nombre === nombre)) throw new ErrorMetaFake('Flow name already exists');
+    const errores = nombre.toLowerCase().startsWith('errores') ? ['Invalid component (fake)'] : [];
+    const id = String(700000 + (++flowSeq));
+    flowsMeta[waba].push({ id, nombre, categorias, estado: 'DRAFT', errores, json: flowJson });
+    ultimoFlowJson = flowJson;
+    return { id, errores };
+  },
+  async actualizarFlow(waba, id, { nombre, categorias, flowJson }) {
+    const x = (flowsMeta[waba] || []).find(y => y.id === id);
+    Object.assign(x, { nombre, categorias, json: flowJson, errores: nombre.toLowerCase().startsWith('errores') ? ['Invalid component (fake)'] : [] });
+    ultimoFlowJson = flowJson;
+    return { errores: [...x.errores] };
+  },
+  async publicarFlow(waba, id) { flowsMeta[waba].find(y => y.id === id).estado = 'PUBLISHED'; },
+  async darDeBajaFlow(waba, id) { flowsMeta[waba].find(y => y.id === id).estado = 'DEPRECATED'; },
+  async borrarFlow(waba, id) {
+    const x = flowsMeta[waba].find(y => y.id === id);
+    if (x.estado !== 'DRAFT') throw new ErrorMetaFake('Only draft flows can be deleted');
+    flowsMeta[waba] = flowsMeta[waba].filter(y => y.id !== id);
+  },
+  async vistaPreviaFlow(waba, id) { return `http://localhost:3198/preview?flow=${id}`; },
+  async limiteDiario() { return { valor: 250, tier: 'TIER_250' }; },
 });
+
+
 
 stub('src/services/botService.js', {
   envioHabilitado: () => true,
   async enviarMensaje({ clienteId, userId, texto, enviadoPor }) { addMsg(clienteId, userId, 'assistant', texto, enviadoPor); return { ok: true }; },
+  async enviarEmail() { return { ok: true }; },
+  // Campañas: un número que termina en 999 "no existe en WhatsApp".
+  async enviarPlantilla({ clienteId, userId, texto, enviadoPor }) {
+    if (String(userId).endsWith('999')) return { ok: false, error: 'plantilla_error', detalle: '(#131026) Message undeliverable' };
+    addMsg(clienteId, userId, 'assistant', texto, enviadoPor);
+    return { ok: true, waMessageId: 'wamid.' + Math.random().toString(36).slice(2) };
+  },
+  async enviarFormulario({ clienteId, userId, nombre, mensaje, enviadoPor }) { addMsg(clienteId, userId, 'assistant', `${mensaje}\n(Se envió el formulario «${nombre}» para completar)`, enviadoPor); return { ok: true }; },
+  // Gmail propio: la contraseña "abcdabcdabcdabcd" anda, cualquier otra la rechaza Gmail.
+  async probarEmail({ password }) { return password === 'abcdabcdabcdabcd' ? { ok: true } : { ok: false, error: 'email_auth' }; },
+  async olvidarEmail() { return { ok: true }; },
 });
+
+// Mail de cada Cliente en memoria (emailConfigService real, con la DB de mentira de acá).
+const emailConfigs = {};
+stub('src/services/emailConfigService.js', (() => {
+  const real = require(path.resolve(root, 'src/services/emailConfigService.js'));
+  const bot = () => require(path.resolve(root, 'src/services/botService.js'));
+  return {
+    ...real,
+    async estado(id) {
+      const c = emailConfigs[id];
+      return { modo: c?.modo || 'ryu', usuario: c?.modo === 'gmail' ? c.usuario : null, nombreRemitente: c?.nombreRemitente || null,
+        verificadoEn: c?.verificadoEn || null, ultimoError: c?.ultimoError || null, ultimoErrorEn: null, enviadosHoy: c?.modo === 'gmail' ? 12 : null };
+    },
+    async conectarGmail(id, { usuario, password, nombreRemitente }) {
+      const email = String(usuario || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new real.ErrorEmail('Revisá La Dirección De Gmail');
+      const pass = real.normalizarPassword(password);
+      if (!pass) throw new real.ErrorEmail('La Contraseña De Aplicación Son 16 Letras (Las Que Te Muestra Google)');
+      const r = await bot().probarEmail({ usuario: email, password: pass });
+      if (!r.ok) throw new real.ErrorEmail('Gmail No Aceptó La Cuenta O La Contraseña: Revisá Que Sea Una Contraseña De Aplicación');
+      emailConfigs[id] = { modo: 'gmail', usuario: email, nombreRemitente: nombreRemitente || null, verificadoEn: new Date().toISOString() };
+      return email;
+    },
+    async usarRyu(id, { nombreRemitente }) { emailConfigs[id] = { modo: 'ryu', nombreRemitente: String(nombreRemitente || '').trim() || null }; },
+  };
+})());
 
 stub('src/services/escalamientoService.js', {
   ESTADOS: ['pendiente', 'en_proceso', 'resuelto'],
@@ -398,17 +618,7 @@ stub('src/services/articuloService.js', {
   async activarArticulo(id) { articulos.find(a => a.id === Number(id)).activo = true; },
 });
 
-stub('src/services/consultaService.js', {
-  async listarConsultas(clienteId, page) {
-    const rows = [
-      { id: 1, tipo: 'articulo', userId: '5491132101982', detalle: 'remera', articuloNombre: 'Remera Básica - M', sinStock: false },
-      { id: 2, tipo: 'articulo', userId: '59894422029', detalle: 'zapatillas', articuloNombre: null, sinStock: false },
-      { id: 3, tipo: 'articulo', userId: '59894422029', detalle: 'gorra', articuloNombre: 'Gorra', sinStock: true },
-      { id: 4, tipo: 'pedido', userId: '59898970017', pedidoId: 9, pedidoEstado: 'reclamado' },
-    ].map(c => ({ ...c, fecha: fechaTxt(new Date()), contactoNombre: contactoNombre(clienteId, c.userId) }));
-    return { ...pag(rows, page), sinStock: 1 };
-  },
-});
+// Consultas: el servicio real contra la DB falsa (los procedures sin stub devuelven vacío).
 
 const jobs = new Map();
 stub('src/services/importService.js', {
@@ -472,6 +682,7 @@ const linksCompra = [
   { id: 2, userId: '59899333444', contactoNombre: 'Martín', estado: 'enviado', fecha: '25/11/2026, 20:15', url: 'https://tienda-test.myshopify.com/cart/222:1?attributes%5Bwhatsapp%5D=CCCCCCCCCCCCCCCC&ref=wa-CCCCCCCCCCCCCCCC', items: [{ articuloId: 2, nombre: 'Guirnalda LED 10 m', cantidad: 1, precio: 890 }], unidades: 1, total: 890 },
   { id: 1, userId: '59899555666', contactoNombre: null, estado: 'cancelado', fecha: '20/11/2026, 09:30', fechaCompra: '20/11/2026, 09:45', url: 'https://tienda-test.myshopify.com/cart/111:1?attributes%5Bwhatsapp%5D=DDDDDDDDDDDDDDDD&ref=wa-DDDDDDDDDDDDDDDD', items: [{ articuloId: 1, nombre: 'Estaca Solar Premium x4 - 8 LEDs cálidas', cantidad: 1, precio: 1970 }], unidades: 1, total: 1970, totalCompra: 2055, shopifyOrderId: 'gid://shopify/Order/8999', shopifyOrderName: '#1039', shopifyPago: 'reembolsado', shopifyEnvio: 'sin_enviar' },
 ];
+const USD = n => (n == null ? n : Math.round((n / 40) * 100) / 100);
 stub('src/services/linkCompraService.js', {
   async actualizarDesdeOrden() { return false; },
   tokenDeOrden: () => null,
@@ -484,14 +695,17 @@ stub('src/services/linkCompraService.js', {
       resumen: {
         links: todos.length, personas: new Set(todos.map(l => l.userId)).size,
         comprados: cuenta('comprado') + cuenta('pagado'), pagados: cuenta('pagado'), cancelados: cuenta('cancelado'), sinComprar: cuenta('enviado'),
-        montoLinks: todos.reduce((s, l) => s + l.total, 0),
-        montoPagado: pagados.reduce((s, l) => s + (l.totalCompra ?? l.total), 0),
-        montoPendiente: todos.filter(l => l.estado === 'comprado').reduce((s, l) => s + (l.totalCompra ?? l.total), 0),
-        montoSinComprar: todos.filter(l => l.estado === 'enviado').reduce((s, l) => s + l.total, 0),
+        montoLinks: USD(todos.reduce((s, l) => s + l.total, 0)),
+        montoPagado: USD(pagados.reduce((s, l) => s + (l.totalCompra ?? l.total), 0)),
+        montoPendiente: USD(todos.filter(l => l.estado === 'comprado').reduce((s, l) => s + (l.totalCompra ?? l.total), 0)),
+        montoSinComprar: USD(todos.filter(l => l.estado === 'enviado').reduce((s, l) => s + l.total, 0)),
         clientesPagaron: new Set(pagados.map(l => l.userId)).size,
         filtrados: rows.length,
       },
-      rows, page, pageSize: 20, total: rows.length, totalPages: 1,
+      // En dólares, como el real (cotización de prueba: 40 UYU = 1 USD).
+      moneda: 'USD', monedaOriginal: 'UYU',
+      rows: rows.map(l => ({ ...l, total: USD(l.total), totalCompra: USD(l.totalCompra), items: l.items.map(i => ({ ...i, precio: USD(i.precio) })), moneda: 'USD', monedaOriginal: 'UYU' })),
+      page, pageSize: 20, total: rows.length, totalPages: 1,
     };
   },
   async leerConfig(clienteId) { return clienteId === 1 && conexion1 ? { activo: linkCompraActivo } : null; },
@@ -508,8 +722,214 @@ http.createServer((req, res) => {
     require(path.resolve(root, 'src/services/eventosService')).emitir(cliente, 'mensaje', { userId: u.searchParams.get('user') });
     return res.end('ok');
   }
+  if (u.pathname === '/ultimo-link') return res.end(ultimoLink || '');
+  // Simula que alguien completó un formulario: /inject-formulario?cliente=1&user=...&flow=...&json={...}
+  if (u.pathname === '/inject-formulario') {
+    const cliente = Number(u.searchParams.get('cliente') || 1);
+    flowRespuestas.push({ id: flowRespuestas.length + 1, clienteId: cliente, flowId: u.searchParams.get('flow') || null, userId: u.searchParams.get('user'), respuesta: u.searchParams.get('json'), fecha: isoAr() });
+    require(path.resolve(root, 'src/services/eventosService')).emitir(cliente, 'formulario', { userId: u.searchParams.get('user') });
+    return res.end('ok');
+  }
+  if (u.pathname === '/ultimo-flow-json') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify(ultimoFlowJson)); }
+  if (u.pathname === '/preview') return res.end('vista previa ' + u.searchParams.get('flow'));
   res.statusCode = 404; res.end();
 }).listen(3198);
 
 process.chdir(root);
+// whatsappService real (validación, plantillas del sistema) con la conexión en memoria.
+// Cliente 1 arranca conectado (como los viejos, por Ryu); el 2 sin WhatsApp.
+const conexionesWa = { 1: { wabaId: '100100', phoneNumberId: '200100', telefono: '5491111111111', nombreVerificado: null, propia: false, estado: 'conectado' } };
+plantillasMeta['100100'] = [];
+{
+  const wa = require(path.resolve(root, 'src/services/whatsappService.js'));
+  const meta = require(path.resolve(root, 'src/services/metaService.js'));
+  wa.leer = async id => conexionesWa[id] || null;
+  wa.estado = async id => {
+    const c = conexionesWa[id];
+    return { configurado: true, appId: '123', configId: '456', apiVersion: 'v25.0', faltaClave: false,
+      conexion: c ? { ...c, calidad: 'GREEN', ultimoError: c.ultimoError || null, coexistencia: Boolean(c.coexistencia), conectadoEn: c.propia ? new Date().toISOString() : null } : null };
+  };
+  wa.conectar = async (id, { code, wabaId, phoneNumberId, coexistencia }, { cliente, baseUrl }) => {
+    if (typeof code !== 'string' || code.length < 10) throw new wa.ErrorConexion('Meta No Devolvió El Permiso: Probá De Nuevo');
+    if (!/^\d{5,30}$/.test(String(wabaId)) || !/^\d{5,30}$/.test(String(phoneNumberId))) throw new wa.ErrorConexion('Faltan Los Datos De Tu Número: Elegí Un Número En La Ventana De Meta');
+    if (Object.entries(conexionesWa).some(([cid, c]) => Number(cid) !== Number(id) && c.phoneNumberId === String(phoneNumberId))) throw new wa.ErrorConexion('Ese Número Ya Está Conectado A Otro Negocio');
+    await meta.canjearCodigoSignup(code).catch(() => { throw new wa.ErrorConexion('Meta Rechazó La Conexión (El Permiso Vence En 30 Segundos): Probá De Nuevo'); });
+    let estado = 'conectado'; let ultimoError = null;
+    if (!coexistencia) await meta.registrarNumero(phoneNumberId).catch((e) => { estado = 'pendiente'; ultimoError = e.message; });
+    conexionesWa[id] = { wabaId: String(wabaId), phoneNumberId: String(phoneNumberId), telefono: '5491155550000', nombreVerificado: 'Tienda Fake', propia: true, estado, ultimoError, coexistencia: Boolean(coexistencia) };
+    await wa.crearPlantillasSistema(id, { cliente, baseUrl, wabaId: String(wabaId) });
+    return { estado, telefono: '5491155550000', ultimoError };
+  };
+  wa.crearPlantillasSistema = async (id, { cliente, baseUrl, wabaId }) => {
+    const waba = wabaId || conexionesWa[id]?.wabaId;
+    if (!waba) throw new wa.ErrorConexion('Primero Conectá Tu WhatsApp');
+    const existentes = new Set((await meta.listarPlantillas(waba)).map(t => t.nombre));
+    const creadas = [];
+    for (const p of wa.plantillasSistema(cliente, baseUrl)) {
+      if (existentes.has(p.nombre)) continue;
+      await meta.crearPlantilla(waba, { nombre: p.nombre, idioma: wa.IDIOMA, categoria: p.categoria, cuerpo: p.cuerpo, ejemplos: p.ejemplos });
+      creadas.push(p.nombre);
+    }
+    return { creadas, fallidas: [] };
+  };
+}
+
+// ── Tiendanube / Mercado Libre en memoria ──
+// Cliente 1 con Mercado Libre conectado (2 ventas, 1 pregunta sin responder).
+{
+  const { cifrar } = require(path.resolve(root, 'src/services/cryptoService.js'));
+  const tconex = new Map(); // `${clienteId}:${plataforma}` -> fila
+  const tpedidos = [];
+  const preguntas = new Map();
+  const hace = h => new Date(Date.now() - 3 * 3600e3 - h * 3600e3);
+  tconex.set('1:mercadolibre', { clienteId: 1, plataforma: 'mercadolibre', cuentaId: '4242', nombre: 'TIENDAFAKE', url: 'https://perfil.mercadolibre.com.ar/TIENDAFAKE',
+    moneda: null, accessTokenEnc: cifrar('at'), refreshTokenEnc: cifrar('rt'), tokenExpira: new Date(Date.now() + 5 * 3600e3), estado: 'activa', catalogo: false, ultimaSync: hace(2), cursorPedidos: null, ultimoError: null, fechaAlta: hace(48) });
+  tpedidos.push(
+    { id: 1, clienteId: 1, plataforma: 'mercadolibre', pedidoId: '2001', numero: '2001', estado: 'pagado', estadoPago: 'paid', estadoEnvio: 'ready_to_ship', total: 15999.5, moneda: 'ARS', comprador: 'Juan Pérez (JUANP)', telefono: null, email: null, items: JSON.stringify([{ nombre: 'Zapatilla Running 42', cantidad: 1, precio: 15999.5 }]), fecha: hace(3) },
+    { id: 2, clienteId: 1, plataforma: 'mercadolibre', pedidoId: '2002', numero: '2002', estado: 'cancelado', estadoPago: 'cancelled', estadoEnvio: null, total: 300, moneda: 'ARS', comprador: 'COMPRA22', telefono: null, email: null, items: JSON.stringify([{ nombre: 'Media', cantidad: 2, precio: 150 }]), fecha: hace(30) },
+  );
+  preguntas.set(501, { id: 501, clienteId: 1, itemId: 'MLA1', itemTitulo: 'Zapatilla Running', itemUrl: 'https://articulo.mercadolibre.com.ar/MLA-1', texto: '¿Tenés talle 43?', estado: 'UNANSWERED', respuesta: null, respondidaPor: null, fecha: hace(1), respondidaEn: null });
+  preguntas.set(502, { id: 502, clienteId: 1, itemId: 'MLA2', itemTitulo: 'Media deportiva', itemUrl: null, texto: '¿Hacen envíos a Córdoba?', estado: 'ANSWERED', respuesta: 'Sí, a todo el país.', respondidaPor: 'admin@test.com', fecha: hace(20), respondidaEn: hace(19) });
+  const filas = c => [...tconex.values()].filter(x => x.clienteId === c);
+  spFalsos['dbo.usp_Portal_TiendaConexionesListar'] = ({ clienteId }) => ({ recordset: filas(clienteId) });
+  spFalsos['dbo.usp_Portal_TiendaConexionesPorPlataforma'] = ({ plataforma }) => ({ recordset: [...tconex.values()].filter(x => x.plataforma === plataforma) });
+  spFalsos['dbo.usp_Portal_TiendaConexionMarcar'] = ({ clienteId, plataforma, campo, estado, ultimoError, catalogo }) => {
+    const x = tconex.get(`${clienteId}:${plataforma}`);
+    if (x && campo === 'estado') Object.assign(x, { estado, ultimoError });
+    if (x && campo === 'catalogo') x.catalogo = catalogo;
+    if (x && campo === 'sync') Object.assign(x, { ultimaSync: hace(0), ultimoError: null });
+    return vacio();
+  };
+  spFalsos['dbo.usp_Portal_TiendaConexionBorrar'] = ({ clienteId, plataforma }) => { tconex.delete(`${clienteId}:${plataforma}`); return vacio(); };
+  spFalsos['dbo.usp_Portal_TiendaArticulosDesactivar'] = () => ({ recordset: [{ desactivados: 0 }] });
+  spFalsos['dbo.usp_Portal_TiendaPedidosListar'] = ({ clienteId, plataforma, pagina, porPagina }) => {
+    const todos = tpedidos.filter(p => p.clienteId === clienteId && (!plataforma || p.plataforma === plataforma)).sort((a, b) => b.fecha - a.fecha);
+    const res = {};
+    for (const p of todos.filter(x => x.estado !== 'cancelado')) {
+      const k = `${p.plataforma}|${p.moneda}`;
+      res[k] = res[k] || { plataforma: p.plataforma, moneda: p.moneda, pedidos: 0, monto: 0 };
+      res[k].pedidos++;
+      res[k].monto += p.total;
+    }
+    return { recordsets: [todos.slice((pagina - 1) * porPagina, pagina * porPagina), [{ total: todos.length }], Object.values(res)] };
+  };
+  spFalsos['dbo.usp_Portal_MLPreguntasListar'] = ({ clienteId, pendientes, pagina, porPagina }) => {
+    const delCliente = [...preguntas.values()].filter(q => q.clienteId === clienteId);
+    const todas = delCliente.filter(q => !pendientes || q.estado === 'UNANSWERED').sort((a, b) => b.fecha - a.fecha);
+    return { recordsets: [todas.slice((pagina - 1) * porPagina, pagina * porPagina), [{ total: todas.length }], [{ pendientes: delCliente.filter(q => q.estado === 'UNANSWERED').length }]] };
+  };
+  spFalsos['dbo.usp_Portal_MLPreguntaObtener'] = ({ clienteId, id }) => ({ recordset: preguntas.get(id)?.clienteId === clienteId ? [preguntas.get(id)] : [] });
+  spFalsos['dbo.usp_Portal_MLPreguntaResponder'] = ({ clienteId, id, respuesta, respondidaPor }) => {
+    const q = preguntas.get(id);
+    if (q?.clienteId === clienteId) Object.assign(q, { respuesta, respondidaPor, estado: 'ANSWERED', respondidaEn: hace(0) });
+    return vacio();
+  };
+  // Sin llamar a las APIs de verdad.
+  const ml = require(path.resolve(root, 'src/services/mercadoLibreService.js'));
+  const tn = require(path.resolve(root, 'src/services/tiendanubeService.js'));
+  const tsync = require(path.resolve(root, 'src/services/tiendasSyncService.js'));
+  const tiendas = require(path.resolve(root, 'src/services/tiendaService.js'));
+  ml.responderPregunta = async (clienteId, id, texto, usuario) => {
+    const t = String(texto || '').trim();
+    if (!t) throw new ml.ErrorRespuesta('Escribí La Respuesta');
+    if (/@|https?:/.test(t)) throw new ml.ErrorRespuesta('Mercado Libre No Aceptó La Respuesta (Revisá Que No Tenga Datos De Contacto)');
+    const q = await tiendas.obtenerPregunta(clienteId, id);
+    if (!q) throw new ml.ErrorRespuesta('Pregunta No Encontrada');
+    if (q.estado !== 'UNANSWERED') throw new ml.ErrorRespuesta('Esa Pregunta Ya No Se Puede Responder');
+    await tiendas.marcarRespondida(clienteId, id, t, usuario);
+  };
+  ml.desconectar = clienteId => tiendas.borrar(clienteId, 'mercadolibre');
+  tn.desconectar = clienteId => tiendas.borrar(clienteId, 'tiendanube');
+  tsync.sincronizar = async (clienteId, plataforma) => { await tiendas.marcar(clienteId, plataforma, 'sync'); return {}; };
+}
+
+// ── Campañas en memoria ──
+// Plantilla apta "promo_mes" (2 variables) y una no apta (con foto). Un número de baja.
+{
+  plantillasMeta['100100'].push(
+    { id: 'p1', nombre: 'promo_mes', estado: 'APPROVED', idioma: 'es_AR', categoria: 'MARKETING', formatoEncabezado: null, encabezado: null, cuerpo: 'Hola {{1}}! Este mes tenés {{2}} en toda la tienda.', pie: 'Respondé BAJA para no recibir más', botones: [{ tipo: 'QUICK_REPLY', texto: 'Dejar de recibir' }] },
+    { id: 'p2', nombre: 'promo_foto', estado: 'APPROVED', idioma: 'es_AR', categoria: 'MARKETING', formatoEncabezado: 'IMAGE', encabezado: null, cuerpo: 'Mirá lo nuevo', pie: null, botones: [] },
+  );
+  const camps = [];
+  const cenvios = [];
+  const cbajas = new Map([['1:5491100000777', { motivo: 'Lo pidió por WhatsApp', fecha: new Date(Date.now() - 3 * 3600e3 - 86400e3) }]]);
+  const ahoraAr = () => new Date(Date.now() - 3 * 3600e3);
+  const contactos = (clienteId) => {
+    const vistos = new Map();
+    for (const m of mensajes) if (m.clienteId === clienteId && /^\d{8,15}$/.test(m.userId)) vistos.set(m.userId, null);
+    vistos.set('5491100000777', null); // el de baja también escribió alguna vez
+    return [...vistos.entries()].map(([userId, nombre]) => ({ userId, nombre }));
+  };
+  function metricas(id) {
+    const e = cenvios.filter(x => x.campaniaId === id);
+    const n = (...est) => e.filter(x => est.includes(x.estado)).length;
+    return { total: e.length, pendientes: n('pendiente', 'enviando'), enviados: n('enviado', 'entregado', 'leido', 'respondido'), entregados: n('entregado', 'leido', 'respondido'), leidos: n('leido', 'respondido'), respondidos: n('respondido'), fallidos: n('fallido'), omitidos: n('omitido') };
+  }
+  const esBaja = (c, u) => cbajas.has(`${c}:${u}`);
+  spFalsos['dbo.usp_Portal_CampaniaAudiencia'] = ({ clienteId, tipo, numeros, soloContar }) => {
+    const lista = tipo === 'numeros' ? JSON.parse(numeros).map(u => ({ userId: u, nombre: null })) : contactos(clienteId);
+    const nb = lista.filter(l => esBaja(clienteId, l.userId)).length;
+    if (soloContar) return { recordset: [{ destinatarios: lista.length - nb, bajas: nb }] };
+    return { recordsets: [lista.filter(l => !esBaja(clienteId, l.userId)), [{ bajas: nb }]] };
+  };
+  spFalsos['dbo.usp_Portal_CampaniaEnviados24h'] = ({ clienteId }) => ({ recordset: [{ enviados: cenvios.filter(e => e.clienteId === clienteId && e.enviadoEn).length }] });
+  spFalsos['dbo.usp_Portal_CampaniaCrear'] = (p) => {
+    const id = camps.length + 1;
+    camps.push({ id, clienteId: p.clienteId, nombre: p.nombre, plantilla: p.plantilla, idioma: p.idioma, cuerpo: p.cuerpo, variables: p.variables, audiencia: p.audiencia, estado: 'programada', programadaPara: p.programadaPara, ultimoError: null, creadoPor: p.creadoPor, fechaAlta: ahoraAr(), iniciadaEn: null, terminadaEn: null });
+    for (const d of JSON.parse(p.destinatarios)) if (!esBaja(p.clienteId, d.userId)) cenvios.push({ id: cenvios.length + 1, campaniaId: id, clienteId: p.clienteId, userId: d.userId, nombre: d.nombre, estado: 'pendiente', error: null, enviadoEn: null });
+    return { recordset: [{ id, total: cenvios.filter(e => e.campaniaId === id).length }] };
+  };
+  spFalsos['dbo.usp_Portal_CampaniasListar'] = ({ clienteId }) => ({
+    recordsets: [camps.filter(c => c.clienteId === clienteId).slice().reverse().map(c => ({ ...c, ...metricas(c.id) })), [{ bajas: [...cbajas.keys()].filter(k => k.startsWith(`${clienteId}:`)).length }]],
+  });
+  spFalsos['dbo.usp_Portal_CampaniaObtener'] = ({ clienteId, id }) => ({ recordset: camps.filter(c => c.id === id && c.clienteId === clienteId).map(c => ({ ...c, ...metricas(c.id) })) });
+  spFalsos['dbo.usp_Portal_CampaniaAccion'] = ({ clienteId, id, accion, error }) => {
+    const c = camps.find(x => x.id === id && x.clienteId === clienteId);
+    if (!c) return { recordset: [] };
+    const pend = cenvios.some(e => e.campaniaId === id && ['pendiente', 'enviando'].includes(e.estado));
+    if (accion === 'pausar' && ['programada', 'enviando'].includes(c.estado)) Object.assign(c, { estado: 'pausada', ultimoError: error });
+    if (accion === 'reanudar' && c.estado === 'pausada') Object.assign(c, { estado: c.iniciadaEn ? 'enviando' : 'programada', ultimoError: null });
+    if (accion === 'cancelar' && ['programada', 'enviando', 'pausada'].includes(c.estado)) {
+      c.estado = 'cancelada';
+      cenvios.filter(e => e.campaniaId === id && e.estado === 'pendiente').forEach(e => { e.estado = 'omitido'; e.error = 'Campaña cancelada'; });
+    }
+    if (accion === 'iniciar' && c.estado === 'programada') Object.assign(c, { estado: 'enviando', iniciadaEn: ahoraAr() });
+    if (accion === 'terminar' && c.estado === 'enviando' && !pend) Object.assign(c, { estado: 'terminada', terminadaEn: ahoraAr() });
+    if (accion === 'error') c.ultimoError = error;
+    return { recordset: [{ estado: c.estado }] };
+  };
+  spFalsos['dbo.usp_Portal_CampaniasParaEnviar'] = () => ({ recordset: camps.filter(c => c.estado === 'enviando' || (c.estado === 'programada' && c.programadaPara <= ahoraAr())) });
+  spFalsos['dbo.usp_Portal_CampaniaEnviosTomar'] = ({ campaniaId, cantidad }) => {
+    const lote = cenvios.filter(e => e.campaniaId === campaniaId && e.estado === 'pendiente').slice(0, cantidad);
+    lote.forEach(e => { e.estado = 'enviando'; });
+    return { recordset: lote.map(e => ({ id: e.id, userId: e.userId, nombre: e.nombre })) };
+  };
+  spFalsos['dbo.usp_Portal_CampaniaEnvioMarcar'] = ({ id, estado, waMessageId, error }) => {
+    const e = cenvios.find(x => x.id === id && x.estado === 'enviando');
+    if (e) Object.assign(e, { estado, waMessageId, error, enviadoEn: estado === 'enviado' ? ahoraAr() : e.enviadoEn });
+    return vacio();
+  };
+  spFalsos['dbo.usp_Portal_CampaniaEnviosListar'] = ({ clienteId, campaniaId, estado, pagina, porPagina }) => {
+    const grupos = { leido: ['leido', 'respondido'], entregado: ['entregado', 'leido', 'respondido'] };
+    const e = cenvios.filter(x => x.clienteId === clienteId && x.campaniaId === campaniaId && (!estado || (grupos[estado] || [estado]).includes(x.estado)));
+    return { recordsets: [e.slice((pagina - 1) * porPagina, pagina * porPagina), [{ total: e.length }]] };
+  };
+  spFalsos['dbo.usp_Portal_ContactosBajaListar'] = ({ clienteId }) => ({
+    recordset: [...cbajas.entries()].filter(([k]) => k.startsWith(`${clienteId}:`)).map(([k, v]) => ({ userId: k.split(':')[1], nombre: null, ...v })),
+  });
+  spFalsos['dbo.usp_Portal_ContactoBaja'] = ({ clienteId, userId, accion, motivo }) => {
+    if (accion === 'quitar') cbajas.delete(`${clienteId}:${userId}`);
+    else cbajas.set(`${clienteId}:${userId}`, { motivo, fecha: ahoraAr() });
+    return vacio();
+  };
+  spFalsos['dbo.usp_Tarea_Tomar'] = () => ({ recordset: [{ tomada: true }] });
+  // Simula los avisos de WhatsApp: cada 2 s lo enviado pasa a entregado y la mitad a leído.
+  setInterval(() => {
+    for (const e of cenvios) {
+      if (e.estado === 'enviado') e.estado = 'entregado';
+      else if (e.estado === 'entregado' && e.id % 2 === 0) e.estado = 'leido';
+    }
+  }, 2000).unref();
+}
+
 require(path.resolve(root, 'index.js'));

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
 import Form from '../components/Form.jsx';
@@ -7,6 +8,7 @@ import Brasas from '../components/Brasas.jsx';
 import CalendarioRango from '../components/CalendarioRango.jsx';
 import { Arranque, EnVivo, FraseHoy, SeccionAsistente, SeccionResolver, periodoResumen, saludo } from '../components/Asistente.jsx';
 import { usePublicarAvisos } from '../components/Avisos.jsx';
+import { TarjetaPrimerosPasos } from './Bienvenida.jsx';
 import { useCliente } from '../components/Layout.jsx';
 import { CargaRyu, ErrorCarga, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
@@ -167,11 +169,11 @@ function variacion(m, valor, previo) {
 
 export default function Dashboard() {
   useTitulo('Dashboard');
-  const { clienteId } = useParams();
+  const clienteId = useClienteId();
   const [params, setParams] = useSearchParams();
   const avisar = useAvisar();
   const { cliente } = useCliente();
-  const base = `/clientes/${clienteId}`;
+  const base = ''; // links del negocio: sin el Cliente en la URL
 
   const preset = params.get('rango') || (params.get('desde') ? null : '7');
   const [desdeDef, hastaDef] = rangoDe(preset || '7');
@@ -285,6 +287,7 @@ export default function Dashboard() {
       </Cabecera>
       <PeriodoFijo cabeceraRef={cabeceraRef} preset={preset} desde={desde} hasta={hasta} />
 
+      <TarjetaPrimerosPasos clienteId={clienteId} />
       <Arranque arranque={resumen.data?.arranque} clienteId={clienteId} base={base} />
 
       <Pulso data={data} resumen={resumen.data} periodo={periodo} onDetalle={setDetalle} />
@@ -851,12 +854,12 @@ function Fuentes({ data, clienteId, sincronizando, onActualizar, onModal }) {
   return (
     <div className="fuentes">
       {s ? (
-        <Link to={`/clientes/${clienteId}/integraciones`} className={clase(s, s.ultimoError)}
+        <Link to="/integraciones" className={clase(s, s.ultimoError)}
               title={s.ultimoError || `${s.nombreTienda || s.shopDomain || 'Tienda'} · ${entero(s.ordenes)} órdenes guardadas`}>
           <i /> Shopify <small>{estado(s, s.ultimoError, data.sincronizando.shopify, s.ultimaSync)}</small>
         </Link>
       ) : (
-        <Link to={`/clientes/${clienteId}/integraciones`} className={clase(null)}><i /> Shopify <small>Conectar</small></Link>
+        <Link to="/integraciones" className={clase(null)}><i /> Shopify <small>Conectar</small></Link>
       )}
       <button type="button" className={clase(m, m?.estado === 'error')} onClick={() => onModal('meta')} title={m?.ultimoError || m?.nombreCuenta || 'Conectar Meta Ads'}>
         <i /> Meta Ads <small>{estado(m, m?.estado === 'error', data.sincronizando.meta, m?.ultimaSync)}</small>
@@ -1002,7 +1005,7 @@ function formaGuardada(clienteId) {
 }
 
 function Pulso({ data, resumen, periodo, onDetalle }) {
-  const { clienteId } = useParams();
+  const clienteId = useClienteId();
   const navigate = useNavigate();
   const t = data?.totales.actual;
   const pv = data?.totales.previo;
@@ -1043,7 +1046,7 @@ function Pulso({ data, resumen, periodo, onDetalle }) {
       m: { bueno: null }, fmt: dineroBot, cargando: !resumen,
       contexto: sp?.cantidad ? `${entero(sp.cantidad)} ${sp.cantidad === 1 ? 'link' : 'links'}` : null,
       ayuda: 'Carritos que el bot armó y mandó en el período y todavía no se pagaron (sin comprar o comprados sin pagar). Es plata para recuperar con un mensaje.',
-      ir: () => navigate(`/clientes/${clienteId}/ventas-bot?estado=enviado`), pie: 'Tocá para verlos en Ventas del Bot.',
+      ir: () => navigate('/ventas-bot?estado=enviado'), pie: 'Tocá para verlos en Ventas del Bot.',
     });
   } else {
     tiles = [
@@ -1121,7 +1124,7 @@ function FuenteResumen({ p, data, clienteId, onVer, onConectar }) {
             : p.id === 'meta' ? 'Conectá tus anuncios para ver CTR, costos y campañas.'
             : 'Conectá tu cuenta para ver lo que te cobra cada medio de pago.'}</p>
           {p.id === 'tienda'
-            ? <Link className="btn btn-outline btn-sm" to={`/clientes/${clienteId}/integraciones`}>Conectar Shopify</Link>
+            ? <Link className="btn btn-outline btn-sm" to="/integraciones">Conectar Shopify</Link>
             : <button type="button" className="btn btn-outline btn-sm" onClick={onConectar}>Conectar {p.titulo}</button>}
         </div>
       ) : (
@@ -1839,7 +1842,7 @@ function Bienvenida({ clienteId, onMeta, onMp }) {
       <h2>Tu tablero de rentabilidad</h2>
       <p>Juntamos las ventas de tu tienda, lo que invertís en publicidad y lo que te cobra Mercado Pago para que sepas, día a día y en dólares, cuánto ganás de verdad.</p>
       <div className="dash-pasos">
-        <Link to={`/clientes/${clienteId}/integraciones`} className="dash-paso">
+        <Link to="/integraciones" className="dash-paso">
           <span>1</span><div><strong>Conectá Shopify</strong><small>Ventas, órdenes y productos</small></div><Icon name="arrowRight" />
         </Link>
         <button type="button" className="dash-paso" onClick={onMeta}>
@@ -1861,19 +1864,27 @@ function FormCostos({ clienteId, data, onClose, onGuardado }) {
   const avisar = useAvisar();
   const c = data.config;
   const [f, setF] = useState({
-    comisionPct: aTexto(c.comisionPct), comisionFija: aTexto(c.comisionFija), envioPorOrden: aTexto(c.envioPorOrden),
+    comisionFija: aTexto(c.comisionFija), envioPorOrden: aTexto(c.envioPorOrden),
     costoProductoPct: aTexto(c.costoProductoPct), costosFijosMes: aTexto(c.costosFijosMes), cotizacionUsd: aTexto(c.cotizacionUsd),
   });
+  const [comisiones, setComisiones] = useState(() => (c.comisiones || []).map(x => ({ titulo: x.titulo, pct: aTexto(x.pct) })));
   const [guardando, setGuardando] = useState(false);
   const campo = k => ({ value: f[k], onChange: e => setF(x => ({ ...x, [k]: e.target.value.replace(',', '.') })), inputMode: 'decimal' });
+  const cambiarComision = (i, k, v) => setComisiones(l => l.map((x, j) => (j === i ? { ...x, [k]: k === 'pct' ? v.replace(',', '.') : v } : x)));
   const monedaLocal = data.cotizacion?.moneda;
   const conMp = Boolean(data.mercadoPago);
+  const mpActual = data.totales?.actual;
+  const mpPrevio = data.totales?.previo;
+  const mpPct = mpActual?.comisionMpPct ?? mpPrevio?.comisionMpPct;
+  const mpDe = mpActual?.comisionMpPct != null ? mpActual : mpPrevio;
+  const mpEsPrevio = mpActual?.comisionMpPct == null && mpPct != null;
+  const medios = (data.mediosMp || []).filter(m => m.pct != null);
 
   const guardar = async () => {
     if (guardando) return;
     setGuardando(true);
     try {
-      avisar(await api(`/clientes/${clienteId}/dashboard/config`, { method: 'POST', body: f }));
+      avisar(await api(`/clientes/${clienteId}/dashboard/config`, { method: 'POST', body: { ...f, comisiones: comisiones.filter(x => x.titulo.trim() || x.pct !== '') } }));
       onGuardado();
       onClose();
     } catch (err) { avisar(err); }
@@ -1886,9 +1897,28 @@ function FormCostos({ clienteId, data, onClose, onGuardado }) {
       <p className="dash-form-intro">Lo que Shopify no sabe y hace falta para calcular la ganancia real. <strong>Los montos van en dólares.</strong> Todo es opcional: lo que dejes en 0 no se descuenta.</p>
       <fieldset>
         <legend>Medio de pago</legend>
-        {conMp && <p className="dash-form-nota"><Icon name="check" /> Mercado Pago está conectado: usamos lo que te cobró de verdad. Esto se aplica solo a lo que cobres por otros medios.</p>}
+        {conMp && (
+          <div className="dash-comision dash-comision-auto">
+            <span className="dash-comision-titulo"><Icon name="check" /> Mercado Pago</span>
+            <span className="dash-comision-valor">{mpPct != null ? porc(mpPct) : 'Automática'}</span>
+            <small className="field-hint">
+              {mpPct != null
+                ? <>{mpEsPrevio ? 'Sin cobros en este período; en el anterior' : 'En el período'}, Mercado Pago se quedó con <strong>{dinero(mpDe.costoMp)}</strong> de <strong>{dinero(mpDe.cobradoMp)}</strong> cobrados. No es un % fijo: depende del medio de pago, las cuotas y cuándo acreditás, por eso usamos lo que te cobró de verdad en cada pago.</>
+                : 'Todavía no hay cobros de Mercado Pago. Cuando haya, mostramos el % real; no es fijo, depende del medio de pago, las cuotas y cuándo acreditás.'}
+            </small>
+            {!mpEsPrevio && medios.length > 1 && <small className="field-hint">{medios.map(m => `${m.tipo}: ${porc(m.pct)}`).join(' · ')}</small>}
+          </div>
+        )}
+        {comisiones.map((x, i) => (
+          <div className="dash-comision" key={i}>
+            <input type="text" maxLength={60} placeholder="Título (ej: Shopify Payments)" aria-label="Título de la comisión" value={x.titulo} onChange={e => cambiarComision(i, 'titulo', e.target.value)} />
+            <input type="number" min="0" max="100" step="0.01" inputMode="decimal" placeholder="%" aria-label="Porcentaje" value={x.pct} onChange={e => cambiarComision(i, 'pct', e.target.value)} />
+            <button type="button" className="btn btn-outline btn-sm" aria-label="Quitar comisión" onClick={() => setComisiones(l => l.filter((_, j) => j !== i))}>✕</button>
+          </div>
+        ))}
+        <button type="button" className="btn btn-outline btn-sm" onClick={() => setComisiones(l => [...l, { titulo: '', pct: '' }])}>+ Agregar comisión</button>
+        <p className="field-hint">{conMp ? 'Para lo que cobres por otros medios (se aplica a las ventas que no pasan por Mercado Pago).' : 'Un % sobre cada venta: Mercado Pago, Shopify Payments, etc.'}</p>
         <div className="dash-form-grid">
-          <label>Comisión (%)<input type="number" min="0" max="100" step="0.01" placeholder="Ej: 5,9" {...campo('comisionPct')} /><span className="field-hint">{conMp ? 'De las ventas que no pasan por Mercado Pago' : 'De cada venta (Mercado Pago, Shopify Payments…)'}</span></label>
           <label>Fijo por orden (US$)<input type="number" min="0" step="0.01" placeholder="0" {...campo('comisionFija')} /><span className="field-hint">Si el medio de pago cobra un monto fijo</span></label>
         </div>
       </fieldset>

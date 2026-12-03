@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { useClienteId } from '../lib/auth.jsx';
 import AprendizajeForm from './AprendizajeForm.jsx';
 import Icon from './Icon.jsx';
 import { ErrorCarga } from './ui.jsx';
@@ -690,7 +691,7 @@ export function Arranque({ arranque, clienteId, base }) {
 // (Aprendizaje con la situación ya escrita); lo que no tiene stock abre el artículo.
 // También la usa Consultas (sin el pie que lleva a Consultas).
 export function MasBuscado({ datos, cargando, periodo, base, conPie = true }) {
-  const { clienteId } = useParams();
+  const clienteId = useClienteId();
   const [ensenar, setEnsenar] = useState(null);
   if (!cargando && !datos) return null;
   const items = datos?.items || [];

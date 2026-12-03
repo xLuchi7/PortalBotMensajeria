@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
 import { CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
@@ -42,7 +43,7 @@ function hace(iso) {
 
 export default function PedidosShopify() {
   useTitulo('Pedidos Shopify');
-  const { clienteId } = useParams();
+  const clienteId = useClienteId();
   const [params, setParams] = useSearchParams();
   const avisar = useAvisar();
   const estado = FILTROS.some(([v]) => v && v === params.get('estado')) ? params.get('estado') : '';
@@ -107,11 +108,11 @@ export default function PedidosShopify() {
       </PageHead>
       <PageHelp titulo="¿De dónde salen estos pedidos?">
         <p>Son los pedidos de tu tienda de Shopify: los de la web, el punto de venta, los manuales y los que llegaron por el bot. Es solo para consultar: el pago, el despacho y los cambios se hacen en Shopify, como siempre.</p>
-        <p>Los que tienen la etiqueta <strong>Del bot</strong> salieron de un link de compra que mandó tu asistente por WhatsApp. Los ves con más detalle en <Link to={`/clientes/${clienteId}/ventas-bot`}>Ventas del Bot</Link>.</p>
+        <p>Los que tienen la etiqueta <strong>Del bot</strong> salieron de un link de compra que mandó tu asistente por WhatsApp. Los ves con más detalle en <Link to={`/ventas-bot`}>Ventas del Bot</Link>.</p>
       </PageHelp>
 
       {data && !data.conectado && (
-        <div className="alert alert-info">Para ver tus pedidos, conectá tu tienda de Shopify en <Link to={`/clientes/${clienteId}/integraciones`}>Integraciones</Link>.</div>
+        <div className="alert alert-info">Para ver tus pedidos, conectá tu tienda de Shopify en <Link to={`/integraciones`}>Integraciones</Link>.</div>
       )}
       {data?.sync?.error && (
         <div className="alert alert-warning">La última actualización con Shopify falló: {data.sync.error}</div>
@@ -285,7 +286,7 @@ function DetallePedido({ pedido: p, clienteId, shopDomain, onCerrar }) {
       </div>
       <p className="field-hint">El total del pedido incluye envío, impuestos y descuentos; el de cada producto es lo que se cobró por esa línea.</p>
       <div className="modal-actions">
-        {p.linkId && <Link className="btn btn-outline" to={`/clientes/${clienteId}/chats?chat=${encodeURIComponent(p.userId)}`}><Icon name="message" /> Ver chat</Link>}
+        {p.linkId && <Link className="btn btn-outline" to={`/chats?chat=${encodeURIComponent(p.userId)}`}><Icon name="message" /> Ver chat</Link>}
         {shopDomain && <a className="btn btn-outline" href={`https://${shopDomain}/admin/orders/${p.id}`} target="_blank" rel="noopener noreferrer"><Icon name="externalLink" /> Abrir en Shopify</a>}
         <button type="button" className="btn btn-primary" onClick={onCerrar}>Cerrar</button>
       </div>

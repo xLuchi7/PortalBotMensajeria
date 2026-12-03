@@ -16,7 +16,8 @@ async function autenticar(email, password) {
   const usuario = result.recordset[0];
 
   const ok = await bcrypt.compare(password, usuario?.passwordHash || HASH_FALSO);
-  if (!usuario || !ok) return null;
+  // Sin passwordHash = invitado que todavía no activó su cuenta (no puede entrar).
+  if (!usuario || !usuario.passwordHash || !ok) return null;
 
   // Hashes viejos (costo 10): se rehacen con el costo actual, sin cortar sesiones.
   if (bcrypt.getRounds(usuario.passwordHash) < COSTO_BCRYPT) {
@@ -98,4 +99,4 @@ async function borrarUsuario(id) {
   await ejecutar('dbo.usp_Portal_UsuarioBorrar', { id: [sql.Int, id] });
 }
 
-module.exports = { autenticar, estadoSesion, listarUsuarios, obtenerUsuario, crearUsuario, actualizarUsuario, borrarUsuario, PASSWORD_MIN };
+module.exports = { autenticar, estadoSesion, listarUsuarios, obtenerUsuario, crearUsuario, actualizarUsuario, borrarUsuario, PASSWORD_MIN, COSTO_BCRYPT, marcaPassword };

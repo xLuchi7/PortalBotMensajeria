@@ -42,3 +42,16 @@ export function query(params) {
     .join('&');
   return qs ? `?${qs}` : '';
 }
+
+// Montos en dólares (Ventas del Bot, como el Dashboard): "US$ 1.234,50".
+export function dolares(valor) {
+  const n = Number(valor || 0);
+  const a = Math.abs(n);
+  return `${n < 0 ? '−' : ''}US$ ${a.toLocaleString('es-AR', { minimumFractionDigits: a < 1000 ? 2 : 0, maximumFractionDigits: a < 1000 ? 2 : 0 })}`;
+}
+
+// En dólares si el servidor pudo convertir; si no, en la moneda de la tienda.
+export function monto(valor, moneda) {
+  if (!moneda || moneda === 'USD') return dolares(valor);
+  return `${plata(valor)} ${moneda}`;
+}

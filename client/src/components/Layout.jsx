@@ -1,17 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Navigate, Outlet, useLocation, useMatch } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Icon from './Icon.jsx';
 import { api } from '../lib/api.js';
-import { useToast } from './Toasts.jsx';
+import { useAvisar, useToast } from './Toasts.jsx';
 import BarraSuperior, { useAsistente, DragonVivo } from './BarraSuperior.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { iniciales } from '../lib/format.js';
+import { urlLogo } from '../lib/imagen.js';
 import { EventosContext, TIPOS_EVENTO, useEnVivo, useFuenteEventos } from '../lib/eventos.jsx';
 import { AvisosProvider, useAvisos } from './Avisos.jsx';
 import Tooltips from './Tooltips.jsx';
 
-// Un solo menú para admin y cliente: el admin lo ve cuando entra a un Cliente
-// puntual, el cliente siempre con el suyo. Para sumar una página, agregala acá
+// Un solo menú para admin y cliente: el admin lo ve con el Cliente que eligió
+// (selector arriba del menú), el cliente siempre con el suyo. Las rutas no
+// llevan el Cliente (/chats, no /clientes/3/chats): ver useClienteId(). Para sumar una página, agregala acá
 // (y la ruta en App.jsx). `contador` es la clave de GET /contadores que se
 // muestra al lado; `alerta` lo pinta de rosado y `tono: 'info'` de celeste.
 // `claves` son palabras extra para el buscador de arriba (BarraSuperior.jsx).
@@ -28,20 +30,25 @@ const GRUPOS = [
   { titulo: 'Ventas', items: [
     { ruta: 'ventas-bot', label: 'Ventas del Bot', icono: 'tagSparkle', claves: 'links compra carrito shopify ventas' },
     { ruta: 'pedidos-shopify', label: 'Pedidos Shopify', icono: 'receipt', claves: 'ordenes ventas compras' },
+    { ruta: 'tiendas', label: 'Tiendanube y ML', icono: 'trendingUp', claves: 'tiendanube mercado libre ml ordenes publicaciones' },
     { ruta: 'envios', label: 'Envíos', icono: 'truck', claves: 'seguimiento tracking guia correo despacho entrega' },
     { ruta: 'carritos-abandonados', label: 'Carritos Abandonados', icono: 'shoppingCart', claves: 'checkout recuperar email plantilla' },
     { ruta: 'articulos', label: 'Artículos', icono: 'package', claves: 'productos catalogo stock precios' },
   ] },
   { titulo: 'Configuración', items: [
+    { ruta: 'configuracion', label: 'Configuración', icono: 'settings', claves: 'logo negocio marca imagen ajustes' },
     { ruta: 'configuracion-ia', label: 'Configuración IA', icono: 'sparkles', claves: 'negocio datos horario telefono alertas aprendizajes enseñar respuestas preguntas' },
-    { ruta: 'integraciones', label: 'Integraciones', icono: 'plug', claves: 'shopify conectar' },
+    { ruta: 'integraciones', label: 'Integraciones', icono: 'plug', claves: 'shopify conectar whatsapp mail email tiendanube mercado libre' },
+    { ruta: 'plantillas', label: 'Plantillas', icono: 'fileText', claves: 'whatsapp mensajes meta aprobacion' },
+    { ruta: 'campanias', label: 'Campañas', icono: 'megaphone', claves: 'envio masivo difusion marketing' },
+    { ruta: 'formularios', label: 'Formularios', icono: 'list', claves: 'flows whatsapp encuesta datos' },
   ] },
 ];
 const ITEMS = GRUPOS.flatMap(g => g.items);
 const ADMIN = [
-  { to: '/clientes', label: 'Clientes', icono: 'store', claves: 'negocios comercios alta' },
-  { to: '/usuarios', label: 'Usuarios', icono: 'users', claves: 'cuentas accesos' },
-  { to: '/logs', label: 'Logs', icono: 'terminal', claves: 'errores registros' },
+  { to: '/admin/clientes', label: 'Clientes', icono: 'store', claves: 'negocios comercios alta' },
+  { to: '/admin/usuarios', label: 'Usuarios', icono: 'users', claves: 'cuentas accesos' },
+  { to: '/admin/logs', label: 'Logs', icono: 'terminal', claves: 'errores registros' },
 ];
 
 // En el celular el menú pasa a una barra abajo: estas cuatro y "Más" con el resto.
@@ -131,12 +138,9 @@ function Contador({ n, alerta, tono, ayuda, className = 'sidebar-contador' }) {
 }
 
 export default function Layout() {
-  const { usuario, logout } = useAuth();
+  const { usuario, logout, clienteId } = useAuth();
   const location = useLocation();
-  const match = useMatch('/clientes/:clienteId/*');
-  const idEnRuta = match ? parseInt(match.params.clienteId, 10) || null : null;
   const esAdmin = usuario.rol === 'admin';
-  const clienteId = esAdmin ? idEnRuta : usuario.clienteId;
 
   const [cliente, setCliente] = useState(null);
   const recargarCliente = useCallback(() => {
@@ -162,21 +166,21 @@ export default function Layout() {
   // Los chats que piden una persona ya están en la campanita como Atención Humana.
   const { avisos, contexto: avisosContexto } = useAvisos(clienteId, location.pathname);
 
-  // Un usuario cliente solo entra a su propio negocio.
-  if (!esAdmin && idEnRuta && idEnRuta !== usuario.clienteId) return <Navigate to="/" replace />;
-
-  const enAdmin = esAdmin && !idEnRuta;
-  const base = clienteId ? `/clientes/${clienteId}` : null;
+  // Las rutas del negocio no llevan el Cliente (/chats): `base` queda vacío y los
+  // links se arman igual (`${base}/chats`). Si hay o no Cliente lo dice clienteId.
+  const base = '';
   // Todo el portal va "de noche" (paleta Laca, sección "Tema noche" de styles.css).
   // El Dashboard tiene su diseño propio; el resto lleva además `vista-laca`, con los
   // arreglos de los colores fijos que quedaban de la paleta vieja.
-  const esDashboard = Boolean(base) && /^\/clientes\/\d+\/(inicio|dashboard)\/?$/.test(location.pathname);
+  const esDashboard = Boolean(clienteId) && /^\/(inicio|dashboard)\/?$/.test(location.pathname);
   // `contador` puede ser una clave o varias (se suman).
   const numero = i => (i.contador && contadores ? [].concat(i.contador).reduce((s, k) => s + (contadores[k] || 0), 0) : 0);
   const nombreNegocio = cliente?.razonSocial || (esAdmin ? null : usuario.razonSocial);
+  // Logo del negocio (Configuración): solo cuando ya se sabe que es el de este Cliente.
+  const logo = cliente?.id === clienteId ? urlLogo(clienteId, cliente.logoVersion) : null;
   // Lo que encuentra el buscador de arriba (además de chats y artículos).
   const secciones = [
-    ...(base ? GRUPOS.flatMap(g => g.items.map(i => ({ ...i, to: `${base}/${i.ruta}`, grupo: g.titulo || 'Principal' }))) : []),
+    ...(clienteId ? GRUPOS.flatMap(g => g.items.map(i => ({ ...i, to: `${base}/${i.ruta}`, grupo: g.titulo || 'Principal' }))) : []),
     ...(esAdmin ? ADMIN.map(i => ({ ...i, grupo: 'Administración' })) : []),
   ];
 
@@ -198,33 +202,24 @@ export default function Layout() {
             <div className="sidebar-negocio">
               <Link to={`${base}/configuracion-ia`} className="sidebar-negocio-link"
                     aria-label={`${nombreNegocio || 'Tu negocio'} · Ver Configuración IA`}>
-                <span className="sidebar-negocio-avatar">
-                  {nombreNegocio ? iniciales(nombreNegocio) : '…'}
+                <span className={`sidebar-negocio-avatar ${logo ? 'con-logo' : ''}`}>
+                  {logo ? <img src={logo} alt="" /> : nombreNegocio ? iniciales(nombreNegocio) : '…'}
                 </span>
                 <span className="sidebar-negocio-texto">
                   <strong>{nombreNegocio || 'Cargando…'}</strong>
                   <small>{esAdmin ? 'Negocio que estás viendo' : 'Ver Mi Negocio'}</small>
                 </span>
               </Link>
-              {esAdmin && (
-                <Link to="/clientes" className="sidebar-negocio-salir" title="Volver a la lista de clientes" aria-label="Volver a la lista de clientes">
-                  <Icon name="x" />
-                </Link>
-              )}
+              {esAdmin && <SelectorCliente clienteId={clienteId} />}
             </div>
           )}
-
-          {esAdmin && (
-            <div className="sidebar-admin">
-              <div className="sidebar-section">Administración</div>
-              <nav className="sidebar-nav" aria-label="Administración">
-                {ADMIN.map(i => (
-                  <NavLink key={i.to} to={i.to} end={i.to === '/clientes'}
-                           className={i.to === '/clientes' ? () => (enAdmin && location.pathname.startsWith('/clientes') ? 'active' : '') : undefined}>
-                    <span className="sidebar-icono"><Icon name={i.icono} /></span><span className="label">{i.label}</span>
-                  </NavLink>
-                ))}
-              </nav>
+          {esAdmin && !clienteId && (
+            <div className="sidebar-negocio">
+              <Link to="/admin/clientes" className="sidebar-negocio-link" aria-label="Elegí un cliente">
+                <span className="sidebar-negocio-avatar"><Icon name="store" /></span>
+                <span className="sidebar-negocio-texto"><strong>Elegí un cliente</strong><small>Negocio</small></span>
+              </Link>
+              <SelectorCliente clienteId={null} />
             </div>
           )}
 
@@ -249,6 +244,20 @@ export default function Layout() {
             </div>
           ))}
 
+          {/* Administración (solo Ryu): debajo del menú del negocio, para que no se mezclen. */}
+          {esAdmin && (
+            <div className="sidebar-admin">
+              <div className="sidebar-section">Administración</div>
+              <nav className="sidebar-nav" aria-label="Administración">
+                {ADMIN.map(i => (
+                  <NavLink key={i.to} to={i.to}>
+                    <span className="sidebar-icono"><Icon name={i.icono} /></span><span className="label">{i.label}</span>
+                  </NavLink>
+                ))}
+              </nav>
+            </div>
+          )}
+
           <button type="button" className="sidebar-colapsar" onClick={alternarCompacto} aria-pressed={!compacto}
             data-ayuda={compacto ? 'El menú queda abierto siempre' : 'El menú se contrae y se abre al pasar el mouse'}>
             <span className="sidebar-colapsar-icono"><Icon name="panelLeft" /></span>
@@ -261,7 +270,8 @@ export default function Layout() {
           <BarraSuperior secciones={secciones} clienteId={clienteId} base={base} cliente={cliente} nombreNegocio={nombreNegocio}
                          asistente={asistente} contadores={contadores} avisos={avisos} usuario={usuario} esAdmin={esAdmin}
                          logout={logout} pathname={location.pathname} />
-          <main className="main" key={location.pathname}>
+          {/* Con key: al cambiar de página o de Cliente (admin) la pantalla arranca de cero. */}
+          <main className="main" key={`${location.pathname}|${clienteId ?? ''}`}>
             <EventosContext.Provider value={fuenteEventos}><AvisosProvider value={avisosContexto}><Outlet /></AvisosProvider></EventosContext.Provider>
           </main>
         </div>
@@ -274,6 +284,77 @@ export default function Layout() {
         )}
       </div>
     </ClienteContext.Provider>
+  );
+}
+
+// ── Selector de Cliente (admin) ─────────────────────────────────────────────
+
+// Al lado del nombre del negocio: el admin busca y cambia de Cliente sin pasar
+// por la lista. El elegido queda en su sesión (POST /admin/cliente-activo).
+function SelectorCliente({ clienteId }) {
+  const { elegirCliente } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const avisar = useAvisar();
+  const [abierto, setAbierto] = useState(false);
+  const [lista, setLista] = useState(null);
+  const [q, setQ] = useState('');
+  const caja = useRef(null);
+
+  useEffect(() => {
+    if (!abierto) return undefined;
+    if (!lista) {
+      api('/usuarios/clientes-activos')
+        .then(d => setLista(d.clientes || []))
+        .catch(err => { avisar(err); setAbierto(false); });
+    }
+    const fuera = e => { if (caja.current && !caja.current.contains(e.target)) setAbierto(false); };
+    const esc = e => { if (e.key === 'Escape') setAbierto(false); };
+    document.addEventListener('mousedown', fuera);
+    window.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', fuera); window.removeEventListener('keydown', esc); };
+  }, [abierto, lista, avisar]);
+
+  const elegir = async id => {
+    setAbierto(false);
+    setQ('');
+    if (id === clienteId) return;
+    try {
+      await elegirCliente(id);
+      // Desde Administración (o desde un artículo puntual) se va al Dashboard del
+      // negocio; en cualquier otra pantalla se queda, ahora con el otro Cliente.
+      if (location.pathname.startsWith('/admin') || location.pathname.startsWith('/articulos/')) navigate('/dashboard');
+    } catch (err) { avisar(err); }
+  };
+
+  const filtro = q.trim().toLowerCase();
+  const visibles = (lista || []).filter(c => !filtro || (c.razonSocial || '').toLowerCase().includes(filtro));
+
+  return (
+    <div className="selector-cliente" ref={caja}>
+      <button type="button" className="sidebar-negocio-salir" onClick={() => setAbierto(a => !a)}
+              title="Cambiar de cliente" aria-label="Cambiar de cliente" aria-expanded={abierto}>
+        <Icon name="refresh" />
+      </button>
+      {abierto && (
+        <div className="selector-cliente-menu" role="dialog" aria-label="Elegir cliente">
+          <input className="form-control" autoFocus placeholder="Buscar cliente…" value={q}
+                 onChange={e => setQ(e.target.value)}
+                 onKeyDown={e => { if (e.key === 'Enter' && visibles[0]) elegir(visibles[0].id); }} />
+          <div className="selector-cliente-lista">
+            {!lista && <span className="selector-cliente-vacio">Cargando…</span>}
+            {lista && !visibles.length && <span className="selector-cliente-vacio">Sin resultados</span>}
+            {visibles.map(c => (
+              <button type="button" key={c.id} className={c.id === clienteId ? 'is-activo' : ''} onClick={() => elegir(c.id)}>
+                <span className="selector-cliente-avatar">{iniciales(c.razonSocial || '?')}</span>
+                <span className="selector-cliente-nombre">{c.razonSocial}</span>
+              </button>
+            ))}
+          </div>
+          <Link to="/admin/clientes" className="selector-cliente-todos" onClick={() => setAbierto(false)}>Ver todos los clientes</Link>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -330,7 +411,7 @@ function BarraCelular({ base, numero, pathname, masAbierto, setMasAbierto, esAdm
                 </NavLink>
               ))}
               {esAdmin && (
-                <NavLink to="/clientes" end>
+                <NavLink to="/admin/clientes">
                   <Icon name="store" />
                   Clientes
                 </NavLink>

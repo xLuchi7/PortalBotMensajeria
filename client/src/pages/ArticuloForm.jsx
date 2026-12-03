@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { useClienteId } from '../lib/auth.jsx';
 import Form from '../components/Form.jsx';
 import { Breadcrumb, ErrorCarga, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
 
 export default function ArticuloForm() {
-  const { clienteId, id } = useParams();
+  const clienteId = useClienteId();
+  const { id } = useParams();
   const editando = Boolean(id);
   useTitulo(editando ? 'Editar artículo' : 'Nuevo artículo');
   const { data, error, reload } = useApi(editando ? `/clientes/${clienteId}/articulos/${id}` : null);
@@ -16,7 +18,7 @@ export default function ArticuloForm() {
   const [enviando, setEnviando] = useState(false);
   const [usaStock, setUsaStock] = useState(true);
   const editar = data?.articulo;
-  const volver = `/clientes/${clienteId}/articulos`;
+  const volver = '/articulos';
 
   useEffect(() => { if (editar) setUsaStock(Boolean(editar.usaStock)); }, [editar]);
 

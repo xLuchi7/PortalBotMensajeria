@@ -15,6 +15,13 @@ En esta carpeta hay dos archivos listos:
 - `dash-stub.js`: datos del Dashboard (cliente 1 con Shopify + Meta, cliente 2 sin nada); copialo junto con `fake-server.js`.
 - `e2e.js` recorre todas las pantallas en Chrome headless (puppeteer-core + el Chrome instalado en `C:/Program Files/Google/Chrome/Application/chrome.exe`). Imprime `OK`/`FAIL` por paso, los errores de consola y los HTTP ≥ 400, y guarda capturas en `shots/`. Mirá las capturas con Read para revisar lo visual.
 
+- `e2e-rutas.js` (Chrome) y `api-cuentas.js` (API): URLs sin Cliente (`/dashboard`, selector del admin, links viejos `/clientes/:id/*`), alta por invitación, activar cuenta, recuperar contraseña y `/bienvenida`. El fake-server guarda el último link de invitación en `GET :3198/ultimo-link`. Corrélos con el fake-server recién levantado (cambian datos).
+- `e2e-whatsapp.js` (Chrome, con un SDK de Facebook falso por request interception que simula el popup y el postMessage) y `api-whatsapp.js` (API): Conectar WhatsApp, plantillas del sistema, crear/validar/borrar plantillas. El fake-server tiene el Cliente 1 conectado "por Ryu" y el 2 sin WhatsApp.
+- `e2e-mail.js` (API + Chrome): tarjeta Mail, asistente "Usar mi Gmail" (la contraseña `abcdabcdabcdabcd` anda, cualquier otra la rechaza el bot falso) y volver al de Ryu.
+- `e2e-formularios.js` (Chrome) y `api-formularios.js` (API): Formularios de WhatsApp (galería → editor → publicar → mandar desde el chat → respuestas).
+- `e2e-fase56.js` (Chrome): tarjetas Tiendanube/Mercado Libre en Integraciones, `/tiendas` (ventas y responder preguntas de ML; una respuesta con `@` o `http` la rechaza el ML falso), `/campanias` (crear programada y "ahora", detalle con envío fallido —un número que termina en `999` no existe—, pausar, cancelar, bajas). El Cliente 1 tiene ML conectado y la plantilla `promo_mes` aprobada; el envío de campañas y los ticks de entregado/leído (cada 2 s) son en memoria.
+- `servicios/test-fase4.js`, `test-fase5.js`, `test-fase6.js`, `test-shopify-publica.js`: servicios con DB y APIs falsas (lease de tareas, reintento de DB, Tiendanube/ML con OAuth, webhooks firmados y renovación de token, campañas con límite por tier y errores de Meta). `node servicios/test-fase5.js "D:/Mis Proyectos/Portal_Mensajeria"`; imprimen `OK`/`FAIL`.
+
 Pasos:
 1. Copiá los dos archivos a una carpeta del scratchpad y corré `npm init -y && npm i puppeteer-core` ahí, no en el repo.
 2. En el repo, `npm run build` (el servidor sirve `client/dist`).

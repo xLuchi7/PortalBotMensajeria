@@ -29,6 +29,10 @@ module.exports = {
     appId: process.env.META_APP_ID,
     appSecret: process.env.META_APP_SECRET,
     adsConfigId: process.env.META_ADS_CONFIG_ID,
+    // Botón "Conectar WhatsApp" (Embedded Signup): la configuración de "Facebook
+    // Login for Business" de tipo WhatsApp Embedded Signup (App Dashboard › Facebook
+    // Login for Business › Configurations). Necesita también META_APP_ID y META_APP_SECRET.
+    whatsappConfigId: process.env.META_WHATSAPP_CONFIG_ID,
   },
   // Opcionales: botón "Conectar con Mercado Pago" (OAuth de una app de
   // developers.mercadopago.com). Sin esto queda la carga manual del Access Token.
@@ -37,7 +41,27 @@ module.exports = {
     clientSecret: process.env.MP_CLIENT_SECRET,
     authUrl: process.env.MP_AUTH_URL || 'https://auth.mercadopago.com/authorization',
   },
+  // Opcionales: Tiendanube (app de partners.tiendanube.com) y Mercado Libre (app de
+  // developers.mercadolibre.com.ar). Sin esto la tarjeta de Integraciones dice que
+  // todavía no está disponible. Ver docs/FUNCIONES.md › Tiendanube y Mercado Libre.
+  tiendanube: {
+    appId: process.env.TIENDANUBE_APP_ID,
+    clientSecret: process.env.TIENDANUBE_CLIENT_SECRET,
+    // Tiendanube exige un User-Agent "NombreApp (mail de contacto)".
+    userAgent: process.env.TIENDANUBE_USER_AGENT || 'Ryu Hub (ryuhub.noreply@gmail.com)',
+    apiVersion: process.env.TIENDANUBE_API_VERSION || '2025-03',
+  },
+  mercadoLibre: {
+    clientId: process.env.ML_CLIENT_ID,
+    clientSecret: process.env.ML_CLIENT_SECRET,
+    authUrl: process.env.ML_AUTH_URL || 'https://auth.mercadolibre.com.ar/authorization',
+  },
   shopify: {
+    // Opcional: Client ID / secret de la app PÚBLICA de Shopify (distribución pública,
+    // unlisted). Si están, es la app general: cada Cliente conecta su tienda con un
+    // clic, sin el asistente de admin (ver shopifyAppService.asegurarAppGeneral).
+    clientId: process.env.SHOPIFY_CLIENT_ID,
+    clientSecret: process.env.SHOPIFY_CLIENT_SECRET,
     apiVersion: process.env.SHOPIFY_API_VERSION || '2026-10',
     // read_customers: el email y el teléfono de los carritos abandonados.
     scopes: process.env.SHOPIFY_SCOPES || 'read_products,read_inventory,read_orders,write_orders,read_customers',

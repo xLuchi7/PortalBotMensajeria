@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import ImportarExcel from '../components/ImportarExcel.jsx';
 import DetalleArticulo, { nivelStock } from '../components/DetalleArticulo.jsx';
@@ -20,7 +21,7 @@ const FILTROS = [
 
 export default function Articulos() {
   useTitulo('Artículos');
-  const { clienteId } = useParams();
+  const clienteId = useClienteId();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
   const estado = params.get('estado') || '';
@@ -79,7 +80,7 @@ export default function Articulos() {
         ) : (
           <>
             <button type="button" className="btn btn-accent" onClick={() => setImportando(true)}><Icon name="upload" /> Importar Excel</button>
-            <Link to={`/clientes/${clienteId}/articulos/nuevo`} className="btn btn-primary"><Icon name="plus" /> Nuevo artículo</Link>
+            <Link to={`/articulos/nuevo`} className="btn btn-primary"><Icon name="plus" /> Nuevo artículo</Link>
           </>
         ))}
       </PageHead>
@@ -215,7 +216,7 @@ function FilaArticulo({ a, clienteId, conexion, onAccion, onGuardado, onDetalle 
             <a href={`https://${conexion.shopDomain}/admin/products/${String(a.shopifyProductId || '').split('/').pop()}`} target="_blank" rel="noopener noreferrer" className="icon-btn" title="Editar en Shopify"><Icon name="externalLink" /></a>
           ) : (
             <>
-              <Link to={`/clientes/${clienteId}/articulos/${a.id}/editar`} className="icon-btn" title="Editar"><Icon name="edit" /></Link>
+              <Link to={`/articulos/${a.id}/editar`} className="icon-btn" title="Editar"><Icon name="edit" /></Link>
               {a.activo
                 ? <button type="button" className="icon-btn danger" title="Desactivar" onClick={() => onAccion(a, 'desactivar')}><Icon name="trash" /></button>
                 : <button type="button" className="icon-btn" title="Reactivar" onClick={() => onAccion(a, 'activar')}><Icon name="refresh" /></button>}

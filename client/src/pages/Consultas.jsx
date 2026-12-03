@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import AprendizajeForm from '../components/AprendizajeForm.jsx';
 import { MasBuscado } from '../components/Asistente.jsx';
@@ -24,8 +25,9 @@ const ESTADO_PEDIDO = { pendiente: 'Pendiente', confirmado: 'Confirmado', entreg
 
 export default function Consultas() {
   useTitulo('Consultas');
-  const { clienteId } = useParams();
-  const base = `/clientes/${clienteId}`;
+  const clienteId = useClienteId();
+  const rutaApi = `/clientes/${clienteId}`;
+  const base = ''; // links del negocio: sin el Cliente en la URL
   const [params, setParams] = useSearchParams();
   const dias = params.get('dias') === null ? 30 : Number(params.get('dias')) || 0;
   const tipo = params.get('tipo') || '';
@@ -33,8 +35,8 @@ export default function Consultas() {
   const [ensenar, setEnsenar] = useState(null);
   const actividadRef = useRef(null);
 
-  const resumen = useApi(`${base}/consultas/resumen?dias=${dias}`);
-  const act = useApi(`${base}/consultas${query({ dias, tipo, q, page: paginaDe(params) > 1 ? paginaDe(params) : '' })}`);
+  const resumen = useApi(`${rutaApi}/consultas/resumen?dias=${dias}`);
+  const act = useApi(`${rutaApi}/consultas${query({ dias, tipo, q, page: paginaDe(params) > 1 ? paginaDe(params) : '' })}`);
   const r = resumen.data;
   const n = r?.numeros;
   const periodo = dias ? `en los últimos ${dias} días` : 'desde que empezó';

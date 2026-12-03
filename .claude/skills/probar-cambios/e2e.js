@@ -57,7 +57,7 @@ const ok = (nombre, cond, extra = '') => { resultados.push(`${cond ? 'OK  ' : 'F
     await page.$eval('input[name=password]', e => { e.value = ''; });
     await page.type('input[name=password]', 'admin');
     await page.click('button[type=submit]');
-    await page.waitForFunction(() => location.pathname === '/clientes/1/chats', { timeout: 5000 });
+    await page.waitForFunction(() => location.pathname === '/chats', { timeout: 5000 });
     ok('login vuelve a la página que pedía', true);
 
     // ── Chats ──
@@ -117,7 +117,7 @@ const ok = (nombre, cond, extra = '') => { resultados.push(`${cond ? 'OK  ' : 'F
     ok('chat con ventana cerrada muestra aviso de 24 hs', await esperarTexto('Pasaron más de 24 hs'));
 
     // ── Pedidos ──
-    await page.click('a[href="/clientes/1/pedidos"]');
+    await page.click('a[href="/pedidos"]');
     await esperarTexto('PEDIDO DE PRUEBA SHOPIFY');
     await sleep(300);
     await shot('06-pedidos');
@@ -146,7 +146,7 @@ const ok = (nombre, cond, extra = '') => { resultados.push(`${cond ? 'OK  ' : 'F
     ok('reintentar envío a Shopify (toast)', await esperarTexto('No Se Pudo Enviar A Shopify'));
 
     // ── Artículos (con Shopify) ──
-    await page.click('a[href="/clientes/1/articulos"]');
+    await page.click('a[href="/articulos"]');
     await esperarTexto('Remera Básica');
     ok('artículos con Shopify: botón Sincronizar', await esperarTexto('Sincronizar con Shopify'));
     await clickText('button', 'Sincronizar con Shopify');
@@ -163,12 +163,12 @@ const ok = (nombre, cond, extra = '') => { resultados.push(`${cond ? 'OK  ' : 'F
     ok('editar artículo de Shopify vuelve a la lista', await esperarTexto('Este Artículo Se Edita En Shopify') && page.url().endsWith('/articulos'));
 
     // ── Mi Negocio ──
-    await page.click('a[href="/clientes/1/negocio"]');
+    await page.click('a[href="/negocio"]');
     await esperarTexto('Lo que el bot sabe');
     await clickText('.tips button', 'Horarios');
     await sleep(200);
     ok('idea agregada al texto', (await page.$eval('.editor-card textarea', e => e.value)).includes('Horarios de atención: '));
-    await page.click('a[href="/clientes/1/pedidos"]');
+    await page.click('a[href="/pedidos"]');
     ok('salir con cambios sin guardar pide confirmación', await esperarTexto('¿Salir sin guardar?'));
     await shot('10-salir-sin-guardar');
     await clickText('dialog[open] button', 'Cancelar');
@@ -186,7 +186,7 @@ const ok = (nombre, cond, extra = '') => { resultados.push(`${cond ? 'OK  ' : 'F
     ok('chats nuevos (admin)', await esperarTexto('Los Chats Nuevos Arrancan Sin Respuesta'));
 
     // ── Integraciones conectado ──
-    await page.click('a[href="/clientes/1/integraciones"]');
+    await page.click('a[href="/integraciones"]');
     await esperarTexto('Prueba Luchi');
     await sleep(300);
     await shot('12-integraciones-conectado');
@@ -200,12 +200,12 @@ const ok = (nombre, cond, extra = '') => { resultados.push(`${cond ? 'OK  ' : 'F
     // ── Consultas ──
     // (Reclamos es una bandeja que sale de usp_Portal_ReclamosBandeja, sin stub acá:
     // el cambio de estado de un reclamo se prueba por API.)
-    await page.click('a[href="/clientes/1/consultas"]');
+    await page.click('a[href="/consultas"]');
     ok('consultas', await esperarTexto('no lo encontró'));
     await shot('14-consultas');
 
     // ── Admin: otro cliente sin Shopify ──
-    await page.goto(`${BASE}/clientes`, { waitUntil: 'networkidle2' });
+    await page.goto(`${BASE}/admin/clientes`, { waitUntil: 'networkidle2' });
     await esperarTexto('Luma Uruguay');
     await shot('15-clientes');
     await clickText('a', 'Entrar');
@@ -240,16 +240,16 @@ const ok = (nombre, cond, extra = '') => { resultados.push(`${cond ? 'OK  ' : 'F
     ok('bot apagado: banner en chats', await (async () => { await page.goto(`${BASE}/clientes/2/chats`, { waitUntil: 'networkidle2' }); return esperarTexto('El bot está apagado para todos los chats'); })());
 
     // ── Admin: formularios ──
-    await page.goto(`${BASE}/clientes/nuevo`, { waitUntil: 'networkidle2' });
+    await page.goto(`${BASE}/admin/clientes/nuevo`, { waitUntil: 'networkidle2' });
     await page.type('input[name=razonSocial]', 'Otro');
     await page.type('input[name=cuit]', '20123456789');
     await page.type('input[name=telefono]', '123');
     await clickText('button', 'Crear cliente');
     ok('cliente duplicado muestra error', await esperarTexto('Ya existe un Cliente con ese CUIT'));
-    await page.goto(`${BASE}/usuarios`, { waitUntil: 'networkidle2' });
+    await page.goto(`${BASE}/admin/usuarios`, { waitUntil: 'networkidle2' });
     await esperarTexto('cliente@test.com');
     await shot('19-usuarios');
-    await page.goto(`${BASE}/usuarios/2/editar`, { waitUntil: 'networkidle2' });
+    await page.goto(`${BASE}/admin/usuarios/2/editar`, { waitUntil: 'networkidle2' });
     await page.waitForSelector('select[name=clienteId]');
     ok('editar usuario carga cliente', (await page.$eval('select[name=clienteId]', e => e.value)) === '1');
     await page.select('select[name=rol]', 'admin');
@@ -263,13 +263,13 @@ const ok = (nombre, cond, extra = '') => { resultados.push(`${cond ? 'OK  ' : 'F
     // de contraseña filtrada de Chrome, que bloquea el mouse en el navegador de prueba.
     await page.evaluate(() => fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'portal' }, body: JSON.stringify({ email: 'cliente@test.com', password: 'cliente' }) }));
     await page.goto(`${BASE}/`, { waitUntil: 'networkidle2' });
-    await page.waitForFunction(() => location.pathname === '/clientes/1/inicio', { timeout: 5000 });
+    await page.waitForFunction(() => location.pathname === '/inicio', { timeout: 5000 });
     ok('cliente entra a su Inicio', true);
     ok('cliente no ve Administración', !(await texto()).includes('Administración'));
     await page.goto(`${BASE}/clientes/2/chats`, { waitUntil: 'networkidle2' });
     await sleep(300);
     ok('cliente no entra a otro cliente', !page.url().includes('/clientes/2'), page.url());
-    await page.goto(`${BASE}/usuarios`, { waitUntil: 'networkidle2' });
+    await page.goto(`${BASE}/admin/usuarios`, { waitUntil: 'networkidle2' });
     await sleep(300);
     ok('cliente no entra a Usuarios', !page.url().endsWith('/usuarios'), page.url());
     await page.goto(`${BASE}/clientes/1/integraciones`, { waitUntil: 'networkidle2' });

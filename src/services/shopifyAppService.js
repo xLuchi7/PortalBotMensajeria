@@ -1,4 +1,5 @@
 const { ejecutar, sql } = require('./db');
+const config = require('../config');
 const { cifrar, descifrar } = require('./cryptoService');
 
 // Credenciales de las apps de Shopify (Client ID / Client secret del Dev
@@ -29,13 +30,47 @@ function mapear(f) {
   };
 }
 
+async function leerApps() {
+  const r = await ejecutar('dbo.usp_Portal_ShopifyAppsListar');
+  return r.recordset.map(mapear);
+}
+
 async function listarApps() {
   if (cache && Date.now() - cache.t < CACHE_MS) return cache.apps;
-  const r = await ejecutar('dbo.usp_Portal_ShopifyAppsListar');
-  const apps = r.recordset.map(mapear);
+  let apps = await leerApps();
+  if (await asegurarAppGeneral(apps)) apps = await leerApps();
   cache = { t: Date.now(), apps };
   return apps;
 }
+
+// App pública por variables (SHOPIFY_CLIENT_ID / SHOPIFY_CLIENT_SECRET): queda como
+// la app general de la base, así cada conexión guarda su appId como siempre. Se
+// revisa una vez por proceso; si cambian las variables, se actualiza al reiniciar.
+let generalRevisada = false;
+async function asegurarAppGeneral(apps) {
+  const { clientId, clientSecret } = config.shopify;
+  if (generalRevisada || !clientId || !clientSecret) return false;
+  generalRevisada = true;
+  const general = apps.find(a => a.clienteId == null);
+  if (general && general.clientId === clientId && general.clientSecret === clientSecret) return false;
+  const appUrl = config.appUrl || general?.appUrl;
+  if (!appUrl) {
+    console.warn('[shopify] SHOPIFY_CLIENT_ID está cargado pero falta APP_URL: no se puede armar la app general.');
+    return false;
+  }
+  try {
+    await guardarApp({ clienteId: null, clientId, clientSecret, appUrl });
+  } catch (err) {
+    generalRevisada = false; // se reintenta en la próxima lectura
+    console.warn('[shopify] No se pudo guardar la app pública de las variables:', err.message);
+    return false;
+  }
+  console.log('[shopify] App pública de Shopify tomada de las variables del servidor.');
+  return true;
+}
+
+// Hay app pública configurada por variables: el admin no necesita el asistente.
+const appPorVariables = () => Boolean(config.shopify.clientId && config.shopify.clientSecret);
 
 async function obtenerApp(id) {
   if (!id) return null;
@@ -66,4 +101,4 @@ async function secretos() {
   return (await listarApps()).filter(a => a.clientSecret);
 }
 
-module.exports = { listarApps, obtenerApp, obtenerAppDeCliente, guardarApp, secretos };
+module.exports = { appPorVariables, listarApps, obtenerApp, obtenerAppDeCliente, guardarApp, secretos };

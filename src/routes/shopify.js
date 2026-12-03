@@ -17,8 +17,11 @@ const publicRouter = express.Router();
 const webhookRouter = express.Router();
 webhookRouter.post('/shopify/webhooks', express.raw({ type: '*/*', limit: '5mb' }), webhooks.handler);
 
-function irAIntegraciones(res, clienteId) {
-  return res.redirect(`/clientes/${clienteId}/integraciones`);
+// Las URLs del panel no llevan el Cliente (/integraciones): si vuelve un admin,
+// ese Cliente queda elegido en su sesión.
+function irAIntegraciones(req, res, clienteId, extra = '') {
+  if (req.session.usuario?.rol === 'admin') req.session.clienteActivo = clienteId;
+  return res.redirect(`/integraciones${extra}`);
 }
 
 // "App URL" de la app en Shopify: es adonde cae el comerciante cuando instala
@@ -33,7 +36,7 @@ publicRouter.get('/shopify', async (req, res, next) => {
     const { usuario } = req.session;
     const existente = await shopify.obtenerConexionPorShop(shop);
     if (existente && existente.estado === 'activa') {
-      return usuario ? irAIntegraciones(res, existente.clienteId) : res.redirect('/login');
+      return usuario ? irAIntegraciones(req, res, existente.clienteId) : res.redirect('/login');
     }
 
     // Se recuerda la tienda: después del login (o desde Integraciones) se
@@ -48,7 +51,7 @@ publicRouter.get('/shopify', async (req, res, next) => {
     }
     if (usuario) {
       setFlash(req, 'warning', 'Conectá La Tienda Desde Integraciones Del Cliente');
-      return res.redirect('/clientes');
+      return res.redirect('/admin/clientes');
     }
     res.redirect('/login');
   } catch (err) {
@@ -65,7 +68,7 @@ publicRouter.get('/shopify/callback', async (req, res) => {
   if (!app || !oauth.esShopValido(shop) || !code || !oauth.verificarHmacQuery(req.query, app.clientSecret)) {
     if (usuario && datos) {
       setFlash(req, 'warning', 'No Se Pudo Verificar La Respuesta De Shopify, Probá De Nuevo');
-      return irAIntegraciones(res, datos.clienteId);
+      return irAIntegraciones(req, res, datos.clienteId);
     }
     return res.status(400).send('Solicitud de Shopify inválida o vencida. Volvé al portal e intentá conectar de nuevo.');
   }
@@ -92,7 +95,7 @@ publicRouter.get('/shopify/callback', async (req, res) => {
     const otra = await shopify.obtenerConexionPorShop(shop);
     if (otra && otra.clienteId !== datos.clienteId) {
       setFlash(req, 'warning', 'Esa Tienda Ya Está Conectada A Otro Cliente');
-      return irAIntegraciones(res, datos.clienteId);
+      return irAIntegraciones(req, res, datos.clienteId);
     }
 
     const tokenData = await shopify.canjearCodigo(app, shop, code);
@@ -105,11 +108,11 @@ publicRouter.get('/shopify/callback', async (req, res) => {
 
     setFlash(req, fallas.length ? 'warning' : 'success',
       fallas.length ? 'Shopify Conectado, Pero Faltan Algunos Avisos Automáticos' : 'Shopify Conectado');
-    res.redirect(`/clientes/${datos.clienteId}/integraciones?sync=${jobId}`);
+    irAIntegraciones(req, res, datos.clienteId, `?sync=${jobId}`);
   } catch (err) {
     console.error('[shopify] Falló la conexión:', err.message);
     setFlash(req, 'warning', 'No Se Pudo Conectar Con Shopify, Probá De Nuevo');
-    irAIntegraciones(res, datos.clienteId);
+    irAIntegraciones(req, res, datos.clienteId);
   }
 });
 

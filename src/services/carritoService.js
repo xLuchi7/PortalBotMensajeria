@@ -1,4 +1,5 @@
 const { ejecutar, sql } = require('./db');
+const tareas = require('./tareaService');
 const shopify = require('./shopifyClient');
 const bot = require('./botService');
 const meta = require('./metaService');
@@ -312,7 +313,8 @@ async function revisarCompras(clienteId) {
 
 function detalleError(r) {
   const porCodigo = {
-    email_sin_configurar: 'El bot no tiene Gmail para este Cliente: revisá GMAIL_CUENTAS_CLIENTES ({"<clienteId>": {"user", "pass"}}) o GMAIL_USER / GMAIL_APP_PASSWORD en el bot.',
+    email_sin_configurar: 'El envío de mails no está configurado (GMAIL_USER / GMAIL_APP_PASSWORD en el bot).',
+    email_cupo_diario: 'Se llegó al tope de mails del día de esa cuenta de Gmail: sigue mañana.',
     email_invalido: 'El email no es válido.',
     sin_numero: 'El número de WhatsApp del negocio todavía no está activo en el bot.',
     cliente_inexistente: 'El Cliente está inactivo.',
@@ -547,25 +549,29 @@ function refrescarSiHaceFalta(clienteId, cfg) {
   if (Date.now() - ultima > SYNC_VIEJA_MS) revisar(clienteId, { conEnvios: false }).catch(() => {});
 }
 
+// Con varias instancias del portal la vuelta la corre una sola, y de a
+// TAREAS_PARALELO Clientes a la vez (tareaService).
+async function vueltaPeriodica() {
+  let clientes;
+  try {
+    clientes = (await ejecutar('dbo.usp_Portal_CarritosPorRevisar')).recordset;
+  } catch (err) {
+    if (!sinProcedure(err)) console.error('[carritos] Chequeo periódico falló:', err.message);
+    return;
+  }
+  // Margen de un tick: si no, con ticks de 5 min la correría cada 65 min.
+  const tocan = clientes.filter(c => Date.now() - (c.ultimaRevision ? desdeArgentina(c.ultimaRevision).getTime() : 0) >= REVISION_CADA_MS - TICK_MS);
+  await tareas.enParalelo(tocan, tareas.PARALELO, c =>
+    revisar(c.clienteId, { conEnvios: true }).catch(err => console.error(`[carritos] Cliente ${c.clienteId}:`, err.message)));
+}
+
 function iniciarRevisionPeriodica() {
   let corriendo = false; // si una vuelta tarda más que el tick, no se superponen
   const tick = async () => {
     if (corriendo) return;
     corriendo = true;
     try {
-      let clientes;
-      try {
-        clientes = (await ejecutar('dbo.usp_Portal_CarritosPorRevisar')).recordset;
-      } catch (err) {
-        if (!sinProcedure(err)) console.error('[carritos] Chequeo periódico falló:', err.message);
-        return;
-      }
-      for (const c of clientes) {
-        const ultima = c.ultimaRevision ? desdeArgentina(c.ultimaRevision).getTime() : 0;
-        // Margen de un tick: si no, con ticks de 5 min la correría cada 65 min.
-        if (Date.now() - ultima < REVISION_CADA_MS - TICK_MS) continue;
-        await revisar(c.clienteId, { conEnvios: true }).catch(err => console.error(`[carritos] Cliente ${c.clienteId}:`, err.message));
-      }
+      await tareas.conLease('carritos', (TICK_MS * 0.9) / 1000, vueltaPeriodica);
     } finally {
       corriendo = false;
     }
@@ -702,7 +708,7 @@ const plantillaCache = new Map(); // clienteId -> { hasta, valor }
 
 async function estadoPlantilla(clienteId, cfg, { fresco = false } = {}) {
   if (!cfg.wabaId) return { disponible: false, motivo: 'Este Cliente no tiene cargada su cuenta de WhatsApp Business (WABA).' };
-  if (!meta.envioConfigurado()) return { disponible: false, motivo: 'Falta WHATSAPP_ACCESS_TOKEN en el portal.' };
+  if (!meta.envioConfigurado()) return { disponible: false, motivo: 'Falta conectar el WhatsApp del negocio (Integraciones).' };
   const clave = `${cfg.plantilla}|${cfg.idioma}`;
   const c = plantillaCache.get(clienteId);
   if (!fresco && c && c.clave === clave && c.hasta > Date.now()) return c.valor;

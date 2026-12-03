@@ -3,8 +3,9 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import BotSwitch from '../components/BotSwitch.jsx';
 import EstadoChat from '../components/EstadoChat.jsx';
+import SelectorEstado, { EstadoFijo } from '../components/SelectorEstado.jsx';
 import AprendizajeForm from '../components/AprendizajeForm.jsx';
-import { Pagination, tituloPagina, useTitulo } from '../components/ui.jsx';
+import { CargaRyu, PageHead, tituloPagina, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useCliente } from '../components/Layout.jsx';
@@ -22,25 +23,53 @@ const MODOS = {
     titulo: 'Chats',
     sub: 'Todas las conversaciones de tus clientes. Abrí un chat para leerlo, responder vos o pausar el bot.',
     lista: '/chats',
-    vacio: 'Todavía no hay chats.',
+    // Bandeja vacía sin filtros: todavía no hubo nada.
+    vacio: ['oro', 'messages', 'Todavía no hay chats', 'Cuando un cliente le escriba al bot por WhatsApp, la conversación aparece acá al instante.'],
   },
   humano: {
     titulo: 'Atención Humana',
     sub: 'Chats donde pidieron hablar con una persona. El bot quedó pausado: leé lo que pasó y respondele desde acá.',
     lista: '/humano-solicitado',
-    vacio: 'Nadie pidió hablar con una persona todavía.',
+    vacio: ['verde', 'headset', 'Nadie pidió hablar con una persona todavía', 'Cuando pase, el bot se pausa en ese chat y lo vas a ver acá al instante.'],
     estadoDefault: 'pendiente',
-    vacioDefault: 'No hay chats pendientes de atender 🎉',
+    // Sin pendientes (el filtro con el que abre la página).
+    alDia: ['Todo al día', 'No hay chats pendientes de atender. Cuando alguien pida hablar con una persona, aparece acá al instante.'],
   },
   reclamos: {
     titulo: 'Reclamos',
     sub: 'Reclamos, devoluciones o pedidos fuera de lo común que registró el bot. Leé el chat, respondele y cambiá el estado de cada reclamo.',
     lista: '/reclamos-bandeja',
-    vacio: 'No hay reclamos todavía 🎉',
+    vacio: ['verde', 'flag', 'No hay reclamos todavía', 'Cuando el bot registre un reclamo o una devolución, aparece acá al instante.'],
     estadoDefault: 'pendiente',
-    vacioDefault: 'No hay reclamos pendientes 🎉',
+    alDia: ['Todo al día', 'No hay reclamos pendientes. Cuando el bot registre uno nuevo, aparece acá al instante.'],
   },
 };
+
+const LOTE = 25;
+const TOPE = 500; // el servidor no manda más que esto de una vez
+
+// Qué mostrar cuando la lista viene vacía: sin nada todavía, al día con los
+// pendientes, o un filtro que no encontró nada.
+function bandejaVacia({ m, filtros, hayFiltro, resumen, limpiar, verTodos }) {
+  if (!hayFiltro) {
+    const [tono, icono, titulo, texto] = m.vacio;
+    return { tono, icono, titulo, texto };
+  }
+  if (m.alDia && !filtros.q && !filtros.bot && filtros.estado === m.estadoDefault) {
+    const [titulo, texto] = m.alDia;
+    return {
+      tono: 'verde', icono: 'checkCircle', titulo, texto,
+      accion: resumen?.total ? { texto: `Ver todos (${resumen.total})`, onClick: verTodos } : null,
+    };
+  }
+  return {
+    tono: 'oro', icono: 'search',
+    titulo: filtros.q ? `No encontramos “${filtros.q}”` : 'No hay chats con ese filtro',
+    texto: filtros.q ? 'Probá con otra parte del nombre o del número, o sacá los filtros.' : 'Probá con otro estado o sacá los filtros para ver todos.',
+    accion: { texto: 'Limpiar filtros', onClick: limpiar },
+    sinPasos: true,
+  };
+}
 
 export default function Chats({ modo = 'chats' }) {
   const m = MODOS[modo];
@@ -56,11 +85,16 @@ export default function Chats({ modo = 'chats' }) {
     q: params.get('q') || '',
     estado: estadoUrl === null ? (m.estadoDefault || '') : estadoUrl === 'todos' ? '' : estadoUrl,
     bot: params.get('bot') || '',
-    page: params.get('page') || '',
   };
   const chatId = params.get('chat') || '';
 
-  const lista = useApi(`/clientes/${clienteId}${m.lista}${query(filtros)}`);
+  // La lista se carga de a LOTE chats; al llegar al final se piden LOTE más. Con
+  // otros filtros vuelve a arrancar de a LOTE.
+  const claveFiltros = `${filtros.q}|${filtros.estado}|${filtros.bot}`;
+  const [lote, setLote] = useState({ clave: claveFiltros, cantidad: LOTE });
+  const cantidad = lote.clave === claveFiltros ? lote.cantidad : LOTE;
+
+  const lista = useApi(`/clientes/${clienteId}${m.lista}${query({ ...filtros, cantidad: cantidad > LOTE ? cantidad : '' })}`);
   const chat = useApi(chatId ? `/clientes/${clienteId}/chats/${encodeURIComponent(chatId)}` : null);
   const datos = lista.data;
 
@@ -78,27 +112,46 @@ export default function Chats({ modo = 'chats' }) {
   const hayFiltro = filtros.q || filtros.estado || filtros.bot;
   const resumen = datos?.resumen;
   const inboxRef = useAltoInbox(Boolean(datos));
+  const vacia = datos && !datos.rows.length
+    ? bandejaVacia({ m, filtros, hayFiltro, resumen,
+        limpiar: () => cambiar({ q: '', estado: TODOS, bot: '' }),
+        verTodos: () => cambiar({ estado: TODOS }) })
+    : null;
+  const total = datos ? (datos.total ?? datos.rows.length) : 0;
+  const hayMas = Boolean(datos) && datos.rows.length < total && cantidad < TOPE;
+  const cargarMas = () => { if (!lista.loading) setLote({ clave: claveFiltros, cantidad: cantidad + LOTE }); };
+  const cargandoMas = lista.loading && datos && datos.rows.length < Math.min(cantidad, total);
+  // El chat abierto no cuenta como no leído (el servidor lo marca al pedirlo). Al
+  // dejarlo se pone en 0, por si una recarga en vivo lo contó mientras estaba abierto.
+  const abrir = (userId) => cambiar({ chat: userId });
+  const chatAnterior = useRef(chatId);
+  useEffect(() => {
+    const anterior = chatAnterior.current;
+    chatAnterior.current = chatId;
+    if (!anterior || anterior === chatId) return;
+    lista.setData(d => d && ({ ...d, rows: d.rows.map(r => (r.userId === anterior && r.noLeidos ? { ...r, noLeidos: 0 } : r)) }));
+  }, [chatId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // El cliente escribió último: esperan respuesta (atajo del panel sin chat abierto).
+  const esperando = datos?.rows.filter(c => c.ultimoRol === 'user') || [];
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>{m.titulo}</h1>
-          <p className="page-sub">{m.sub}</p>
-        </div>
+      <PageHead className="bandeja-head" icono={GUIAS[modo].icono} titulo={m.titulo} sub={m.sub}>
         {resumen && (
-          <div className="page-actions">
-            <span className="pill pill-vivo" title="La bandeja se actualiza sola cuando llega un mensaje">
+          <>
+            <span className="bandeja-vivo" title="La bandeja se actualiza sola cuando llega un mensaje">
               <span className="live-dot" /><strong>{resumen.total}</strong> {plural(resumen.total, 'chat')} · en vivo
             </span>
             {modo !== 'chats' && resumen.pendiente > 0 && (
-              <button type="button" className="pill pill-danger pill-btn" onClick={() => cambiar({ estado: filtros.estado === 'pendiente' ? TODOS : 'pendiente', page: '' })}>
-                <Icon name="user" /> <strong>{resumen.pendiente}</strong> {plural(resumen.pendiente, 'pendiente')}
+              <button type="button" className={`bandeja-pendientes ${filtros.estado === 'pendiente' ? 'is-on' : ''}`}
+                      aria-pressed={filtros.estado === 'pendiente'}
+                      onClick={() => cambiar({ estado: filtros.estado === 'pendiente' ? TODOS : 'pendiente' })}>
+                <Icon name="clock" /><strong>{resumen.pendiente}</strong> {plural(resumen.pendiente, 'pendiente')}
               </button>
             )}
-          </div>
+          </>
         )}
-      </div>
+      </PageHead>
 
       {cliente && cliente.botActivo === false && (
         <div className="bot-banner">
@@ -108,67 +161,58 @@ export default function Chats({ modo = 'chats' }) {
         </div>
       )}
 
-      <Filtros modo={modo} filtros={filtros} resumen={resumen} estados={datos?.estados} cambiar={cambiar}
-               todos={TODOS} estadoDefault={m.estadoDefault || ''} />
+      {/* Un solo panel: filtros arriba, la lista a la izquierda y la conversación a la derecha. */}
+      <div ref={inboxRef} className={`bandeja ${chatId ? 'has-chat' : ''}`}>
+        <Filtros modo={modo} filtros={filtros} resumen={resumen} estados={datos?.estados} cambiar={cambiar}
+                 todos={TODOS} estadoDefault={m.estadoDefault || ''} />
 
-      <div ref={inboxRef} className={`inbox card ${chatId ? 'has-chat' : ''}`}>
-        <aside className="inbox-list">
-          <div className="inbox-list-head">
-            <span><Icon name="inbox" /> Conversaciones</span>
-            {datos && <small>{datos.rows.length ? `${datos.rows.length} en esta página` : ''}</small>}
-          </div>
-          {!datos ? (
-            <ListaCargando />
-          ) : !datos.rows.length ? (
-            <div className="empty-state">
-              <Icon name="inbox" />
-              <p>{!hayFiltro ? m.vacio : !filtros.q && !filtros.bot && filtros.estado === m.estadoDefault ? m.vacioDefault : 'No hay chats con ese filtro.'}</p>
-              {hayFiltro && <button type="button" className="btn btn-outline btn-sm" onClick={() => cambiar({ q: '', estado: TODOS, bot: '', page: '' })}>Ver todos</button>}
-              {/* Si quedó en una página que ya no existe, el paginador vuelve solo a la última. */}
-              <Pagination page={datos.page} totalPages={datos.totalPages} compacto />
-            </div>
-          ) : (
-            <>
-              <div className="chat-items">
+        {/* Con la lista vacía (y ningún chat abierto) el cuerpo es una sola columna: el aviso + cómo funciona. */}
+        <div className={`bandeja-cuerpo ${vacia && !chatId ? 'is-vacia' : ''}`}>
+          <aside className="bandeja-lista" aria-label="Conversaciones">
+            {!datos ? (
+              <ListaCargando />
+            ) : !datos.rows.length ? null : (
+              <div className="bandeja-items" onKeyDown={moverConFlechas}>
                 {datos.rows.map(c => (
                   <ItemChat key={c.userId} c={c} activo={chatId === c.userId} nuevo={nuevos.has(c.userId)}
-                            onAbrir={() => cambiar({ chat: c.userId })} />
+                            onAbrir={() => abrir(c.userId)} />
                 ))}
+                <FinDeLista hayMas={hayMas} cargando={cargandoMas} onMas={cargarMas}
+                            mostrados={datos.rows.length} total={total} tope={datos.rows.length >= TOPE} />
               </div>
-              <Pagination page={datos.page} totalPages={datos.totalPages} compacto />
-            </>
-          )}
-        </aside>
+            )}
+          </aside>
 
-        <section className={`inbox-panel ${chat.data ? (chat.data.chat.botActivo ? 'bot-on' : 'bot-off') : ''}`}>
-          {chatId ? (
-            chat.error && !chat.data ? (
-              <div className="empty-state inbox-empty">
-                <Icon name="inbox" />
-                <p>No encontramos ese chat.</p>
-                <button type="button" className="btn btn-outline btn-sm" onClick={() => cambiar({ chat: '' })}>Volver a la lista</button>
-              </div>
-            ) : !chat.data ? (
-              <ConversacionCargando />
+          <section className="conv">
+            {chatId ? (
+              chat.error && !chat.data ? (
+                <div className="bandeja-vacio conv-vacio">
+                  <Icon name="inbox" />
+                  <p>No encontramos ese chat.</p>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => cambiar({ chat: '' })}>Volver a la lista</button>
+                </div>
+              ) : !chat.data ? (
+                <ConversacionCargando />
+              ) : (
+                <Conversacion
+                  key={chatId}
+                  clienteId={clienteId}
+                  chat={chat.data.chat}
+                  botGeneralApagado={cliente && cliente.botActivo === false}
+                  envioHabilitado={datos?.envioHabilitado}
+                  onCerrar={() => cambiar({ chat: '' })}
+                  onCambio={() => { chat.reload(); lista.reload(); }}
+                  humano={modo === 'humano' ? datos?.rows.find(r => r.userId === chatId) : null}
+                  reclamos={modo === 'reclamos' ? datos?.rows.find(r => r.userId === chatId)?.listaReclamos : null}
+                  onReclamo={() => lista.reload()}
+                  setChat={fn => chat.setData(d => ({ ...d, chat: fn(d.chat) }))}
+                />
+              )
             ) : (
-              <Conversacion
-                key={chatId}
-                clienteId={clienteId}
-                chat={chat.data.chat}
-                botGeneralApagado={cliente && cliente.botActivo === false}
-                envioHabilitado={datos?.envioHabilitado}
-                onCerrar={() => cambiar({ chat: '' })}
-                onCambio={() => { chat.reload(); lista.reload(); }}
-                humano={modo === 'humano' ? datos?.rows.find(r => r.userId === chatId) : null}
-                reclamos={modo === 'reclamos' ? datos?.rows.find(r => r.userId === chatId)?.listaReclamos : null}
-                onReclamo={() => lista.reload()}
-                setChat={fn => chat.setData(d => ({ ...d, chat: fn(d.chat) }))}
-              />
-            )
-          ) : (
-            modo === 'humano' ? <ComoFuncionaHumano /> : modo === 'reclamos' ? <ComoFuncionaReclamos /> : <ComoFunciona />
-          )}
-        </section>
+              <Guia modo={modo} vacia={vacia} esperando={esperando} onAbrir={abrir} />
+            )}
+          </section>
+        </div>
       </div>
     </>
   );
@@ -293,57 +337,58 @@ const AYUDA_ESTADO = {
   consulta: 'Preguntó algo, sin intención de compra por ahora.',
 };
 
-// Dos filas: (1) buscador + quién responde + limpiar; (2) estado del chat con
-// su color, ícono y cantidad (los que están en 0 quedan atenuados).
+// Arriba del panel: buscador + quién responde (solo en Chats) y, abajo, el estado
+// del chat con su tono y cantidad (los que están en 0 quedan atenuados). En
+// Atención Humana y Reclamos entra todo en una fila.
 function Filtros({ modo, filtros, resumen, estados, cambiar, todos, estadoDefault }) {
   const hayFiltro = filtros.q || filtros.bot || filtros.estado !== estadoDefault;
   const activos = resumen ? Math.max(0, resumen.total - (resumen.pausados || 0)) : null;
   const quien = [
-    ['', 'message', 'Todos', resumen?.total],
+    ['', 'messages', 'Todos', resumen?.total],
     ['activo', 'bot', 'Responde el bot', activos],
     ['pausado', 'pause', 'Bot pausado', resumen?.pausados],
   ];
+  const chips = (
+    <div className="bandeja-estados" role="group" aria-label={modo === 'chats' ? 'Estado del chat' : 'Estado'}>
+      <button type="button" className={`bandeja-estado tono-todos ${!filtros.estado ? 'is-on' : ''}`} aria-pressed={!filtros.estado}
+              onClick={() => cambiar({ estado: todos })}>
+        <Icon name="grid" /> Todos <span className="bandeja-num">{resumen ? resumen.total : '·'}</span>
+      </button>
+      {Object.entries(estados || {}).map(([clave, e]) => {
+        const activo = filtros.estado === clave;
+        const n = resumen?.[clave] ?? 0;
+        return (
+          <button key={clave} type="button" title={AYUDA_ESTADO[clave]} aria-pressed={activo}
+                  className={`bandeja-estado tono-${clave} ${activo ? 'is-on' : ''} ${resumen && !n && !activo ? 'is-cero' : ''}`}
+                  onClick={() => cambiar({ estado: activo ? todos : clave })}>
+            {ICONO_ESTADO[clave] && <Icon name={ICONO_ESTADO[clave]} />} {e.label} <span className="bandeja-num">{resumen ? n : '·'}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
   return (
-    <div className="filtros-panel">
-      <div className="filtros-fila">
-        <Buscador valor={filtros.q} onBuscar={q => cambiar({ q, page: '' })} />
-        {modo === 'chats' && (
-          <div className="segmento" role="radiogroup" aria-label="Quién responde">
-            <span className="filtros-etiqueta">Quién responde</span>
+    <div className="bandeja-barra">
+      <div className="bandeja-fila">
+        <Buscador valor={filtros.q} onBuscar={q => cambiar({ q })} />
+        {modo === 'chats' ? (
+          <div className="bandeja-quien" role="radiogroup" aria-label="Quién responde">
             {quien.map(([valor, icono, texto, n]) => (
               <button key={texto} type="button" role="radio" aria-checked={filtros.bot === valor}
-                      className={`segmento-opcion seg-${valor || 'todos'} ${filtros.bot === valor ? 'active' : ''}`}
-                      onClick={() => cambiar({ bot: valor, page: '' })}>
-                <Icon name={icono} /> {texto} <span className="chip-numero">{n ?? '·'}</span>
+                      className={`bandeja-quien-op quien-${valor || 'todos'} ${filtros.bot === valor ? 'is-on' : ''}`}
+                      onClick={() => cambiar({ bot: valor })}>
+                <Icon name={icono} /> {texto} <span className="bandeja-num">{n ?? '·'}</span>
               </button>
             ))}
           </div>
-        )}
+        ) : chips}
         {hayFiltro && (
-          <button type="button" className="filtros-limpiar" onClick={() => cambiar({ q: '', estado: '', bot: '', page: '' })}>
+          <button type="button" className="bandeja-limpiar" onClick={() => cambiar({ q: '', estado: '', bot: '' })}>
             <Icon name="x" /> Limpiar filtros
           </button>
         )}
       </div>
-      <div className="filtros-fila">
-        <span className="filtros-etiqueta filtros-etiqueta-fija"><Icon name="sliders" /> Estado del chat</span>
-        <div className="chip-row">
-          <button type="button" className={`chip chip-todos ${!filtros.estado ? 'active' : ''}`} onClick={() => cambiar({ estado: todos, page: '' })}>
-            <Icon name="grid" /> Todos <span className="chip-numero">{resumen ? resumen.total : '·'}</span>
-          </button>
-          {Object.entries(estados || {}).map(([clave, e]) => {
-            const activo = filtros.estado === clave;
-            const n = resumen?.[clave] ?? 0;
-            return (
-              <button key={clave} type="button" title={AYUDA_ESTADO[clave]}
-                      className={`chip chip-${clave} ${activo ? 'active' : ''} ${resumen && !n && !activo ? 'sin-chats' : ''}`}
-                      onClick={() => cambiar({ estado: activo ? todos : clave, page: '' })}>
-                {ICONO_ESTADO[clave] && <Icon name={ICONO_ESTADO[clave]} />} {e.label} <span className="chip-numero">{resumen ? n : '·'}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {modo === 'chats' && chips}
     </div>
   );
 }
@@ -362,7 +407,7 @@ function Buscador({ valor, onBuscar }) {
     return () => clearTimeout(t);
   }, [texto, valor]);
   return (
-    <form className="chat-search" onSubmit={e => { e.preventDefault(); onBuscar(texto.trim()); }} role="search">
+    <form className="bandeja-buscar" onSubmit={e => { e.preventDefault(); onBuscar(texto.trim()); }} role="search">
       <Icon name="search" />
       <input type="search" value={texto} onChange={e => setTexto(e.target.value)} placeholder="Buscar por nombre o número" autoComplete="off" aria-label="Buscar chats" />
     </form>
@@ -377,80 +422,79 @@ function Avatar({ userId, nombre, grande = false }) {
   );
 }
 
-// Panel vacío: explica en tres pasos cómo se usa la bandeja.
-function ComoFunciona() {
+// Panel vacío: cómo se usa cada bandeja, en tres pasos. El sello lleva el
+// ícono de la sección en el menú.
+const GUIAS = {
+  chats: {
+    icono: 'messages',
+    texto: 'Vas a ver toda la conversación y vas a poder decidir quién responde.',
+    pasos: [
+      ['oro', 'bot', 'El bot responde solo', 'Mientras está activo, contesta cada mensaje de ese número.'],
+      ['rojo', 'pause', 'Pausalo para atender vos', 'Con el interruptor de arriba del chat. Los chats pausados se marcan en rojo.'],
+      ['celeste', 'send', 'Respondé desde acá', 'WhatsApp deja escribirle hasta 24 hs después de su último mensaje.'],
+    ],
+  },
+  humano: {
+    icono: 'headset',
+    texto: 'Vas a ver toda la conversación para entender qué pasó antes de responder.',
+    pasos: [
+      ['rojo', 'pause', 'El bot se pausó solo', 'Cuando piden una persona (o insultan) le dice que espere y deja de contestar en ese chat.'],
+      ['celeste', 'send', 'Respondé desde acá', 'Al mandarle un mensaje, el chat pasa a Atendido solo.'],
+      ['oro', 'bot', 'Reactivá el bot al terminar', 'Con el interruptor de arriba del chat. También lo da por atendido.'],
+    ],
+  },
+  reclamos: {
+    icono: 'flag',
+    texto: 'Arriba del chat vas a ver sus reclamos, y abajo toda la conversación para entender qué pasó.',
+    pasos: [
+      ['rojo', 'alertTriangle', 'Leé el reclamo', 'El bot lo registró con un resumen del motivo.'],
+      ['celeste', 'send', 'Respondé desde acá', 'Si querés atenderlo vos, pausá el bot en ese chat.'],
+      ['verde', 'check', 'Cambiá el estado', 'Pendiente, En proceso o Resuelto (final). Si el reclamo es de un pedido, al marcar el pedido Solucionado se resuelve solo.'],
+    ],
+  },
+};
+
+// Sin chat abierto. Con la lista vacía, arriba va por qué está vacía (y qué
+// hacer); si hay chats esperando respuesta, un atajo al más reciente.
+function Guia({ modo, vacia, esperando, onAbrir }) {
+  const g = GUIAS[modo];
+  const n = esperando.length;
   return (
-    <div className="como-funciona">
-      <div className="como-funciona-icono"><Icon name="message" /></div>
-      <h2>Elegí un chat de la lista</h2>
-      <p>Vas a ver toda la conversación y vas a poder decidir quién responde.</p>
-      <ol className="como-funciona-pasos">
-        <li className="paso-verde">
-          <span className="paso-icono"><Icon name="bot" /></span>
-          <div><strong>El bot responde solo</strong><small>Mientras está activo, contesta cada mensaje de ese número.</small></div>
-        </li>
-        <li className="paso-rojo">
-          <span className="paso-icono"><Icon name="pause" /></span>
-          <div><strong>Pausalo para atender vos</strong><small>Con el interruptor de arriba del chat. Los chats pausados se marcan en rojo.</small></div>
-        </li>
-        <li className="paso-violeta">
-          <span className="paso-icono"><Icon name="send" /></span>
-          <div><strong>Respondé desde acá</strong><small>WhatsApp deja escribirle hasta 24 hs después de su último mensaje.</small></div>
-        </li>
-      </ol>
+    <div className={`conv-guia ${vacia ? `is-vacia tono-${vacia.tono}` : ''}`}>
+      <span className="conv-guia-sello" aria-hidden="true"><Icon name={vacia ? vacia.icono : g.icono} /></span>
+      <h2>{vacia ? vacia.titulo : 'Elegí un chat de la lista'}</h2>
+      <p>{vacia ? vacia.texto : g.texto}</p>
+      {vacia?.accion && (
+        <button type="button" className="btn btn-outline conv-guia-accion" onClick={vacia.accion.onClick}>{vacia.accion.texto}</button>
+      )}
+      {!vacia && n > 0 && (
+        <button type="button" className="conv-guia-espera" onClick={() => onAbrir(esperando[0].userId)}>
+          <span className="bandeja-item-punto" aria-hidden="true" />
+          <span>
+            <strong>{n} {n === 1 ? 'chat espera' : 'chats esperan'} tu respuesta</strong>
+            <small>Abrir el más reciente: {esperando[0].nombreVisible || esperando[0].numero}</small>
+          </span>
+          <Icon name="arrowRight" />
+        </button>
+      )}
+      {vacia && !vacia.sinPasos && <h3 className="conv-guia-subtitulo">Cómo funciona</h3>}
+      {!vacia?.sinPasos && <ul className="conv-guia-pasos">
+        {g.pasos.map(([tono, icono, titulo, detalle]) => (
+          <li key={titulo} className={`tono-${tono}`}>
+            <span className="conv-guia-icono"><Icon name={icono} /></span>
+            <span className="conv-guia-texto"><strong>{titulo}</strong><small>{detalle}</small></span>
+          </li>
+        ))}
+      </ul>}
     </div>
   );
 }
 
-// Panel vacío de Atención Humana.
-function ComoFuncionaHumano() {
-  return (
-    <div className="como-funciona">
-      <div className="como-funciona-icono"><Icon name="user" /></div>
-      <h2>Elegí un chat de la lista</h2>
-      <p>Vas a ver toda la conversación para entender qué pasó antes de responder.</p>
-      <ol className="como-funciona-pasos">
-        <li className="paso-rojo">
-          <span className="paso-icono"><Icon name="pause" /></span>
-          <div><strong>El bot se pausó solo</strong><small>Cuando piden una persona (o insultan) le dice que espere y deja de contestar en ese chat.</small></div>
-        </li>
-        <li className="paso-violeta">
-          <span className="paso-icono"><Icon name="send" /></span>
-          <div><strong>Respondé desde acá</strong><small>Al mandarle un mensaje, el chat pasa a Atendido solo.</small></div>
-        </li>
-        <li className="paso-verde">
-          <span className="paso-icono"><Icon name="bot" /></span>
-          <div><strong>Reactivá el bot al terminar</strong><small>Con el interruptor de arriba del chat. También lo da por atendido.</small></div>
-        </li>
-      </ol>
-    </div>
-  );
-}
-
-// Panel vacío de Reclamos.
-function ComoFuncionaReclamos() {
-  return (
-    <div className="como-funciona">
-      <div className="como-funciona-icono"><Icon name="alertTriangle" /></div>
-      <h2>Elegí un chat de la lista</h2>
-      <p>Arriba del chat vas a ver sus reclamos, y abajo toda la conversación para entender qué pasó.</p>
-      <ol className="como-funciona-pasos">
-        <li className="paso-rojo">
-          <span className="paso-icono"><Icon name="alertTriangle" /></span>
-          <div><strong>Leé el reclamo</strong><small>El bot lo registró con un resumen del motivo.</small></div>
-        </li>
-        <li className="paso-violeta">
-          <span className="paso-icono"><Icon name="send" /></span>
-          <div><strong>Respondé desde acá</strong><small>Si querés atenderlo vos, pausá el bot en ese chat.</small></div>
-        </li>
-        <li className="paso-verde">
-          <span className="paso-icono"><Icon name="check" /></span>
-          <div><strong>Cambiá el estado</strong><small>Pendiente, En proceso o Resuelto (final). Si el reclamo es de un pedido, al marcar el pedido Solucionado se resuelve solo.</small></div>
-        </li>
-      </ol>
-    </div>
-  );
-}
+const ESTADOS_RECLAMO = [
+  { valor: 'pendiente', label: 'Pendiente', tono: 'rojo', icono: 'clock', ayuda: 'Nadie lo tomó todavía.' },
+  { valor: 'en_proceso', label: 'En proceso', tono: 'celeste', icono: 'refresh', ayuda: 'Alguien del equipo lo está viendo.' },
+  { valor: 'resuelto', label: 'Resuelto', tono: 'verde', icono: 'check', ayuda: 'Es final: después no se puede cambiar.' },
+];
 
 // Reclamos del chat abierto, con su estado (Resuelto es final: pide confirmación).
 function ReclamosDelChat({ clienteId, reclamos, onCambio }) {
@@ -479,75 +523,111 @@ function ReclamosDelChat({ clienteId, reclamos, onCambio }) {
   };
 
   return (
-    <div className="chat-reclamos">
+    <>
       {reclamos.map(r => {
         const estado = estados[r.id] || r.estado;
+        const tono = estado === 'resuelto' ? 'verde' : estado === 'en_proceso' ? 'celeste' : 'rojo';
         return (
-          <div key={r.id} className={`chat-reclamo is-${estado}`}>
-            <Icon name={estado === 'resuelto' ? 'check' : 'alertTriangle'} />
-            <div className="chat-revision-texto">
+          <div key={r.id} className={`conv-nota tono-${tono}`}>
+            <span className="conv-nota-icono"><Icon name={estado === 'resuelto' ? 'check' : estado === 'en_proceso' ? 'refresh' : 'flag'} /></span>
+            <div className="conv-nota-texto">
               <strong>Reclamo{r.pedidoId ? ` · Pedido #${r.pedidoId}` : ''}</strong>
-              <span>{r.motivo}{r.fecha && ` · ${r.fecha.slice(0, 17)}`}</span>
+              <span>{r.motivo}{r.fecha && <span className="conv-nota-fecha"> · {r.fecha.slice(0, 17)}</span>}</span>
             </div>
             {estado === 'resuelto' ? (
-              <span className="badge badge-resuelto">Resuelto</span>
+              <EstadoFijo opcion={ESTADOS_RECLAMO[2]} titulo="Resuelto es final: ya no se puede cambiar" />
             ) : (
-              <select value={estado} onChange={ev => cambiar(r, ev.target.value)} className={`badge-select badge-${estado}`} aria-label="Estado del reclamo">
-                <option value="pendiente">Pendiente</option>
-                <option value="en_proceso">En proceso</option>
-                <option value="resuelto">Resuelto</option>
-              </select>
+              <SelectorEstado opciones={ESTADOS_RECLAMO} valor={estado} etiqueta="Estado del reclamo"
+                              onCambiar={v => cambiar(r, v)} />
             )}
           </div>
         );
       })}
-    </div>
+    </>
   );
 }
 
+// Flechas arriba/abajo pasan de un chat al otro en la lista (Enter lo abre).
+function moverConFlechas(e) {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const items = [...e.currentTarget.querySelectorAll('.bandeja-item')];
+  const i = items.indexOf(document.activeElement);
+  if (i < 0) return;
+  e.preventDefault();
+  items[Math.min(items.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
+}
+
+// Una fila por chat. Lo que pide atención: el cliente escribió último (punto
+// de oro y texto más fuerte) y el bot pausado (en rojo, abajo).
 function ItemChat({ c, activo, nuevo, onAbrir }) {
   const quien = c.ultimoRol === 'user' ? null : c.ultimoEsError ? 'Error:' : c.ultimoEnviadoPor ? 'Vos:' : 'Bot:';
+  const espera = c.ultimoRol === 'user';
+  const sinLeer = activo ? 0 : (c.noLeidos || 0);
   return (
     <button type="button" onClick={onAbrir} aria-current={activo ? 'true' : undefined}
-            className={`chat-item ${activo ? 'active' : ''} ${c.botActivo ? '' : 'is-paused'} ${nuevo && !activo ? 'is-new' : ''} ${c.ultimoRol === 'user' ? 'is-from-client' : ''}`}>
-      <div className="chat-item-avatar">
-        <Avatar userId={c.userId} nombre={c.nombreVisible} />
-        <span className={`chat-avatar-estado ${c.botActivo ? 'on' : 'off'}`} title={c.botActivo ? 'El bot responde este chat' : 'Bot pausado: respondés vos'}>
-          <Icon name={c.botActivo ? 'bot' : 'pause'} />
-        </span>
-      </div>
-      <div className="chat-item-body">
-        <div className="chat-item-top">
-          <span className="chat-item-numero">{c.nombreVisible || c.numero}</span>
-          <span className="chat-item-fecha">
-            {c.ultimoRol === 'user' && <span className="chat-item-espera" title="El cliente escribió último" />}
+            className={`bandeja-item ${activo ? 'is-on' : ''} ${c.botActivo ? '' : 'is-pausado'} ${nuevo && !activo ? 'is-nuevo' : ''} ${espera ? 'is-espera' : ''} ${sinLeer ? 'is-sin-leer' : ''}`}>
+      <Avatar userId={c.userId} nombre={c.nombreVisible} />
+      <span className="bandeja-item-cuerpo">
+        <span className="bandeja-item-top">
+          <span className="bandeja-item-nombre">{c.nombreVisible || c.numero}</span>
+          <span className="bandeja-item-hora">
+            {espera && !sinLeer && <span className="bandeja-item-punto" title="El cliente escribió último" />}
             {c.fechaCorta}
           </span>
-        </div>
-        <div className="chat-item-preview">
-          {quien && <span className="chat-item-quien">{quien}</span>}
-          {c.ultimoMensaje}
-        </div>
-        <div className="chat-item-tags">
+        </span>
+        <span className="bandeja-item-linea">
+          <span className={`bandeja-item-preview ${c.ultimoEsError ? 'is-error' : ''}`}>
+            {quien && <span className="bandeja-item-quien">{quien}</span>} {c.ultimoMensaje}
+          </span>
+          {sinLeer > 0 && (
+            <span className="bandeja-item-sin-leer" title={`${sinLeer} ${sinLeer === 1 ? 'mensaje' : 'mensajes'} sin leer`}>{sinLeer > 99 ? '99+' : sinLeer}</span>
+          )}
+        </span>
+        <span className="bandeja-item-meta">
           <span className={`tag ${c.estadoInfo.clase}`}>{ICONO_ESTADO[c.estado] && <Icon name={ICONO_ESTADO[c.estado]} />}{c.estadoInfo.label}</span>
-          <span className="tag tag-pausado"><Icon name="pause" /> Bot Pausado</span>
-          {c.nombreVisible && <span className="chat-item-tel">{c.numero}</span>}
-        </div>
-      </div>
+          {!c.botActivo && <span className="bandeja-item-pausado"><Icon name="pause" /> Bot pausado</span>}
+        </span>
+      </span>
     </button>
   );
 }
 
+// Al pie de la lista: al verse, pide los siguientes. Si no hay más, lo dice
+// (solo cuando ya se cargó más de un lote, para no ensuciar listas cortas).
+function FinDeLista({ hayMas, cargando, onMas, mostrados, total, tope }) {
+  const ref = useRef(null);
+  const onMasRef = useRef(onMas);
+  onMasRef.current = onMas;
+  useEffect(() => {
+    if (!hayMas || !ref.current) return undefined;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) onMasRef.current(); }, { rootMargin: '240px 0px' });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [hayMas, mostrados]);
+
+  if (hayMas || cargando) {
+    return (
+      <div ref={ref} className="bandeja-fin">
+        {cargando ? <CargaRyu chico texto="Cargando más chats…" />
+          : <button type="button" className="bandeja-fin-mas" onClick={onMas}>Ver más chats</button>}
+      </div>
+    );
+  }
+  if (tope) return <div className="bandeja-fin">Se muestran los {mostrados} más recientes. Buscá por nombre o número para encontrar otros.</div>;
+  if (total > LOTE) return <div className="bandeja-fin is-total"><span><strong>{total}</strong> chats en total</span></div>;
+  return null;
+}
+
 function ListaCargando() {
   return (
-    <div className="chat-items">
-      {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="chat-item chat-item-skeleton">
-          <div className="chat-avatar skeleton-circle" />
-          <div className="chat-item-body">
-            <span className="skeleton" style={{ width: '55%' }} />
-            <span className="skeleton" style={{ width: '85%', marginTop: '0.5rem' }} />
-          </div>
+    <div className="bandeja-items" aria-busy="true">
+      {Array.from({ length: 7 }, (_, i) => (
+        <div key={i} className="bandeja-item is-cargando">
+          <span className="chat-avatar skeleton-circle" />
+          <span className="bandeja-item-cuerpo">
+            <span className="skeleton" style={{ width: `${45 + (i % 3) * 12}%` }} />
+            <span className="skeleton" style={{ width: '82%' }} />
+          </span>
         </div>
       ))}
     </div>
@@ -556,9 +636,9 @@ function ListaCargando() {
 
 function ConversacionCargando() {
   return (
-    <div className="chat-thread">
+    <div className="conv-hilo" aria-busy="true">
       {[60, 45, 70, 35].map((w, i) => (
-        <div key={i} className={`burbuja ${i % 2 ? 'burbuja-bot' : 'burbuja-cliente'} burbuja-skeleton`} style={{ width: `${w}%` }}>
+        <div key={i} className={`msj ${i % 2 ? 'msj-bot' : 'msj-cliente'} is-cargando`} style={{ width: `${w}%` }}>
           <span className="skeleton" style={{ width: '90%' }} />
         </div>
       ))}
@@ -608,20 +688,22 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, onC
     ? 'El bot contesta solo cada mensaje de este número. Pausalo si querés atenderlo vos.'
     : `El bot no le contesta nada a este número hasta que lo actives. Los mensajes nuevos se siguen viendo acá.${chat.botActualizadoEn ? ` Pausado el ${chat.botActualizadoEn}${chat.botActualizadoPor ? ` por ${chat.botActualizadoPor}` : ''}.` : ''}`;
 
+  const hayNotas = botGeneralApagado || chat.revisionHumana || reclamos?.length > 0 || (humano && !chat.revisionHumana);
+
   return (
     <>
-      <header className="chat-header">
-        <button type="button" className="chat-back" aria-label="Volver a los chats" onClick={onCerrar}><Icon name="arrowLeft" /></button>
+      <header className="conv-head">
+        <button type="button" className="icon-btn conv-volver" aria-label="Volver a los chats" onClick={onCerrar}><Icon name="arrowLeft" /></button>
         <Avatar userId={chat.userId} nombre={chat.nombreVisible} grande />
-        <div className="chat-header-info">
+        <div className="conv-info">
           <NombreContacto base={base} chat={chat} setChat={setChat} onCambio={onCambio} />
-          <span className="chat-header-sub">
-            {chat.nombreVisible && <>{chat.numero} · </>}
+          <span className="conv-sub">
+            {chat.nombreVisible && <span className="conv-tel">{chat.numero}</span>}
             {chat.nombre && chat.nombrePerfil && chat.nombre !== chat.nombrePerfil && (
-              <><span title="Nombre de su perfil de WhatsApp">“{chat.nombrePerfil}”</span> · </>
+              <span title="Nombre de su perfil de WhatsApp">“{chat.nombrePerfil}”</span>
             )}
-            {chat.cantidad} {plural(chat.cantidad, 'mensaje')}
-            <EstadoChat base={base} chat={chat} setChat={setChat} onCambio={onCambio} />
+            <span>{chat.cantidad} {plural(chat.cantidad, 'mensaje')}</span>
+            <span className="conv-estado"><EstadoChat base={base} chat={chat} setChat={setChat} onCambio={onCambio} /></span>
           </span>
         </div>
         <BotSwitch
@@ -634,58 +716,59 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, onC
           ayuda={ayudaBot}
         />
       </header>
-      {botGeneralApagado && (
-        <div className="chat-aviso"><Icon name="power" /> El bot está apagado en general: no responde en ningún chat, tampoco en este. <Link to={`/clientes/${clienteId}/configuracion-ia`}>Encenderlo</Link></div>
-      )}
-      {chat.revisionHumana && (
-        <div className="chat-revision" role="alert">
-          <Icon name="alertTriangle" />
-          <div className="chat-revision-texto">
-            <strong>Humano solicitado</strong>
-            <span>
-              {chat.revisionHumanaMotivo || 'Pidió hablar con una persona.'}
-              {chat.revisionHumanaFecha && ` · ${chat.revisionHumanaFecha}`}
-              {' · '}El bot le dijo que espere y quedó pausado. Respondele vos; cuando termines, reactivá el bot.
-            </span>
-          </div>
-          <button type="button" className="btn btn-sm btn-outline" onClick={marcarAtendido}><Icon name="check" /> Marcar atendido</button>
-        </div>
-      )}
-      {reclamos?.length > 0 && <ReclamosDelChat clienteId={clienteId} reclamos={reclamos} onCambio={onReclamo} />}
-      {humano && !chat.revisionHumana && (
-        <div className="chat-revision chat-atendido" role="status">
-          <Icon name="check" />
-          <div className="chat-revision-texto">
-            <strong>Atendido</strong>
-            <span>
-              {humano.motivo || 'Pidió hablar con una persona.'}
-              {(humano.atendidaPor || humano.atendidaEn) && <> · Lo atendió {humano.atendidaPor || 'tu equipo'}{humano.atendidaEn && ` el ${humano.atendidaEn.slice(0, 17)}`}</>}
-            </span>
-          </div>
-          <button type="button" className="btn btn-sm btn-outline" onClick={volverAPendiente}><Icon name="alertTriangle" /> Volver a pendiente</button>
-        </div>
-      )}
 
-      <div className={`chat-estado-barra ${chat.botActivo ? 'on' : 'off'}`}>
-        <span className="chat-estado-texto">
-          <Icon name={chat.botActivo ? 'bot' : 'pause'} />
-          {chat.botActivo ? 'El bot está atendiendo este chat' : 'Estás atendiendo vos: el bot no responde en este chat'}
-        </span>
-        <span className="chat-leyenda" aria-label="Colores de los mensajes">
-          <span className="ley-cliente">Cliente</span>
-          <span className="ley-bot">Bot</span>
-          <span className="ley-humano">Vos / tu equipo</span>
-        </span>
-      </div>
+      {/* Lo que hay que saber antes de leer: notas apoyadas arriba de la conversación. */}
+      {hayNotas && (
+        <div className="conv-notas">
+          {botGeneralApagado && (
+            <div className="conv-nota tono-rojo">
+              <span className="conv-nota-icono"><Icon name="power" /></span>
+              <div className="conv-nota-texto">
+                <strong>El bot está apagado en general</strong>
+                <span>No responde en ningún chat, tampoco en este.</span>
+              </div>
+              <Link to={`/clientes/${clienteId}/configuracion-ia`} className="btn btn-sm btn-outline">Encenderlo</Link>
+            </div>
+          )}
+          {chat.revisionHumana && (
+            <div className="conv-nota tono-rojo" role="alert">
+              <span className="conv-nota-icono"><Icon name="headset" /></span>
+              <div className="conv-nota-texto">
+                <strong>Humano solicitado</strong>
+                <span>
+                  {chat.revisionHumanaMotivo || 'Pidió hablar con una persona.'}
+                  {chat.revisionHumanaFecha && <span className="conv-nota-fecha"> · {chat.revisionHumanaFecha}</span>}
+                </span>
+                <small>El bot le dijo que espere y quedó pausado. Respondele vos; cuando termines, reactivá el bot.</small>
+              </div>
+              <button type="button" className="btn btn-sm btn-outline" onClick={marcarAtendido}><Icon name="check" /> Marcar atendido</button>
+            </div>
+          )}
+          {reclamos?.length > 0 && <ReclamosDelChat clienteId={clienteId} reclamos={reclamos} onCambio={onReclamo} />}
+          {humano && !chat.revisionHumana && (
+            <div className="conv-nota tono-verde" role="status">
+              <span className="conv-nota-icono"><Icon name="check" /></span>
+              <div className="conv-nota-texto">
+                <strong>Atendido</strong>
+                <span>
+                  {humano.motivo || 'Pidió hablar con una persona.'}
+                  {(humano.atendidaPor || humano.atendidaEn) && <> · Lo atendió {humano.atendidaPor || 'tu equipo'}{humano.atendidaEn && ` el ${humano.atendidaEn.slice(0, 17)}`}</>}
+                </span>
+              </div>
+              <button type="button" className="btn btn-sm btn-outline" onClick={volverAPendiente}><Icon name="refresh" /> Volver a pendiente</button>
+            </div>
+          )}
+        </div>
+      )}
 
       <Hilo mensajes={chat.mensajes} miEmail={usuario.email}
             onEnsenar={(pregunta, respuesta) => setEnsenar({ pregunta, respuesta, origenUserId: chat.userId })} />
       <AprendizajeForm clienteId={clienteId} inicial={ensenar} onClose={() => setEnsenar(null)} />
 
       {!envioHabilitado ? (
-        <div className="chat-composer-off">Para responder desde acá falta configurar BOT_URL y BOT_API_TOKEN en el portal.</div>
+        <div className="conv-composer-off"><Icon name="lock" /> Para responder desde acá falta configurar BOT_URL y BOT_API_TOKEN en el portal.</div>
       ) : !chat.ventanaAbierta ? (
-        <div className="chat-composer-off"><Icon name="lock" /> Pasaron más de 24 hs desde su último mensaje: WhatsApp no deja escribirle hasta que te vuelva a escribir.</div>
+        <div className="conv-composer-off"><Icon name="lock" /> Pasaron más de 24 hs desde su último mensaje: WhatsApp no deja escribirle hasta que te vuelva a escribir.</div>
       ) : (
         <Composer base={base} chat={chat} onEnviado={onCambio} />
       )}
@@ -714,7 +797,7 @@ function NombreContacto({ base, chat, setChat, onCambio }) {
 
   if (!editando) {
     return (
-      <div className="chat-nombre">
+      <div className="conv-nombre">
         <strong>{chat.nombreVisible || chat.numero}</strong>
         <button type="button" className="icon-btn icon-btn-sm" title={chat.nombre ? 'Cambiar el nombre' : 'Ponerle un nombre'}
                 onClick={() => { setNombre(chat.nombre || ''); setEditando(true); }}>
@@ -724,7 +807,7 @@ function NombreContacto({ base, chat, setChat, onCambio }) {
     );
   }
   return (
-    <form className="chat-nombre-form" onSubmit={guardar} onKeyDown={e => { if (e.key === 'Escape') setEditando(false); }}>
+    <form className="conv-nombre-form" onSubmit={guardar} onKeyDown={e => { if (e.key === 'Escape') setEditando(false); }}>
       <input ref={input} type="text" maxLength={100} value={nombre} onChange={e => setNombre(e.target.value)}
              placeholder={chat.nombrePerfil ? `En WhatsApp: ${chat.nombrePerfil}` : 'Ej: Juan de Palermo'} aria-label="Nombre del contacto" />
       <button type="submit" className="icon-btn icon-btn-sm icon-btn-ok" title="Guardar"><Icon name="check" /></button>
@@ -780,24 +863,24 @@ function Hilo({ mensajes, miEmail, onEnsenar }) {
 
   let diaAnterior = null;
   return (
-    <div className="chat-thread-wrap">
-      <div className="chat-thread" ref={ref} onScroll={alScrollear}>
+    <div className="conv-hilo-wrap">
+      <div className="conv-hilo" ref={ref} onScroll={alScrollear}>
         {mensajes.map((m, i) => {
           const separador = m.dia !== diaAnterior;
           diaAnterior = m.dia;
-          const clase = m.role === 'user' ? 'burbuja-cliente' : m.enviadoPor ? 'burbuja-humano' : 'burbuja-bot';
+          const clase = m.role === 'user' ? 'msj-cliente' : m.enviadoPor ? 'msj-humano' : 'msj-bot';
           return (
             <Fragment key={m.id}>
-              {separador && <div className="chat-dia"><span>{m.dia}</span></div>}
-              <div className={`burbuja ${clase} ${m.esError ? 'burbuja-error' : ''}`}>
+              {separador && <div className="conv-dia"><span>{m.dia}</span></div>}
+              <div className={`msj ${clase} ${m.esError ? 'msj-error' : ''}`}>
                 {m.role !== 'user' && m.enviadoPor && (
-                  <span className="burbuja-autor"><Icon name="user" /> {m.enviadoPor === miEmail ? 'Vos' : m.enviadoPor}</span>
+                  <span className="msj-autor"><Icon name="user" /> {m.enviadoPor === miEmail ? 'Vos' : m.enviadoPor}</span>
                 )}
-                {m.role !== 'user' && !m.enviadoPor && <span className="burbuja-autor"><Icon name="bot" /> Bot</span>}
-                <div className="burbuja-texto">{m.content}</div>
-                <span className="burbuja-hora">
+                {m.role !== 'user' && !m.enviadoPor && <span className="msj-autor"><Icon name="bot" /> Bot</span>}
+                <div className="msj-texto">{m.content}</div>
+                <span className="msj-pie">
                   {m.role !== 'user' && m.enviadoPor && onEnsenar && (
-                    <button type="button" className="burbuja-ensenar" title="Guardar esta respuesta para que el bot la use con otros clientes"
+                    <button type="button" className="msj-ensenar" title="Guardar esta respuesta para que el bot la use con otros clientes"
                             onClick={() => onEnsenar(preguntaAntes(mensajes, i), String(m.content || '').slice(0, 1000))}>
                       <Icon name="sparkles" /> Enseñarle esto al bot
                     </button>
@@ -810,7 +893,7 @@ function Hilo({ mensajes, miEmail, onEnsenar }) {
         })}
       </div>
       {hayNuevosAbajo && (
-        <button type="button" className="chat-nuevos-abajo" onClick={bajar}>Mensajes nuevos ↓</button>
+        <button type="button" className="conv-nuevos" onClick={bajar}>Mensajes nuevos <Icon name="chevronDown" /></button>
       )}
     </div>
   );
@@ -844,7 +927,7 @@ function Composer({ base, chat, onEnviado }) {
   };
 
   return (
-    <form className="chat-composer" onSubmit={enviar}>
+    <form className="conv-composer" onSubmit={enviar}>
       <textarea
         ref={area}
         rows={1}
@@ -852,15 +935,16 @@ function Composer({ base, chat, onEnviado }) {
         value={texto}
         onChange={e => setTexto(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) enviar(e); }}
-        placeholder="Escribí tu respuesta… (Enter envía, Shift+Enter baja de línea)"
+        placeholder="Escribí tu respuesta…"
         aria-label="Tu respuesta"
       />
       <button type="submit" className="btn btn-primary" disabled={enviando || !texto.trim()}>
         {enviando ? <span className="spinner spinner-sm" /> : <Icon name="send" />} Enviar
       </button>
-      <div className="chat-composer-hint">
+      <div className="conv-composer-hint">
         {chat.botActivo && <>Al enviar, el bot se pausa en este chat para no contestar encima tuyo · </>}
         Podés escribirle por {Math.floor(chat.ventanaRestante / 60)} h {chat.ventanaRestante % 60} min más
+        <span className="conv-composer-teclas"><kbd>Enter</kbd> envía · <kbd>Shift</kbd>+<kbd>Enter</kbd> baja de línea</span>
       </div>
     </form>
   );

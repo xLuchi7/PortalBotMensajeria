@@ -73,7 +73,7 @@ export default function Articulos() {
 
   return (
     <>
-      <PageHead titulo="Artículos" sub="Tu catálogo: es lo que el bot ofrece y vende. Solo usa los artículos activos.">
+      <PageHead icono="package" titulo="Artículos" sub="Tu catálogo: es lo que el bot ofrece y vende. Solo usa los artículos activos.">
         {data && (conShopify ? (
           <button type="button" className="btn btn-accent" onClick={sync.iniciar} disabled={sync.sincronizando}><Icon name="refresh" /> Sincronizar con Shopify</button>
         ) : (

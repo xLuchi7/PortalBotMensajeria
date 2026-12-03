@@ -153,6 +153,28 @@ function paginaDe(req) {
   return Math.max(1, parseInt(req.query.page, 10) || 1);
 }
 
+// Bandejas de chats: se cargan de a 25 y, al bajar, se piden más de una vez
+// (?cantidad=50, 75…; tope 500). Sin cantidad, el paginado de siempre (?page=).
+const LOTE_BANDEJA = 25;
+function loteDe(req) {
+  const cantidad = parseInt(req.query.cantidad, 10);
+  if (!cantidad) return { page: paginaDe(req), pageSize: LOTE_BANDEJA };
+  return { page: 1, pageSize: Math.min(500, Math.max(LOTE_BANDEJA, cantidad)) };
+}
+
+// Suma a cada fila cuántos mensajes del cliente no leyó este usuario. Si falla
+// (por ejemplo, falta correr el SQL) la bandeja sale igual, sin los no leídos.
+let avisoNoLeidos = false;
+async function conNoLeidos(req, resultado) {
+  try {
+    const mapa = await chats.noLeidos(req.clienteId, req.session.usuario?.id, resultado.rows.map(r => r.userId));
+    resultado.rows.forEach(r => { r.noLeidos = mapa.get(r.userId) || 0; });
+  } catch (err) {
+    if (!avisoNoLeidos) { avisoNoLeidos = true; console.warn('[chats] No leídos no disponibles:', err.message); }
+  }
+  return resultado;
+}
+
 function texto(v, max) {
   return typeof v === 'string' ? v.slice(0, max) : '';
 }
@@ -732,7 +754,7 @@ router.get('/clientes/:clienteId/importar/:jobId/errores.xlsx', resolveClienteAc
 router.get('/clientes/:clienteId/chats', resolveClienteAccess, h(async (req, res) => {
   const [resultado, huella] = await Promise.all([
     chats.listarChats(req.clienteId, {
-      page: paginaDe(req),
+      ...loteDe(req),
       q: texto(req.query.q, 50),
       estado: req.query.estado,
       bot: req.query.bot,
@@ -740,6 +762,7 @@ router.get('/clientes/:clienteId/chats', resolveClienteAccess, h(async (req, res
     huellaDe(req.clienteId),
   ]);
   res.set('Cache-Control', 'no-store');
+  await conNoLeidos(req, resultado);
   res.json({ ...resultado, huella, estados: chats.ESTADOS, envioHabilitado: bot.envioHabilitado() });
 }));
 
@@ -750,9 +773,12 @@ router.get('/clientes/:clienteId/chats/novedades', resolveClienteAccess, h(async
 }));
 
 router.get('/clientes/:clienteId/chats/:userId', resolveClienteAccess, h(async (req, res) => {
-  const chat = await chats.obtenerChat(req.clienteId, String(req.params.userId).slice(0, 100));
+  const userId = String(req.params.userId).slice(0, 100);
+  const chat = await chats.obtenerChat(req.clienteId, userId);
   res.set('Cache-Control', 'no-store');
   if (!chat) return falla(res, 404, 'Chat No Encontrado');
+  // Leerlo lo marca leído para este usuario (si falla, el chat se muestra igual).
+  await chats.marcarVisto(req.clienteId, req.session.usuario?.id, userId).catch(() => {});
   res.json({ chat });
 }));
 
@@ -823,10 +849,11 @@ router.get('/clientes/:clienteId/escalamientos', resolveClienteAccess, h(async (
 // El estado de cada reclamo se cambia con POST .../escalamientos/:id/estado.
 router.get('/clientes/:clienteId/reclamos-bandeja', resolveClienteAccess, h(async (req, res) => {
   const [resultado, huella] = await Promise.all([
-    chats.listarReclamosBandeja(req.clienteId, { page: paginaDe(req), estado: req.query.estado, q: texto(req.query.q, 50) }),
+    chats.listarReclamosBandeja(req.clienteId, { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50) }),
     huellaDe(req.clienteId),
   ]);
   res.set('Cache-Control', 'no-store');
+  await conNoLeidos(req, resultado);
   res.json({ ...resultado, huella, envioHabilitado: bot.envioHabilitado() });
 }));
 
@@ -848,10 +875,11 @@ router.post('/clientes/:clienteId/escalamientos/:id/estado', resolveClienteAcces
 
 router.get('/clientes/:clienteId/humano-solicitado', resolveClienteAccess, h(async (req, res) => {
   const [resultado, huella] = await Promise.all([
-    chats.listarHumanoSolicitado(req.clienteId, { page: paginaDe(req), estado: req.query.estado, q: texto(req.query.q, 50) }),
+    chats.listarHumanoSolicitado(req.clienteId, { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50) }),
     huellaDe(req.clienteId),
   ]);
   res.set('Cache-Control', 'no-store');
+  await conNoLeidos(req, resultado);
   res.json({ ...resultado, huella, envioHabilitado: bot.envioHabilitado() });
 }));
 
@@ -1288,8 +1316,22 @@ router.post('/clientes/:clienteId/mercadopago/desconectar', resolveClienteAccess
 
 // ── Consultas ───────────────────────────────────────────────────────────────
 
+// ?dias=7|30|90|0 (0 = todo). La actividad además filtra por ?tipo y ?q.
+const diasConsultas = req => (req.query.dias === undefined ? 30 : parseInt(req.query.dias, 10) || 0);
+
+router.get('/clientes/:clienteId/consultas/resumen', resolveClienteAccess, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await consultas.resumen(req.clienteId, diasConsultas(req)));
+}));
+
 router.get('/clientes/:clienteId/consultas', resolveClienteAccess, h(async (req, res) => {
-  res.json(await consultas.listarConsultas(req.clienteId, paginaDe(req)));
+  res.set('Cache-Control', 'no-store');
+  res.json(await consultas.actividad(req.clienteId, {
+    dias: diasConsultas(req),
+    tipo: req.query.tipo,
+    q: texto(req.query.q, 50),
+    page: paginaDe(req),
+  }));
 }));
 
 // ── Integraciones (Shopify) ─────────────────────────────────────────────────

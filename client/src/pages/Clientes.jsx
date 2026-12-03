@@ -30,7 +30,7 @@ export default function Clientes() {
 
   return (
     <>
-      <PageHead titulo="Clientes" sub="Los negocios que usan el bot. Entrá a cualquiera para ver sus chats, pedidos y configuración.">
+      <PageHead icono="store" titulo="Clientes" sub="Los negocios que usan el bot. Entrá a cualquiera para ver sus chats, pedidos y configuración.">
         <Link to="/clientes/nuevo" className="btn btn-primary"><Icon name="plus" /> Nuevo cliente</Link>
       </PageHead>
 

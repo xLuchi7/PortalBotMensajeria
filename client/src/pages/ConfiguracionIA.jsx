@@ -57,7 +57,7 @@ export default function ConfiguracionIA() {
 
   return (
     <>
-      <PageHead titulo="Configuración IA" sub="Prendé o apagá el bot, contale cómo es tu negocio y enseñale qué responder para que conteste como vos." />
+      <PageHead icono="sparkles" titulo="Configuración IA" sub="Prendé o apagá el bot, contale cómo es tu negocio y enseñale qué responder para que conteste como vos." />
 
       <section className="seccion">
         <h2 className="seccion-titulo"><Icon name="power" /> Estado del bot</h2>

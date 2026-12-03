@@ -98,7 +98,7 @@ export default function PedidosShopify() {
 
   return (
     <>
-      <PageHead titulo="Pedidos Shopify" sub="Todas las ventas de tu tienda, de cualquier canal. Se actualiza solo cada hora.">
+      <PageHead icono="receipt" titulo="Pedidos Shopify" sub="Todas las ventas de tu tienda, de cualquier canal. Se actualiza solo cada hora.">
         {data?.conectado && (
           <button type="button" className="btn btn-outline" onClick={actualizar} disabled={actualizando}>
             <Icon name="refresh" /> {actualizando ? 'Actualizando…' : 'Actualizar ahora'}

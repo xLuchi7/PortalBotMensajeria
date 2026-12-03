@@ -46,7 +46,7 @@ export default function Logs() {
 
   return (
     <>
-      <PageHead titulo="Logs" sub={`Todo lo que pasa en el bot y en el portal, en hora de Argentina. Se guardan ${data?.diasRetencion ?? 7} días y después se borran solos.`}>
+      <PageHead icono="terminal" titulo="Logs" sub={`Todo lo que pasa en el bot y en el portal, en hora de Argentina. Se guardan ${data?.diasRetencion ?? 7} días y después se borran solos.`}>
         <button type="button" className="btn btn-outline" onClick={reload} disabled={loading}><Icon name="refresh" /> Actualizar</button>
       </PageHead>
 

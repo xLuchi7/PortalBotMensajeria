@@ -1,25 +1,32 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Icon from './Icon.jsx';
 import { numero } from '../lib/format.js';
 
 // Piezas chicas que se repiten en todas las páginas.
 
-// Título de la pestaña del navegador.
+// Título de la pestaña del navegador: "Ryu Hub | Pantalla".
+export const tituloPagina = titulo => (titulo ? `Ryu Hub | ${titulo}` : 'Ryu Hub');
+
 export function useTitulo(titulo) {
-  useEffect(() => { document.title = titulo ? `${titulo} — Portal de Clientes` : 'Portal de Clientes'; }, [titulo]);
+  useEffect(() => { document.title = tituloPagina(titulo); }, [titulo]);
 }
 
 export function paginaDe(params) {
   return Math.max(1, parseInt(params.get('page'), 10) || 1);
 }
 
-export function PageHead({ titulo, sub, children }) {
+// Encabezado de cada pantalla: el sello con el ícono de la sección (el mismo
+// del menú), el título y la bajada, con la estela de oro abajo. `icono` va siempre.
+export function PageHead({ titulo, sub, icono, className = '', children }) {
   return (
-    <div className="page-head">
-      <div>
-        <h1>{titulo}</h1>
-        {sub && <p className="page-sub">{sub}</p>}
+    <div className={`page-head ${className}`}>
+      <div className="page-head-titulo">
+        {icono && <span className="page-sello" aria-hidden="true"><Icon name={icono} /></span>}
+        <div>
+          <h1>{titulo}</h1>
+          {sub && <p className="page-sub">{sub}</p>}
+        </div>
       </div>
       {children && <div className="page-actions">{children}</div>}
     </div>
@@ -61,6 +68,23 @@ export function Empty({ icono, titulo, children }) {
   );
 }
 
+// Cargando, con la marca: el dragón en sombra y una luz que lo recorre de la cola
+// a la cabeza; al llegar se le enciende el ojo. Va donde antes había una ruedita;
+// si se sabe qué forma tiene lo que viene (tablas, listas), mejor un esqueleto.
+// `chico`: en línea con el texto. `grande`: pantalla entera.
+export function CargaRyu({ texto, chico = false, grande = false, className = '' }) {
+  return (
+    <span className={`carga-ryu ${chico ? 'is-chico' : ''} ${grande ? 'is-grande' : ''} ${className}`} role="status">
+      <span className="carga-ryu-dragon" aria-hidden="true">
+        <img src="/brand/ryu-dragon-medio.svg" alt="" />
+        <img className="carga-ryu-luz" src="/brand/ryu-dragon-medio.svg" alt="" />
+        <span className="carga-ryu-ojo" />
+      </span>
+      {texto ? <span className="carga-ryu-texto">{texto}</span> : <span className="sr-only">Cargando…</span>}
+    </span>
+  );
+}
+
 // Filas grises mientras carga la primera vez (en vez de una pantalla en blanco).
 export function TablaCargando({ filas = 6, columnas = 5 }) {
   return (
@@ -80,25 +104,121 @@ export function TablaCargando({ filas = 6, columnas = 5 }) {
   );
 }
 
-export function ErrorCarga({ error, onReintentar }) {
+// Mensajes genéricos de api.js: no suman nada como detalle.
+const GENERICOS = ['Ocurrió Un Error, Probá De Nuevo', 'Sin Conexión Con El Servidor, Probá De Nuevo'];
+
+function tipoDeError(status) {
+  if (status === 0) return {
+    clase: 'offline', icono: 'wifiOff', marca: 'Sin conexión', titulo: 'Se cortó la conexión',
+    texto: 'No pudimos hablar con el servidor. Revisá tu internet: apenas vuelva, reintentamos solo.',
+  };
+  if (status === 403) return {
+    clase: 'permiso', icono: 'lock', marca: 'Sin permiso', titulo: 'No tenés acceso a esto',
+    texto: 'Tu usuario no tiene permiso para ver esta parte. Si te parece un error, pedile acceso a quien administra el portal.',
+  };
+  if (status === 404) return {
+    clase: 'falta', icono: 'search', marca: 'No encontrado', titulo: 'No encontramos lo que buscás',
+    texto: 'Puede que lo hayan borrado o que el link esté mal.',
+  };
+  if (status >= 500) return {
+    clase: 'servidor', icono: 'alertTriangle', marca: `Error ${status}`, titulo: 'No pudimos cargar esto',
+    texto: 'Algo falló de nuestro lado. Probá de nuevo en unos segundos; si sigue pasando, avisanos.',
+  };
+  return {
+    clase: 'servidor', icono: 'alertTriangle', marca: status ? `Error ${status}` : 'Error', titulo: 'No pudimos cargar esto',
+    texto: 'Probá de nuevo en unos segundos.',
+  };
+}
+
+// Estado de error de una carga: dentro de una .card se integra; suelto (formularios,
+// modales, secciones) arma su propio panel. Se achica solo según el ancho que tenga.
+export function ErrorCarga({ error, onReintentar, compacto = false }) {
+  const status = error?.status ?? 500;
+  const t = tipoDeError(status);
+  const detalle = error?.message && !GENERICOS.includes(error.message) ? error.message : null;
+
+  // Sin conexión: cuando el navegador vuelve a estar online, reintenta solo.
+  useEffect(() => {
+    if (status !== 0 || !onReintentar) return undefined;
+    window.addEventListener('online', onReintentar);
+    return () => window.removeEventListener('online', onReintentar);
+  }, [status, onReintentar]);
+
+  const reintentable = onReintentar && status !== 403 && status !== 404;
   return (
-    <div className="empty-state">
-      <Icon name="alertTriangle" />
-      <h3>No pudimos cargar esto</h3>
-      <p>{error?.message || 'Ocurrió un error.'}</p>
-      {onReintentar && <button type="button" className="btn btn-outline" onClick={onReintentar}><Icon name="refresh" /> Reintentar</button>}
+    <div className={`error-carga is-${t.clase} ${compacto ? 'is-franja' : ''}`} role="alert">
+      <div className="error-carga-cuerpo">
+        <span className="error-carga-sello"><Icon name={t.icono} /></span>
+        <span className="error-carga-marca">{t.marca}</span>
+        <h3>{t.titulo}</h3>
+        <p>{t.texto}</p>
+        {detalle && <p className="error-carga-detalle"><Icon name="info" /> <span>{detalle}</span></p>}
+        <div className="error-carga-acciones">
+          {reintentable && <button type="button" className="btn btn-primary" onClick={onReintentar}><Icon name="refresh" /> Reintentar</button>}
+          {!reintentable && <Link to="/" className="btn btn-primary"><Icon name="home" /> Ir al inicio</Link>}
+          {status === 0 && <button type="button" className="btn btn-outline" onClick={() => window.location.reload()}>Recargar la página</button>}
+        </div>
+      </div>
     </div>
   );
 }
 
-// Paginado con ?page= en la URL (conserva el resto de los parámetros).
-export function Pagination({ page, totalPages, compacto = false }) {
+// Números a mostrar: siempre 7 lugares (si hay más de 7 páginas), así las flechas
+// no saltan de lugar al avanzar. '…' marca un hueco.
+function ventanaDe(actual, total) {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  if (actual <= 4) return [1, 2, 3, 4, 5, '…', total];
+  if (actual >= total - 3) return [1, '…', total - 4, total - 3, total - 2, total - 1, total];
+  return [1, '…', actual - 1, actual, actual + 1, '…', total];
+}
+
+// "5 / 11" del paginador angosto: al tocarlo se escribe la página a la que ir.
+function SaltoPagina({ actual, totalPages, onIr }) {
+  const [editando, setEditando] = useState(false);
+  const [valor, setValor] = useState('');
+  const input = useRef(null);
+  useEffect(() => { if (editando) input.current?.select(); }, [editando]);
+  const confirmar = () => {
+    const n = parseInt(valor, 10);
+    setEditando(false);
+    if (n >= 1 && n <= totalPages && n !== actual) onIr(n);
+  };
+  if (editando) {
+    return (
+      <span className="paginador-salto is-editando">
+        <input ref={input} type="text" inputMode="numeric" aria-label={`Ir a la página (1 a ${totalPages})`}
+               value={valor} onChange={e => setValor(e.target.value.replace(/\D/g, '').slice(0, 4))}
+               onBlur={confirmar}
+               onKeyDown={e => {
+                 if (e.key === 'Enter') { e.preventDefault(); confirmar(); }
+                 if (e.key === 'Escape') setEditando(false);
+               }} />
+        <span className="paginador-salto-de">/ {totalPages}</span>
+      </span>
+    );
+  }
+  return (
+    <button type="button" className="paginador-salto" title="Ir a una página"
+            onClick={() => { setValor(String(actual)); setEditando(true); }}>
+      <strong key={actual}>{actual}</strong>
+      <span className="paginador-salto-de">/ {totalPages}</span>
+    </button>
+  );
+}
+
+// Paginado con ?page= en la URL (conserva el resto de los parámetros). Al cambiar
+// de página sube al principio; con `ancla` (un ref), al principio de ese bloque.
+// Con `total` y `pageSize` muestra "41–60 de 214" (y `unidad`, ej. "consultas").
+// Se acomoda al ancho de su bloque (container query): números en uno ancho,
+// "‹ 5 / 11 ›" en uno angosto.
+export function Pagination({ page, totalPages, total, pageSize, unidad, ancla }) {
   const [params, setParams] = useSearchParams();
   const ir = (p, { scroll = true } = {}) => {
     const nuevos = new URLSearchParams(params);
     if (p > 1) nuevos.set('page', p); else nuevos.delete('page');
     setParams(nuevos, { replace: !scroll });
-    if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (scroll && ancla?.current) ancla.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   // Página que quedó más allá del final (ej. se atendieron los chats de la última
   // página): se vuelve sola a la última que existe, en vez de quedar vacía y sin paginador.
@@ -107,16 +227,43 @@ export function Pagination({ page, totalPages, compacto = false }) {
     if (pasada) ir(Math.max(1, totalPages), { scroll: false });
   }, [pasada]); // eslint-disable-line react-hooks/exhaustive-deps
   if (totalPages <= 1 || pasada) return null;
+  // La pedida se marca enseguida, sin esperar a que lleguen los datos.
+  const actual = Math.min(Math.max(1, paginaDe(params)), totalPages);
+  const mil = n => n.toLocaleString('es-AR');
+  const rango = total > 0 && pageSize > 0 && (
+    <p className="paginador-rango">
+      <strong>{mil((page - 1) * pageSize + 1)}–{mil(Math.min(page * pageSize, total))}</strong>
+      {' '}de {mil(total)}{unidad ? ` ${unidad}` : ''}
+    </p>
+  );
   return (
-    <div className={compacto ? 'inbox-pagination' : 'pagination'}>
-      <button type="button" className="btn btn-outline" disabled={page <= 1} onClick={() => ir(page - 1)}>
-        &larr;{compacto ? '' : ' Anterior'}
-      </button>
-      <span className="pagination-info">{compacto ? `${page} / ${totalPages}` : `Página ${page} de ${totalPages}`}</span>
-      <button type="button" className="btn btn-outline" disabled={page >= totalPages} onClick={() => ir(page + 1)}>
-        {compacto ? '' : 'Siguiente '}&rarr;
-      </button>
-    </div>
+    <nav className="paginador" aria-label="Paginado">
+      <div className="paginador-in">
+        {rango}
+        <div className="paginador-control">
+          <button type="button" className="paginador-flecha" title="Anterior" disabled={actual <= 1} onClick={() => ir(actual - 1)}>
+            <Icon name="chevronLeft" />
+          </button>
+          <ol className="paginador-numeros">
+            {ventanaDe(actual, totalPages).map((n, i) => (
+              <li key={n === '…' ? `h${i}` : n}>
+                {n === '…' ? <span className="paginador-hueco" aria-hidden="true">…</span> : (
+                  <button type="button" className={`paginador-num${n === actual ? ' is-actual' : ''}`}
+                          aria-current={n === actual ? 'page' : undefined} aria-label={`Página ${n}`}
+                          onClick={() => n !== actual && ir(n)}>
+                    {n}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+          <SaltoPagina actual={actual} totalPages={totalPages} onIr={ir} />
+          <button type="button" className="paginador-flecha" title="Siguiente" disabled={actual >= totalPages} onClick={() => ir(actual + 1)}>
+            <Icon name="chevronRight" />
+          </button>
+        </div>
+      </div>
+    </nav>
   );
 }
 

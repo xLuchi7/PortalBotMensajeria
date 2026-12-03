@@ -53,7 +53,7 @@ export default function VentasBot() {
 
   return (
     <>
-      <PageHead titulo="Ventas del Bot" sub="Lo que vendió tu asistente por WhatsApp: carritos que armó él solo y que el cliente pagó en tu tienda." />
+      <PageHead icono="tagSparkle" titulo="Ventas del Bot" sub="Lo que vendió tu asistente por WhatsApp: carritos que armó él solo y que el cliente pagó en tu tienda." />
       <PageHelp titulo="¿Qué cuenta como venta?">
         <p>Cuando un cliente decide qué quiere por WhatsApp, el bot le manda un link a tu tienda de Shopify con el carrito <strong>ya armado</strong>. Ahí completa sus datos de envío y paga, sin tener que buscar los productos.</p>
         <p>Cada link queda acá como <strong>Sin comprar</strong>: es una <strong>intención de compra</strong>, alguien que llegó a armar el carrito con el bot. Cuando la persona compra, Shopify nos avisa y pasa a <strong>Pago pendiente</strong> o directo a <strong>Venta pagada</strong>. <strong>Solo las pagadas cuentan como venta del bot.</strong> Si cancelás la orden en Shopify, acá queda <strong>Cancelado</strong>.</p>

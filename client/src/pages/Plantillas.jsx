@@ -117,7 +117,7 @@ export default function Plantillas() {
 
   return (
     <>
-      <PageHead titulo="Plantillas de WhatsApp" sub="Los mensajes que tu negocio puede mandar primero, por ejemplo una promo o un aviso de compra. Meta las revisa antes de que se puedan usar.">
+      <PageHead icono="fileText" titulo="Plantillas de WhatsApp" sub="Los mensajes que tu negocio puede mandar primero, por ejemplo una promo o un aviso de compra. Meta las revisa antes de que se puedan usar.">
         {data?.conectado && (
           <>
             <button type="button" className="btn btn-outline" onClick={reload} disabled={loading}><Icon name="refresh" /> Actualizar</button>

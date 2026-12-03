@@ -21,10 +21,10 @@ export default function Clientes() {
   const navigate = useNavigate();
   const [invitacion, setInvitacion] = useState(null);
 
-  // Entrar a un negocio: queda elegido en la sesión y se va a su Inicio (/inicio, sin id en la URL).
+  // Entrar a un negocio: queda elegido en la sesión y se va a su Dashboard (/dashboard, sin id en la URL).
   const entrar = async (c, e) => {
     e?.preventDefault();
-    try { await elegirCliente(c.id); navigate('/inicio'); } catch (err) { avisar(err); }
+    try { await elegirCliente(c.id); navigate('/dashboard'); } catch (err) { avisar(err); }
   };
 
   // Manda (o vuelve a mandar) el mail para que el dueño active su cuenta o
@@ -53,7 +53,7 @@ export default function Clientes() {
 
   return (
     <>
-      <PageHead titulo="Clientes" sub="Los negocios que usan el bot. Entrá a cualquiera para ver sus chats, pedidos y configuración.">
+      <PageHead icono="store" titulo="Clientes" sub="Los negocios que usan el bot. Entrá a cualquiera para ver sus chats, pedidos y configuración.">
         <Link to="/admin/clientes/nuevo" className="btn btn-primary"><Icon name="plus" /> Nuevo cliente</Link>
       </PageHead>
 
@@ -77,7 +77,7 @@ export default function Clientes() {
                     {data.rows.map(c => (
                       <tr key={c.id} className={!c.activo ? 'row-inactive' : ''}>
                         <td>
-                          <Link to="/inicio" onClick={e => entrar(c, e)} className="cell-cliente">
+                          <Link to="/dashboard" onClick={e => entrar(c, e)} className="cell-cliente">
                             <span className="avatar avatar-sm">{iniciales(c.razonSocial)}</span><strong>{c.razonSocial}</strong>
                           </Link>
                         </td>

@@ -23,7 +23,7 @@ export default function Usuarios() {
 
   return (
     <>
-      <PageHead titulo="Usuarios" sub={<>Quién puede entrar al portal. Un usuario <strong>Cliente</strong> solo ve su negocio; un <strong>Admin</strong> ve todos.</>}>
+      <PageHead icono="users" titulo="Usuarios" sub={<>Quién puede entrar al portal. Un usuario <strong>Cliente</strong> solo ve su negocio; un <strong>Admin</strong> ve todos.</>}>
         <Link to="/admin/usuarios/nuevo" className="btn btn-primary"><Icon name="plus" /> Nuevo usuario</Link>
       </PageHead>
 

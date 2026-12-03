@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import Form from '../components/Form.jsx';
 import Guardian from '../components/Guardian.jsx';
+import { CargaRyu } from '../components/ui.jsx';
 import { inicioDe, useAuth } from '../lib/auth.jsx';
 
 // Fondo: laca negra con el dibujo de olas japonesas (seigaiha) casi apagado (CSS)
@@ -295,7 +296,7 @@ export default function Login() {
   // En el celular no se enfoca solo: el teclado taparía la pantalla de entrada.
   const [enfocar] = useState(() => window.matchMedia('(min-width: 761px)').matches);
 
-  useEffect(() => { document.title = 'Ingresar — Ryu Hub'; }, []);
+  useEffect(() => { document.title = 'Ryu Hub | Ingresar'; }, []);
   // La pantalla ya es oscura: avisarlo en <html> para que el modo oscuro forzado de
   // algunos navegadores de celular no la repinte (el resto del portal todavía es claro).
   useEffect(() => {
@@ -356,7 +357,7 @@ export default function Login() {
       </div>
 
       <section className="login-heroe">
-        <Guardian className="login-guardian" reaccionRef={guardianRef} alerta={!!error} />
+        <Guardian className="login-guardian" reaccionRef={guardianRef} alerta={!!error} ingresando={enviando} />
         <p className="login-bienvenida">
           Todo tu negocio,<br />
           <span>en una sola mirada.</span>
@@ -408,7 +409,7 @@ export default function Login() {
             <div className="login-mayusculas"><Icon name="arrowUp" /> Bloq Mayús está activado</div>
           )}
           <button type="submit" className="btn login-btn" disabled={enviando}>
-            {enviando ? <><span className="spinner spinner-sm" /> Ingresando…</> : <>Ingresar <Icon name="arrowLeft" className="login-btn-flecha" /></>}
+            {enviando ? <CargaRyu chico texto="Ingresando…" className="carga-ryu-en-oro" /> : <>Ingresar <Icon name="arrowLeft" className="login-btn-flecha" /></>}
           </button>
         </Form>
 

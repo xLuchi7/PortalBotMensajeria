@@ -37,8 +37,8 @@ const ok = (n, c, x = '') => { console.log(`${c ? 'OK  ' : 'FAIL'} ${n}${c ? '' 
   // Entrar a Cliente 1 desde la lista
   const botones = await page.$$('button.btn-accent');
   await botones[0].click();
-  await page.waitForFunction(() => location.pathname === '/inicio', { timeout: 5000 }).catch(() => {});
-  ok('Entrar → /inicio', ruta() === '/inicio', ruta());
+  await page.waitForFunction(() => location.pathname === '/dashboard', { timeout: 5000 }).catch(() => {});
+  ok('Entrar → /dashboard', ruta() === '/dashboard', ruta());
   await new Promise(r => setTimeout(r, 600));
   ok('muestra nombre del cliente', (await texto()).includes('Cliente de Prueba'));
   await page.screenshot({ path: 'shots/02-inicio.png' });
@@ -107,7 +107,7 @@ const ok = (n, c, x = '') => { console.log(`${c ? 'OK  ' : 'FAIL'} ${n}${c ? '' 
   ok('bienvenida con nombre del negocio', (await texto()).includes('Kiosco Ejemplo'));
   await page.screenshot({ path: 'shots/07-bienvenida-nuevo.png', fullPage: true });
   await ir('/inicio');
-  ok('inicio muestra tarjeta de primeros pasos', Boolean(await page.$('.tarjeta-pasos')));
+  ok('/inicio → dashboard con tarjeta de primeros pasos', Boolean(await page.$('.tarjeta-pasos')));
   await ir('/admin/clientes');
   ok('cliente no entra a /admin', !ruta().startsWith('/admin'), ruta());
   await ir('/clientes/1/chats');
@@ -133,7 +133,7 @@ const ok = (n, c, x = '') => { console.log(`${c ? 'OK  ' : 'FAIL'} ${n}${c ? '' 
   // Cliente normal
   await login('cliente@test.com', 'cliente');
   await ir('/');
-  ok('cliente → /inicio', ruta() === '/inicio', ruta());
+  ok('cliente → /dashboard', ruta() === '/dashboard', ruta());
   await ir('/clientes/1/integraciones');
   ok('cliente con link viejo propio → /integraciones', ruta() === '/integraciones', ruta());
 

@@ -9,7 +9,6 @@ import Clientes from './pages/Clientes.jsx';
 import ClienteForm from './pages/ClienteForm.jsx';
 import Usuarios from './pages/Usuarios.jsx';
 import UsuarioForm from './pages/UsuarioForm.jsx';
-import InicioCliente from './pages/Inicio.jsx';
 import Bienvenida from './pages/Bienvenida.jsx';
 import Chats from './pages/Chats.jsx';
 import Consultas from './pages/Consultas.jsx';
@@ -30,9 +29,10 @@ import Campanias from './pages/Campanias.jsx';
 import Logs from './pages/Logs.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import NoEncontrada from './pages/NoEncontrada.jsx';
+import { CargaRyu } from './components/ui.jsx';
 
 function PantallaCarga() {
-  return <div className="pantalla-carga"><span className="spinner" /></div>;
+  return <div className="pantalla-carga"><CargaRyu grande /></div>;
 }
 
 // Páginas que requieren estar logueado (y, si `admin`, ser admin).
@@ -75,7 +75,7 @@ function RedirLegado() {
 
   if (fallo || (!esAdmin && id !== usuario.clienteId)) return <Navigate to="/" replace />;
   if (!listo) return <PantallaCarga />;
-  const destino = (params['*'] || '').replace(/^mensajes\b/, 'chats') || 'inicio';
+  const destino = (params['*'] || '').replace(/^mensajes\b/, 'chats').replace(/^inicio\b/, 'dashboard') || 'dashboard';
   return <Navigate to={`/${destino}${search}${hash}`} replace />;
 }
 
@@ -120,7 +120,8 @@ export default function App() {
         <Route path="admin/logs" element={admin(<Logs />)} />
 
         {/* El negocio: sin el Cliente en la URL. */}
-        <Route path="inicio" element={negocio(<InicioCliente />)} />
+        {/* Inicio y Dashboard son una sola pantalla: los links viejos siguen andando. */}
+        <Route path="inicio" element={<Navigate to="/dashboard" replace />} />
         <Route path="bienvenida" element={negocio(<Bienvenida />)} />
         <Route path="dashboard" element={negocio(<Dashboard />)} />
         <Route path="chats" element={negocio(<Chats key="chats" />)} />

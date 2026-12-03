@@ -70,7 +70,7 @@ export default function Bienvenida() {
 
   return (
     <div className="bienvenida">
-      <PageHead
+      <PageHead icono="sparkles"
         titulo={`¡Hola${cliente?.razonSocial ? `, ${cliente.razonSocial}` : ''}!`}
         sub="Dejá tu asistente andando en unos minutos. Cada paso se hace con un click y lo podés cambiar cuando quieras."
       />
@@ -107,12 +107,12 @@ export default function Bienvenida() {
         })}
       </ol>
 
-      <p className="bienvenida-pie"><Link to="/inicio">Ir al Inicio</Link> · Esta guía queda en el Inicio hasta que completes los pasos.</p>
+      <p className="bienvenida-pie"><Link to="/dashboard">Ir al Dashboard</Link> · Esta guía queda en el Dashboard hasta que completes los pasos.</p>
     </div>
   );
 }
 
-// Tarjeta para Inicio mientras falten pasos.
+// Tarjeta para el Dashboard mientras falten pasos.
 export function TarjetaPrimerosPasos({ clienteId }) {
   const { data } = useApi(`/clientes/${clienteId}/onboarding`);
   if (!data || data.completos >= data.total) return null;

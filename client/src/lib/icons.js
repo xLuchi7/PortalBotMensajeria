@@ -2,6 +2,12 @@ function wrap(inner) {
   return `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 }
 
+// Relleno suave (duotono) de los íconos del menú: va debajo del trazo y se
+// intensifica cuando el ítem está activo (.icon .duo en styles.css).
+function duo(el) {
+  return el.replace(/^<(\w+)/, '<$1 class="duo" fill="currentColor" stroke="none" opacity="0.16"');
+}
+
 export default {
   image: wrap('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>'),
 
@@ -12,7 +18,8 @@ export default {
   ),
 
   truck: wrap(
-    '<rect x="1" y="6" width="13" height="11"/><path d="M14 10h4l3.5 3.5V17H14Z"/><circle cx="6" cy="19.5" r="1.7"/><circle cx="18" cy="19.5" r="1.7"/>'
+    duo('<path d="M4.5 5H12a2 2 0 0 1 2 2v10H3.5a1 1 0 0 1-1-1V7a2 2 0 0 1 2-2Z"/>') +
+    '<path d="M14 17V7a2 2 0 0 0-2-2H4.5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1H5"/><path d="M15 17H9"/><path d="M19 17h1.5a1 1 0 0 0 1-1v-3.3a1 1 0 0 0-.2-.6l-2.6-3.5a1.5 1.5 0 0 0-1.2-.6H14"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>'
   ),
 
   briefcase: wrap(
@@ -20,6 +27,7 @@ export default {
   ),
 
   users: wrap(
+    duo('<circle cx="9" cy="8" r="3.3"/>') +
     '<circle cx="9" cy="8" r="3.3"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><circle cx="17.5" cy="8.8" r="2.7"/><path d="M15.8 13.7c2.7.6 4.7 3 4.7 6.3"/>'
   ),
 
@@ -49,19 +57,22 @@ export default {
   ),
 
   bot: wrap(
-    '<rect x="4" y="8" width="16" height="12" rx="2"/><circle cx="9" cy="14" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="14" r="1.2" fill="currentColor" stroke="none"/><line x1="12" y1="8" x2="12" y2="4"/><circle cx="12" cy="3" r="1" fill="currentColor" stroke="none"/><line x1="1" y1="13" x2="4" y2="13"/><line x1="20" y1="13" x2="23" y2="13"/>'
+    duo('<rect x="4" y="7.5" width="16" height="12" rx="3.5"/>') +
+    '<rect x="4" y="7.5" width="16" height="12" rx="3.5"/><path d="M12 7.5V5"/><circle cx="12" cy="3.6" r="1.2" fill="currentColor" stroke="none"/><path d="M9 12.5v1.5M15 12.5v1.5"/><path d="M2 12.5v2.5M22 12.5v2.5"/>'
   ),
 
   refresh: wrap('<path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 9 8 9"/>'),
 
   package: wrap(
-    '<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="M3 8l9 5 9-5"/><line x1="12" y1="13" x2="12" y2="21"/>'
+    duo('<path d="M3.5 7.5 12 12v9l-8.5-4.5Z"/>') +
+    '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5Z"/><path d="M3.5 7.5 12 12l8.5-4.5"/><path d="M12 12v9"/><path d="m7.75 5.25 8.5 4.5"/>'
   ),
 
   save: wrap(
     '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/>'
   ),
 
+  wifiOff: wrap('<line x1="2" y1="2" x2="22" y2="22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 13a10 10 0 0 1 5.24-2.76"/><line x1="12" y1="20" x2="12.01" y2="20"/>'),
   search: wrap('<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/>'),
 
   upload: wrap(
@@ -85,13 +96,22 @@ export default {
   x: wrap('<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>'),
 
   plug: wrap(
-    '<path d="M9 2v5"/><path d="M15 2v5"/><path d="M6 7h12v4a6 6 0 0 1-12 0Z"/><path d="M12 17v5"/>'
+    duo('<path d="M6 7.5h12V11a6 6 0 0 1-12 0Z"/>') +
+    '<path d="M9 7.5V3"/><path d="M15 7.5V3"/><path d="M6 7.5h12V11a6 6 0 0 1-12 0Z"/><path d="M12 17v4.5"/>'
   ),
 
-  shoppingCart: wrap('<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3h2.6l2.4 11.4a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2L21.5 7H6.1"/>'),
+  shoppingCart: wrap(duo('<path d="M6.3 7.5h14.2l-1.7 6.6a1.5 1.5 0 0 1-1.4 1.1H9.1a1.5 1.5 0 0 1-1.5-1.2Z"/>') + '<path d="M2.5 3.5h2.2a1 1 0 0 1 1 .8L7.6 14a1.5 1.5 0 0 0 1.5 1.2h8.3a1.5 1.5 0 0 0 1.4-1.1l1.7-6.6H6.3"/><circle cx="9.5" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/>'),
+
+  // Pedidos: ticket de la orden con el borde de abajo cortado (no confundir con
+  // truck, que es Envíos, ni con shoppingBag, que es la tienda).
+  receipt: wrap(
+    duo('<path d="M6 2.75h12a1 1 0 0 1 1 1V21l-2.33-1.5L14.33 21 12 19.5 9.67 21 7.33 19.5 5 21V3.75a1 1 0 0 1 1-1Z"/>') +
+    '<path d="M6 2.75h12a1 1 0 0 1 1 1V21l-2.33-1.5L14.33 21 12 19.5 9.67 21 7.33 19.5 5 21V3.75a1 1 0 0 1 1-1Z"/><path d="M8.75 7.5h6.5"/><path d="M8.75 11h6.5"/><path d="M8.75 14.5h3.5"/>'
+  ),
 
   shoppingBag: wrap(
-    '<path d="M5 7h14l-1.2 13a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8Z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/>'
+    duo('<path d="M5.5 7.5h13l-.9 11.6a2 2 0 0 1-2 1.9H8.4a2 2 0 0 1-2-1.9Z"/>') +
+    '<path d="M5.5 7.5h13l-.9 11.6a2 2 0 0 1-2 1.9H8.4a2 2 0 0 1-2-1.9Z"/><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5"/>'
   ),
 
   externalLink: wrap(
@@ -108,7 +128,7 @@ export default {
   info: wrap('<circle cx="12" cy="12" r="9.5"/><line x1="12" y1="11" x2="12" y2="16.5"/><circle cx="12" cy="7.6" r="0.9" fill="currentColor" stroke="none"/>'),
   clock: wrap('<circle cx="12" cy="12" r="9.5"/><polyline points="12 6.5 12 12 15.5 14"/>'),
   wallet: wrap('<rect x="2.5" y="5.5" width="19" height="14" rx="2.5"/><path d="M2.5 9.5h19"/><circle cx="16.5" cy="14.5" r="1.2" fill="currentColor" stroke="none"/>'),
-  sparkles: wrap('<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8Z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8Z"/>'),
+  sparkles: wrap(duo('<path d="M10.5 3Q11.4 9.1 17.5 10 11.4 10.9 10.5 17 9.6 10.9 3.5 10 9.6 9.1 10.5 3Z"/>') + '<path d="M10.5 3Q11.4 9.1 17.5 10 11.4 10.9 10.5 17 9.6 10.9 3.5 10 9.6 9.1 10.5 3Z"/><path d="M18 15Q18.4 17.6 21 18 18.4 18.4 18 21 17.6 18.4 15 18 17.6 17.6 18 15Z"/>'),
   link: wrap('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
   send: wrap('<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/>'),
   pause: wrap('<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>'),
@@ -117,7 +137,8 @@ export default {
   arrowRight: wrap('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'),
   userPlus: wrap('<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M19 8v6M16 11h6"/>'),
   checkCircle: wrap('<circle cx="12" cy="12" r="9.5"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/>'),
-  panelLeft: wrap('<rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="9.5" y1="4" x2="9.5" y2="20"/>'),
+  // Menú lateral: la columna izquierda rellena y una flecha (.flecha) que el CSS gira.
+  panelLeft: wrap(duo('<path d="M5.5 4h4v16h-4A2.5 2.5 0 0 1 3 17.5v-11A2.5 2.5 0 0 1 5.5 4Z"/>') + '<rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="9.5" y1="4" x2="9.5" y2="20"/><path class="flecha" d="m16 9.5-2.5 2.5 2.5 2.5"/>'),
   grid: wrap('<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>'),
   moon: wrap('<path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z"/>'),
   list: wrap('<line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none"/>'),
@@ -126,4 +147,19 @@ export default {
   megaphone: wrap('<path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1Z"/><path d="M16 8.5a5 5 0 0 1 0 7"/><path d="M19 5.5a9 9 0 0 1 0 13"/>'),
   calendar: wrap('<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><line x1="3" y1="9.5" x2="21" y2="9.5"/><line x1="8" y1="2.5" x2="8" y2="6.5"/><line x1="16" y1="2.5" x2="16" y2="6.5"/>'),
   phone: wrap('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/>'),
+  bell: wrap('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
+  chevronDown: wrap('<path d="m6 9 6 6 6-6"/>'),
+  chevronLeft: wrap('<path d="m15 6-6 6 6 6"/>'),
+  chevronRight: wrap('<path d="m9 6 6 6-6 6"/>'),
+  cornerDownLeft: wrap('<path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/>'),
+  // Menú: tablero, conversaciones, atención humana, reclamos, consultas, local, consola.
+  layoutDashboard: wrap(duo('<rect x="3" y="3" width="7.5" height="9" rx="2"/>') + '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/>'),
+  messages: wrap(duo('<path d="M15 10a2 2 0 0 1-2 2H7.5L4 15V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2Z"/>') + '<path d="M15 10a2 2 0 0 1-2 2H7.5L4 15V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2Z"/><path d="M18.5 8h.5a2 2 0 0 1 2 2v11l-3.5-3H11a2 2 0 0 1-2-2v-1"/>'),
+  headset: wrap(duo('<rect x="2.75" y="12.5" width="4.25" height="6.5" rx="2"/>') + duo('<rect x="17" y="12.5" width="4.25" height="6.5" rx="2"/>') + '<path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="2.75" y="12.5" width="4.25" height="6.5" rx="2"/><rect x="17" y="12.5" width="4.25" height="6.5" rx="2"/><path d="M19.25 19v.25A2.75 2.75 0 0 1 16.5 22h-3"/>'),
+  flag: wrap(duo('<path d="M5 4.5c4-2.5 7 2.5 14 0v9c-7 2.5-10-2.5-14 0Z"/>') + '<path d="M5 21V3.5"/><path d="M5 4.5c4-2.5 7 2.5 14 0v9c-7 2.5-10-2.5-14 0"/>'),
+  messageQuestion: wrap(duo('<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.1-5.9A8.5 8.5 0 1 1 21 11.5Z"/>') + '<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.1-5.9A8.5 8.5 0 1 1 21 11.5Z"/><path d="M10.3 9.6a2.3 2.3 0 1 1 3.4 2c-.8.4-1.2 1-1.2 1.6"/><circle cx="12.5" cy="15.8" r="0.95" fill="currentColor" stroke="none"/>'),
+  store: wrap(duo('<path d="M3 9 5 3.5h14L21 9Z"/>') + '<path d="M3 9 5 3.5h14L21 9"/><path d="M3 9a2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0"/><path d="M4.5 12.5v7a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-7"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/>'),
+  terminal: wrap(duo('<rect x="3" y="4" width="18" height="16" rx="2.5"/>') + '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7.5 9.5 3 2.5-3 2.5"/><path d="M13 15h4"/>'),
+  // Ventas del bot: etiqueta de precio + chispa de IA.
+  tagSparkle: wrap(duo('<path d="M4.65 3h5.61q.88 0 1.54.66l8.14 8.14q1.1 1.1 0 2.2L14 19.94q-1.1 1.1-2.2 0L3.66 11.8Q3 11.14 3 10.26V4.65Q3 3 4.65 3Z"/>') + '<path d="M4.65 3h5.61q.88 0 1.54.66l8.14 8.14q1.1 1.1 0 2.2L14 19.94q-1.1 1.1-2.2 0L3.66 11.8Q3 11.14 3 10.26V4.65Q3 3 4.65 3Z"/><circle cx="7.6" cy="7.6" r="1.35" fill="currentColor" stroke="none"/><path d="M19 2Q19.35 4.4 21.75 4.75 19.35 5.1 19 7.5 18.65 5.1 16.25 4.75 18.65 4.4 19 2Z"/>'),
 };

@@ -56,7 +56,7 @@ export default function Tiendas() {
 
   return (
     <>
-      <PageHead titulo="Tiendanube y Mercado Libre" sub="Las ventas de tus otras tiendas en un solo lugar, y las preguntas de Mercado Libre para responder sin salir del portal." />
+      <PageHead icono="trendingUp" titulo="Tiendanube y Mercado Libre" sub="Las ventas de tus otras tiendas en un solo lugar, y las preguntas de Mercado Libre para responder sin salir del portal." />
       <PageHelp titulo="¿Cómo se actualiza?">
         <p>Cada venta nueva o cambio de estado llega solo, al momento. Igual, cada 30 minutos revisamos por si se perdió algún aviso. Los productos se suman a <Link to="/articulos">Artículos</Link> (si lo dejaste prendido en Integraciones) y el bot los ofrece por WhatsApp.</p>
         <p>Las preguntas de Mercado Libre se responden acá y se publican en tu publicación. Mercado Libre no deja poner teléfonos, mails ni links en las respuestas.</p>

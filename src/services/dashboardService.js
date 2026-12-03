@@ -359,6 +359,7 @@ function calcular(s, m, p, cfg, dias, conMp) {
     ctr: div(m.clics, m.impresiones),
     cpc: div(inversion, m.clics),
     cpm: div(inversion * 1000, m.impresiones),
+    conversionTienda: div(s.ordenes, m.clics),
     comprasMeta: m.compras,
     valorComprasMeta: m.valorCompras,
     roasMeta: div(m.valorCompras, inversion),
@@ -371,6 +372,7 @@ function calcular(s, m, p, cfg, dias, conMp) {
     devueltoMp: p.devuelto,
     comisionMpPct: div(p.costo, p.cobrado),
     ticketMp: div(p.cobrado, p.pagos),
+    partMp: div(p.cobrado, ventas),
   };
 }
 
@@ -651,5 +653,40 @@ async function detalle(clienteId, { desde, hasta, fuente }) {
   return { fuente, desde, hasta, total: cuenta?.total ?? movimientos.length, movimientos };
 }
 
-module.exports = { datos, detalle, actualizar, guardarConfig, programarSync, sincronizarOrdenes, iniciarSyncPeriodica, sincronizarMeta, sincronizarMp, diasEntre };
+// Avisos de las conexiones para la barra de arriba (todas las pantallas): liviano,
+// solo lee las tres conexiones (sin datos del período ni syncs). Los avisos que
+// dependen del período (sin costo, sin cotización, historia corta, error de la
+// copia de órdenes) los suma el Dashboard cuando está abierto.
+// accion: { tipo: 'boton', texto, modal: 'meta'|'mp'|'costos' } abre ese formulario
+// del Dashboard; { tipo: 'link', texto, ruta } navega a esa página del Cliente.
+async function avisosConexiones(clienteId) {
+  const [s, m, p] = await Promise.all([
+    shopify.obtenerConexion(clienteId),
+    metaAds.obtenerConexion(clienteId),
+    mercadoPago.obtenerConexion(clienteId),
+  ]);
+  const avisos = [];
+  if (s?.estado === 'error') {
+    avisos.push({ id: 'shopify', tipo: 'error', icono: 'shoppingBag', titulo: 'Shopify se desconectó',
+      texto: s.ultimoError || 'Volvé a conectar la tienda para seguir trayendo órdenes y productos.',
+      accion: { tipo: 'link', texto: 'Ir a Integraciones', ruta: 'integraciones' } });
+  }
+  if (m?.estado === 'error') {
+    avisos.push({ id: 'meta', tipo: 'error', icono: 'megaphone', titulo: 'Meta Ads se desconectó',
+      texto: m.ultimoError || 'No pudimos traer el gasto en anuncios.', accion: { tipo: 'boton', texto: 'Reconectar', modal: 'meta' } });
+  } else {
+    const expira = horaArgentinaAUtc(m?.tokenExpira);
+    if (expira && new Date(expira).getTime() - Date.now() < 7 * 86400000) {
+      avisos.push({ id: 'metaVence', tipo: 'aviso', icono: 'clock', titulo: 'El acceso a Meta Ads vence pronto',
+        texto: 'Volvé a conectar con Facebook para que no se corte.', accion: { tipo: 'boton', texto: 'Reconectar', modal: 'meta' } });
+    }
+  }
+  if (p?.estado === 'error') {
+    avisos.push({ id: 'mp', tipo: 'error', icono: 'wallet', titulo: 'Mercado Pago se desconectó',
+      texto: p.ultimoError || 'No pudimos traer los pagos.', accion: { tipo: 'boton', texto: 'Reconectar', modal: 'mp' } });
+  }
+  return avisos;
+}
+
+module.exports = { avisosConexiones, datos, detalle, actualizar, guardarConfig, programarSync, sincronizarOrdenes, iniciarSyncPeriodica, sincronizarMeta, sincronizarMp, diasEntre };
 

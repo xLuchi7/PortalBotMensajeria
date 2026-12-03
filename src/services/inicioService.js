@@ -3,14 +3,16 @@ const { numero: formatearNumero } = require('../viewHelpers');
 const cotizaciones = require('./cotizacionService');
 const shopify = require('./shopifyClient');
 
-// Página de Inicio: un resumen de lo que hizo el bot en los últimos `dias` días
-// (comparado con los `dias` anteriores), series diarias para el gráfico y los
-// mini-gráficos, el mapa de calor de cuándo escriben, lo que necesita atención y
-// la actividad reciente. Todo de solo lectura.
+// Resumen del asistente (sección "Tu asistente" del Dashboard): lo que hizo el bot
+// en un período (del `desde` al `hasta`, días locales; o los últimos `dias` días)
+// comparado con el período anterior de la misma duración, series diarias para el gráfico y los
+// mini-gráficos, cuándo escriben (para el % de noche o domingo) y lo que necesita
+// atención. Todo de solo lectura.
 //
 // Las fechas se guardan en UTC; los cortes de día y hora se hacen en la zona
 // horaria del Cliente (un "día" es de 00:00 a 23:59 en su hora local).
 const PERIODOS = [7, 30];
+const diasEntre = (desde, hasta) => Math.round((new Date(`${hasta}T00:00:00Z`) - new Date(`${desde}T00:00:00Z`)) / 86400000) + 1;
 const VENTANA_MINUTOS = 24 * 60;
 
 function sumarDias(fecha, n) {
@@ -19,48 +21,53 @@ function sumarDias(fecha, n) {
   return d.toISOString().slice(0, 10);
 }
 
-// factor(dia) = cuántos USD vale 1 unidad de la moneda de la tienda ese día.
-// Sin moneda (sin Shopify) o en USD: 1. Sin ninguna cotización: 1 y sinCotizacion.
-async function conversorUsd(moneda, cotFija, desde, hasta) {
-  const m = String(moneda || '').toUpperCase();
-  if (!m || m === 'USD') return { factor: () => 1, sinCotizacion: false };
-  if (cotFija) return { factor: () => 1 / cotFija, sinCotizacion: false };
-  const tabla = await cotizaciones.tabla([m], desde, hasta).catch((err) => {
-    console.warn('[inicio] Cotizaciones:', err.message);
-    return null;
-  });
-  if (!tabla || !tabla.valor(m, hasta)) return { factor: () => 1, sinCotizacion: true };
-  return { factor: dia => 1 / (tabla.valor(m, dia) || tabla.valor(m, hasta)), sinCotizacion: false };
+// Si el procedure todavía no acepta @desde/@hasta (no se corrió el SQL del
+// 2026-12-01), se vuelve a los últimos 7 o 30 días y se avisa una vez en el log.
+let avisoRango = false;
+const sinRango = err => err?.number === 8144 || /too many arguments/i.test(err?.message || '');
+async function conRango(fn, rango, dias) {
+  if (!rango) return { r: await fn(null, dias), rango: null };
+  try {
+    return { r: await fn(rango, dias), rango };
+  } catch (err) {
+    if (!sinRango(err)) throw err;
+    if (!avisoRango) { avisoRango = true; console.warn('[inicio] Falta correr el SQL de rango de fechas (2026-12-01): uso 7/30 días.'); }
+    const d = dias > 7 ? 30 : 7;
+    return { r: await fn(null, d), rango: null, dias: d };
+  }
 }
 
-async function resumen(clienteId, dias) {
-  dias = PERIODOS.includes(dias) ? dias : 7;
+async function resumen(clienteId, { dias, desde, hasta } = {}) {
+  const pedido = desde && hasta && desde <= hasta ? { desde, hasta } : null;
+  dias = pedido ? diasEntre(desde, hasta) : (PERIODOS.includes(dias) ? dias : 7);
   // Las 10 partes del resumen salen de usp_Portal_InicioResumen (un recordset cada una).
-  const result = await ejecutar('dbo.usp_Portal_InicioResumen', {
+  const llamar = (rango, d) => ejecutar('dbo.usp_Portal_InicioResumen', {
     clienteId: [sql.Int, clienteId],
-    dias: [sql.Int, dias],
+    dias: [sql.Int, d],
     ventana: [sql.Int, VENTANA_MINUTOS],
+    ...(rango ? { desde: [sql.Date, rango.desde], hasta: [sql.Date, rango.hasta] } : {}),
   });
+  const [principal, extras] = await Promise.all([conRango(llamar, pedido, dias), extrasDe(clienteId, dias, pedido)]);
+  const result = principal.r;
+  const rango = principal.rango;
+  if (principal.dias) dias = principal.dias;
 
-  const [totales, nuevosRows, velocidadRows, serieRows, calorRows, reclamos, porCobrar, sinResponder, actividad, ultimoRows, embudoRows = []] = result.recordsets;
+  // La versión vieja del procedure trae la actividad reciente en el recordset 8
+  // (ya no se muestra): se saltea si viene.
+  const rs = result.recordsets;
+  const conActividad = Boolean(rs[8]?.columns?.tipo);
+  const [totales, nuevosRows, velocidadRows, serieRows, calorRows, reclamos, porCobrar, sinResponder] = rs;
+  const ultimoRows = rs[conActividad ? 9 : 8] || [];
   const t = totales[0];
   const n = nuevosRows[0] || {};
   const vel = velocidadRows[0];
-  const e = embudoRows[0] || {};
-
-  // Montos en USD, como el Dashboard: cotización de cada día (o la fija de Costos).
-  const moneda = e.moneda !== undefined ? e.moneda : (await shopify.obtenerConexion(clienteId).catch(() => null))?.moneda;
-  const hoyIso = t.hoy;
-  const usd = await conversorUsd(moneda, Number(e.cotizacionUsd) || null, sumarDias(hoyIso, 1 - 2 * dias), hoyIso);
-  const fechaLocal = f => (f ? new Date(f).toISOString().slice(0, 10) : hoyIso);
-  const enUsd = (monto, dia) => Math.round(Number(monto || 0) * usd.factor(dia || hoyIso) * 100) / 100;
 
   // Series con todos los días del período, aunque no haya datos.
   const porDia = new Map(serieRows.map(r => [r.dia, r]));
-  const hoyLocal = new Date(`${t.hoy}T00:00:00Z`);
+  const finSerie = new Date(`${rango ? rango.hasta : t.hoy}T00:00:00Z`);
   const serie = [];
   for (let i = dias - 1; i >= 0; i--) {
-    const d = new Date(hoyLocal);
+    const d = new Date(finSerie);
     d.setUTCDate(d.getUTCDate() - i);
     const clave = d.toISOString().slice(0, 10);
     const r = porDia.get(clave) || {};
@@ -69,7 +76,7 @@ async function resumen(clienteId, dias) {
       chats: r.chats || 0,
       respuestas: r.respuestas || 0,
       ventas: r.ventas || 0,
-      vendido: enUsd(r.vendido, clave),
+      vendido: Number(r.vendido || 0),
       nuevos: r.nuevos || 0,
       consultas: r.consultas || 0,
     });
@@ -82,16 +89,28 @@ async function resumen(clienteId, dias) {
   const contacto = r => ({ ...r, nombre: r.nombre || null, numero: formatearNumero(r.userId), total: undefined });
   const ultimo = ultimoRows[0];
 
-  // Vendido: el período actual suma la serie (ya en USD día por día); el anterior
-  // viene sumado, así que va con la cotización promedio de esos días.
-  const vendido = Math.round(serie.reduce((s, d) => s + d.vendido, 0) * 100) / 100;
-  const diasPrevios = Array.from({ length: dias }, (_, i) => sumarDias(hoyIso, 1 - 2 * dias + i));
-  const factorPrevio = diasPrevios.reduce((s, d) => s + usd.factor(d), 0) / dias;
-  const vendidoPrevio = Math.round(Number(t.vendidoPrevio) * factorPrevio * 100) / 100;
+  // Último recordset: moneda y cotización fija de la tienda y, según la versión
+  // del procedure, también el embudo del bot (conLink, compraron, pagaron…).
+  const e = rs[conActividad ? 10 : 9]?.[0] || {};
+  const moneda = e.moneda !== undefined ? e.moneda : (await shopify.obtenerConexion(clienteId).catch(() => null))?.moneda;
 
-  // Embudo del bot: conversaciones → recibieron link → pagaron.
+  // Montos en dólares, como el resto del Dashboard: los links están en la moneda
+  // de la tienda. Cada día con su cotización (o la fija de Costos); lo que no
+  // tiene día (intenciones) con la de hoy.
+  const inicio = serie[0]?.dia || t.hoy;
+  const { usd: aUsd, monedaFinal } = await aDolares({ moneda, cotizacionUsd: e.cotizacionUsd }, sumarDias(inicio, -dias), t.hoy);
+  const usd = (n, dia) => Math.round(aUsd(Number(n || 0), dia) * 100) / 100;
+  const fechaLocal = f => (f ? new Date(f).toISOString().slice(0, 10) : t.hoy);
+  for (const s of serie) s.vendido = usd(s.vendido, s.dia);
+  // El período anterior viene sumado: va con la cotización promedio de esos días.
+  const diasPrevios = Array.from({ length: dias }, (_, i) => sumarDias(inicio, i - dias));
+  const factorPrevio = diasPrevios.reduce((s, d) => s + aUsd(1, d), 0) / dias;
+  const vendidoPrevio = Math.round(Number(t.vendidoPrevio || 0) * factorPrevio * 100) / 100;
+
+  // Embudo del bot: conversaciones → recibieron link → pagaron. Solo si el
+  // procedure ya devuelve esas columnas.
   const tasa = (a, b) => (b > 0 ? a / b : null);
-  const embudo = embudoRows.length ? {
+  const embudo = e.conLink !== undefined ? {
     chats: t.chats,
     conLink: e.conLink || 0,
     compraron: e.compraron || 0,
@@ -109,6 +128,8 @@ async function resumen(clienteId, dias) {
 
   return {
     dias,
+    rango, // { desde, hasta } si el resumen es de ese rango; null = los últimos `dias` días
+    moneda: monedaFinal, // 'USD' si se pudo convertir; si no, la moneda de la tienda
     periodos: PERIODOS,
     hoy: { chats: t.chatsHoy, respuestasBot: t.respuestasBotHoy },
     // Primer día con mensajes (hora local). Si cae dentro del período, no hay
@@ -117,16 +138,18 @@ async function resumen(clienteId, dias) {
     // Las ventas del bot son los links de compra pagados; sin ningún link nunca
     // (sin Shopify o recién conectado) Inicio muestra otras tarjetas.
     conVentas: t.linksHistoricos > 0,
-    // Todos los montos están en USD; sin cotización (y tienda en otra moneda) quedan
-    // en la moneda de la tienda y `moneda` lo dice.
-    moneda: usd.sinCotizacion ? moneda : 'USD',
-    intenciones: { cantidad: t.intenciones, monto: enUsd(t.montoIntenciones) },
+    intenciones: { cantidad: t.intenciones, monto: usd(t.montoIntenciones, t.hoy) },
+    // Links del bot del período que no se pagaron (sin comprar o comprados sin pagar).
+    // Sin el SQL nuevo, solo los sin comprar y sin comparación.
+    sinPagar: t.montoSinPagar !== undefined
+      ? { cantidad: t.sinPagar, monto: usd(t.montoSinPagar, t.hoy), previo: Math.round(Number(t.montoSinPagarPrevio || 0) * factorPrevio * 100) / 100 }
+      : { cantidad: t.intenciones, monto: usd(t.montoIntenciones, t.hoy), previo: null },
     embudo,
     kpis: {
       chats: { valor: t.chats, previo: t.chatsPrevio },
       respuestasBot: { valor: t.respuestasBot, previo: t.respuestasBotPrevio },
       ventas: { valor: t.ventas, previo: t.ventasPrevio },
-      vendido: { valor: vendido, previo: vendidoPrevio },
+      vendido: { valor: Math.round(serie.reduce((a, x) => a + x.vendido, 0) * 100) / 100, previo: vendidoPrevio },
       consultas: { valor: t.consultas, previo: t.consultasPrevio },
       nuevos: { valor: n.nuevos || 0, previo: n.nuevosPrevio || 0 },
     },
@@ -136,12 +159,69 @@ async function resumen(clienteId, dias) {
     atencion: {
       reclamos: { total: reclamos[0]?.total || 0, items: reclamos.map(contacto) },
       // Compras hechas con el link del bot que todavía no se pagaron.
-      porCobrar: { total: porCobrar[0]?.total || 0, items: porCobrar.map(r => ({ ...contacto(r), monto: enUsd(r.monto, fechaLocal(r.fecha)) })) },
+      porCobrar: { total: porCobrar[0]?.total || 0, items: porCobrar.map(r => ({ ...contacto(r), monto: usd(r.monto, fechaLocal(r.fecha)) })) },
       sinResponder: { total: sinResponder[0]?.total || 0, items: sinResponder.map(contacto) },
     },
-    actividad: actividad.map(r => ({ ...contacto(r), monto: r.monto != null ? enUsd(r.monto, fechaLocal(r.fecha)) : null })),
     ultimoMensaje: ultimo ? contacto(ultimo) : null,
+    masBuscado: extras?.masBuscado ?? null,
+    arranque: extras?.arranque ?? null,
   };
+}
+
+// Conversor a dólares para el resumen (moneda y cotización fija vienen en el
+// último recordset de usp_Portal_InicioResumen). Si no hay cotización, deja la
+// moneda de la tienda y lo avisa en `monedaFinal`.
+async function aDolares(fila, desde, hasta) {
+  const moneda = fila?.moneda ? String(fila.moneda).toUpperCase() : null;
+  const igual = { usd: n => n, monedaFinal: moneda || 'USD' };
+  if (!moneda || moneda === 'USD') return { usd: n => n, monedaFinal: 'USD' };
+  const fija = Number(fila.cotizacionUsd) || null;
+  if (fija) return { usd: n => n / fija, monedaFinal: 'USD' };
+  try {
+    const tab = await cotizaciones.tabla([moneda], desde || hasta, hasta);
+    if (!tab.valor(moneda, hasta)) return igual;
+    return { usd: (n, fecha) => n / (tab.valor(moneda, fecha || hasta) || tab.valor(moneda, hasta)), monedaFinal: 'USD' };
+  } catch (err) {
+    console.warn('[inicio] Cotizaciones:', err.message);
+    return igual;
+  }
+}
+
+// "Lo que te piden y no tenés" y el checklist de arranque (usp_Portal_InicioExtras).
+// Si el procedure todavía no existe en la base, el Inicio sale igual sin esas dos
+// tarjetas (null) y se avisa una sola vez en el log.
+let avisoExtras = false;
+async function extrasDe(clienteId, dias, pedido) {
+  try {
+    const llamar = (rango, d) => ejecutar('dbo.usp_Portal_InicioExtras', {
+      clienteId: [sql.Int, clienteId],
+      dias: [sql.Int, d],
+      ...(rango ? { desde: [sql.Date, rango.desde], hasta: [sql.Date, rango.hasta] } : {}),
+    });
+    const { r } = await conRango(llamar, pedido, dias);
+    const [perdidas = [], [a] = []] = r.recordsets;
+    return {
+      masBuscado: {
+        total: perdidas[0]?.totalVeces || 0,
+        productos: perdidas[0]?.totalGrupos || 0,
+        items: perdidas.map(p => ({
+          motivo: p.motivo, articuloId: p.articuloId, texto: p.texto, veces: p.veces, personas: p.personas,
+          ultima: p.ultima, stockActual: p.stockActual,
+        })),
+      },
+      arranque: a ? {
+        contexto: Boolean(a.contexto),
+        articulos: a.articulos,
+        telefonoAlertas: Boolean(a.telefonoAlertas),
+        aprendizajes: a.aprendizajes,
+        shopify: Boolean(a.shopify),
+        primerMensaje: Boolean(a.primerMensaje),
+      } : null,
+    };
+  } catch (err) {
+    if (!avisoExtras) { avisoExtras = true; console.warn('[inicio] usp_Portal_InicioExtras:', err.message); }
+    return null;
+  }
 }
 
 // Números chiquitos del menú lateral: chats que esperan respuesta de una persona

@@ -93,8 +93,8 @@ export function useClienteId() {
 // Adónde va cada usuario al entrar.
 export function inicioDe(usuario, shopifyPendiente, clienteActivo = null) {
   if (!usuario) return '/login';
-  if (usuario.rol === 'admin') return clienteActivo ? '/inicio' : '/admin/clientes';
+  if (usuario.rol === 'admin') return clienteActivo ? '/dashboard' : '/admin/clientes';
   // Vino desde el link de instalación de Shopify: se lo lleva a terminar la conexión.
   if (shopifyPendiente) return '/integraciones';
-  return '/inicio';
+  return '/dashboard';
 }

@@ -99,7 +99,7 @@ export default function Carritos() {
 
   return (
     <>
-      <PageHead titulo="Carritos Abandonados" sub="Las compras que quedaron a un paso de pagar en tu tienda, y cuánta plata recuperaste mandándoles el link." />
+      <PageHead icono="shoppingCart" titulo="Carritos Abandonados" sub="Las compras que quedaron a un paso de pagar en tu tienda, y cuánta plata recuperaste mandándoles el link." />
       <PageHelp titulo="¿Cómo funciona?">
         <p>Cuando alguien completa sus datos en el checkout de tu tienda y no paga, Shopify guarda ese <strong>carrito abandonado</strong>. Cada 1 hora los revisamos solos y, cuando pasaron las horas de espera que elijas (23 hs por defecto), le mandamos <strong>una sola vez</strong> el link para terminar la compra, por mail y por WhatsApp.</p>
         <p>El link abre el checkout con todo lo que había elegido. Si compra en los 7 días siguientes, el carrito pasa a <strong>Recuperado</strong> y suma a la plata recuperada. Si terminó la compra antes de que le escribamos, queda como <strong>Compró solo</strong> y no se le manda nada.</p>

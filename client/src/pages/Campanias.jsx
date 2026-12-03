@@ -71,7 +71,7 @@ export default function Campanias() {
 
   return (
     <>
-      <PageHead titulo="Campañas" sub="Mandá una promo, un aviso o una novedad a muchos clientes a la vez por WhatsApp, ya o programado.">
+      <PageHead icono="megaphone" titulo="Campañas" sub="Mandá una promo, un aviso o una novedad a muchos clientes a la vez por WhatsApp, ya o programado.">
         {data && !data.sinTablas && (
           <button type="button" className="btn btn-primary" onClick={() => setNueva(true)} disabled={!data.envioMensajes}><Icon name="megaphone" /> Nueva campaña</button>
         )}
@@ -210,7 +210,7 @@ function Detalle({ clienteId, id }) {
   return (
     <>
       <Breadcrumb to="/campanias">Campañas</Breadcrumb>
-      <PageHead titulo={c?.nombre || 'Campaña'} sub={c ? `${AUDIENCIA[c.audiencia?.tipo] || ''}${c.audiencia?.dias ? ` (${c.audiencia.dias} días)` : ''} · plantilla ${c.plantilla}` : ''}>
+      <PageHead icono="megaphone" titulo={c?.nombre || 'Campaña'} sub={c ? `${AUDIENCIA[c.audiencia?.tipo] || ''}${c.audiencia?.dias ? ` (${c.audiencia.dias} días)` : ''} · plantilla ${c.plantilla}` : ''}>
         {c && <Acciones c={c} clienteId={clienteId} onCambio={reload} />}
       </PageHead>
       {c?.ultimoError && ['enviando', 'pausada'].includes(c.estado) && <div className="alert alert-warning">{c.ultimoError}</div>}

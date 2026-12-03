@@ -6,7 +6,7 @@ import { useShopifySync } from '../components/ShopifySync.jsx';
 import WhatsAppConexion from '../components/WhatsAppConexion.jsx';
 import EmailConexion from '../components/EmailConexion.jsx';
 import TiendasConexion from '../components/TiendasConexion.jsx';
-import { ErrorCarga, useTitulo } from '../components/ui.jsx';
+import { ErrorCarga, PageHead, useTitulo } from '../components/ui.jsx';
 import { useAvisar, useToast } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useCliente } from '../components/Layout.jsx';
@@ -67,12 +67,8 @@ export default function Integraciones() {
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <h1>Integraciones</h1>
-          <p className="page-sub">Conectá las herramientas que ya usás, sin ayuda. Con WhatsApp conectado el bot atiende tu número; con Shopify, el bot vende con tu catálogo, precios y stock reales, y los pedidos que confirmás acá aparecen solos en tu tienda.</p>
-        </div>
-      </div>
+      <PageHead icono="plug" titulo="Integraciones"
+                sub="Conectá las herramientas que ya usás, sin ayuda. Con WhatsApp conectado el bot atiende tu número; con Shopify, el bot vende con tu catálogo, precios y stock reales, y los pedidos que confirmás acá aparecen solos en tu tienda." />
 
       <WhatsAppConexion clienteId={clienteId} />
       <EmailConexion clienteId={clienteId} />

@@ -25,3 +25,8 @@ client/dist/
 
 # Claude Code: configuración local de cada dev
 .claude/settings.local.json
+
+# Impeccable (plugin de diseño): solo lo usa quien diseña, no se versiona
+.claude/skills/impeccable/
+.claude/agents/impeccable-*.md
+**/.impeccable/

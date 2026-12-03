@@ -75,7 +75,7 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
 
   // Mandarlo desde el chat
   await page.goto(URL + '/chats?chat=5491132101982', { waitUntil: 'networkidle2' });
-  await boton('Formulario', '.chat-composer');
+  await boton('Formulario', '.conv-composer');
   await page.waitForSelector('.chat-formularios');
   check(await page.$$eval('.chat-formularios button', b => b.length) === 1, 'solo los publicados en el chat');
   await page.screenshot({ path: 'shots/form-5-chat.png' });

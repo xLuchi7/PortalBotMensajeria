@@ -175,7 +175,7 @@ export default function Formularios() {
 
   return (
     <>
-      <PageHead titulo="Formularios de WhatsApp" sub="Tus clientes completan datos sin salir del chat: un reclamo, una dirección de envío, un turno o una encuesta.">
+      <PageHead icono="list" titulo="Formularios de WhatsApp" sub="Tus clientes completan datos sin salir del chat: un reclamo, una dirección de envío, un turno o una encuesta.">
         {data?.conectado && (
           <>
             <button type="button" className="btn btn-outline" onClick={reload} disabled={loading}><Icon name="refresh" /> Actualizar</button>

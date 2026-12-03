@@ -55,8 +55,17 @@ export default function PedidosShopify() {
   // Al terminar cada copia de órdenes (cada 1 h, webhooks o "Actualizar") el servidor avisa 'pedido'.
   useEnVivo(['pedido'], reload);
   const [busqueda, setBusqueda] = useState(q);
+  // Si la búsqueda llega por la URL (buscador de arriba), se refleja en el campo.
+  useEffect(() => { setBusqueda(b => (b.trim() === q ? b : q)); }, [q]);
   const [detalle, setDetalle] = useState(null);
   const [actualizando, setActualizando] = useState(false);
+  // ?ver=<id> (desde el buscador de arriba) abre el detalle de ese pedido.
+  const ver = params.get('ver');
+  useEffect(() => {
+    const p = ver && data?.rows?.find(r => String(r.id) === ver);
+    if (p) setDetalle(p);
+  }, [ver, data]);
+  const cerrarDetalle = () => { setDetalle(null); if (ver) cambiar({ ver: '' }, true); };
 
   useEffect(() => {
     if (busqueda.trim() === q) return;
@@ -90,7 +99,7 @@ export default function PedidosShopify() {
 
   return (
     <>
-      <PageHead titulo="Pedidos Shopify" sub="Todas las ventas de tu tienda, de cualquier canal. Se actualiza solo cada hora.">
+      <PageHead icono="receipt" titulo="Pedidos Shopify" sub="Todas las ventas de tu tienda, de cualquier canal. Se actualiza solo cada hora.">
         {data?.conectado && (
           <button type="button" className="btn btn-outline" onClick={actualizar} disabled={actualizando}>
             <Icon name="refresh" /> {actualizando ? 'Actualizando…' : 'Actualizar ahora'}
@@ -125,7 +134,7 @@ export default function PedidosShopify() {
       </div>
 
       <Stats>
-        <Stat icono="shoppingBag" valor={r?.pedidos} texto={`${plural(r?.pedidos, 'pedido')} ${periodo}`} cargando={!r} />
+        <Stat icono="truck" valor={r?.pedidos} texto={`${plural(r?.pedidos, 'pedido')} ${periodo}`} cargando={!r} />
         <Stat icono="wallet" tono="success" valor={r && plata(r.facturado)} texto={r?.pedidos ? `facturado · ticket promedio ${plata(Math.round(r.facturado / Math.max(1, r.pedidos - r.cancelados)))}` : 'facturado'} cargando={!r} />
         <Stat icono="package" tono="info" valor={r?.unidades} texto={plural(r?.unidades, 'unidad vendida', 'unidades vendidas')} cargando={!r} />
         <Stat icono="bot" tono="primary" valor={r?.delBot} texto={r?.facturadoBot ? `${plural(r.delBot, 'vino', 'vinieron')} del bot · ${plata(r.facturadoBot)} pagados` : `${plural(r?.delBot, 'vino', 'vinieron')} del bot`} cargando={!r} />
@@ -155,7 +164,7 @@ export default function PedidosShopify() {
         {error && !data ? <ErrorCarga error={error} onReintentar={reload} />
           : !data ? <TablaCargando columnas={7} />
           : !data.rows.length ? (
-            <Empty icono="shoppingBag" titulo={filtrando ? 'No hay pedidos con este filtro' : 'Todavía no hay pedidos en este período'}>
+            <Empty icono="truck" titulo={filtrando ? 'No hay pedidos con este filtro' : 'Todavía no hay pedidos en este período'}>
               {filtrando ? 'Probá con otra búsqueda, estado o período.'
                 : data.conectado ? 'Cuando entre una venta en tu tienda la vas a ver acá (se actualiza cada hora).' : null}
             </Empty>
@@ -195,7 +204,7 @@ export default function PedidosShopify() {
           )}
       </div>
 
-      {detalle && <DetallePedido pedido={detalle} clienteId={clienteId} shopDomain={data?.shopDomain} onCerrar={() => setDetalle(null)} />}
+      {detalle && <DetallePedido pedido={detalle} clienteId={clienteId} shopDomain={data?.shopDomain} onCerrar={cerrarDetalle} />}
     </>
   );
 }

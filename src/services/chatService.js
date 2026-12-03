@@ -58,7 +58,7 @@ function filtrosDe({ q, estado, bot }) {
   };
 }
 
-async function listarChats(clienteId, { page = 1, q, estado, bot } = {}) {
+async function listarChats(clienteId, { page = 1, pageSize = PAGE_SIZE, q, estado, bot } = {}) {
   const f = filtrosDe({ q, estado, bot });
   const resultado = await ejecutar('dbo.usp_Portal_ChatsListar', {
     clienteId: [sql.Int, clienteId],
@@ -67,7 +67,7 @@ async function listarChats(clienteId, { page = 1, q, estado, bot } = {}) {
     estado: [sql.NVarChar(20), f.estado],
     bot: [sql.Bit, f.bot],
     page: [sql.Int, page],
-    pageSize: [sql.Int, PAGE_SIZE],
+    pageSize: [sql.Int, pageSize],
   });
   const rowsResult = { recordset: resultado.recordsets[0] };
   const resumenResult = { recordset: resultado.recordsets[1] };
@@ -86,8 +86,8 @@ async function listarChats(clienteId, { page = 1, q, estado, bot } = {}) {
     rows,
     total,
     page,
-    pageSize: PAGE_SIZE,
-    totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
     resumen: {
       total: resumen.total || 0,
       pausados: resumen.pausados || 0,
@@ -209,7 +209,7 @@ const ESTADOS_HUMANO_INFO = {
 
 // Bandeja de Atención Humana: las filas salen con la misma forma que listarChats
 // para que el frontend use la misma lista y la misma conversación.
-async function listarHumanoSolicitado(clienteId, { page = 1, estado, q } = {}) {
+async function listarHumanoSolicitado(clienteId, { page = 1, pageSize = PAGE_SIZE, estado, q } = {}) {
   const f = filtrosDe({ q });
   const r = await ejecutar('dbo.usp_Portal_HumanoSolicitadoListar', {
     clienteId: [sql.Int, clienteId],
@@ -217,7 +217,7 @@ async function listarHumanoSolicitado(clienteId, { page = 1, estado, q } = {}) {
     q: [sql.NVarChar(60), f.q],
     qDigitos: [sql.NVarChar(60), f.qDigitos],
     page: [sql.Int, page],
-    pageSize: [sql.Int, PAGE_SIZE],
+    pageSize: [sql.Int, pageSize],
   });
   const totales = r.recordsets[0][0] || {};
   const rows = r.recordsets[1].map(row => ({
@@ -232,7 +232,8 @@ async function listarHumanoSolicitado(clienteId, { page = 1, estado, q } = {}) {
     resumen: { total: totales.total || 0, pendiente: totales.pendientes || 0, atendido: totales.atendidos || 0 },
     estados: ESTADOS_HUMANO_INFO,
     page,
-    totalPages: Math.max(1, Math.ceil((rows[0]?.totalFiltrado || 0) / PAGE_SIZE)),
+    total: rows[0]?.totalFiltrado || 0,
+    totalPages: Math.max(1, Math.ceil((rows[0]?.totalFiltrado || 0) / pageSize)),
   };
 }
 
@@ -244,7 +245,7 @@ const ESTADOS_RECLAMO_INFO = {
   resuelto: { label: 'Resuelto', clase: 'badge-success' },
 };
 
-async function listarReclamosBandeja(clienteId, { page = 1, estado, q } = {}) {
+async function listarReclamosBandeja(clienteId, { page = 1, pageSize = PAGE_SIZE, estado, q } = {}) {
   const f = filtrosDe({ q });
   const r = await ejecutar('dbo.usp_Portal_ReclamosBandeja', {
     clienteId: [sql.Int, clienteId],
@@ -252,7 +253,7 @@ async function listarReclamosBandeja(clienteId, { page = 1, estado, q } = {}) {
     q: [sql.NVarChar(60), f.q],
     qDigitos: [sql.NVarChar(60), f.qDigitos],
     page: [sql.Int, page],
-    pageSize: [sql.Int, PAGE_SIZE],
+    pageSize: [sql.Int, pageSize],
   });
   const [totalesRows, filas, reclamos] = r.recordsets;
   const t = totalesRows[0] || {};
@@ -269,8 +270,33 @@ async function listarReclamosBandeja(clienteId, { page = 1, estado, q } = {}) {
     resumen: { total: t.total || 0, pendiente: t.pendiente || 0, en_proceso: t.en_proceso || 0, resuelto: t.resuelto || 0 },
     estados: ESTADOS_RECLAMO_INFO,
     page,
-    totalPages: Math.max(1, Math.ceil((rows[0]?.totalFiltrado || 0) / PAGE_SIZE)),
+    total: rows[0]?.totalFiltrado || 0,
+    totalPages: Math.max(1, Math.ceil((rows[0]?.totalFiltrado || 0) / pageSize)),
   };
 }
 
-module.exports = { ESTADOS, ESTADOS_MANUALES, listarChats, obtenerChat, setBotChat, setEstadoManual, setNombreChat, atenderRevision, setEstadoHumano, listarHumanoSolicitado, listarReclamosBandeja, huellaBandeja };
+// ── No leídos (por usuario del portal) ──────────────────────────────────────
+// Cuántos mensajes del cliente llegaron a cada chat desde la última vez que este
+// usuario lo abrió. La primera vez que un usuario mira la bandeja de un Cliente
+// todo arranca leído (usp_Portal_ChatsNoLeidos guarda ese punto de partida).
+async function noLeidos(clienteId, usuarioId, userIds) {
+  if (!usuarioId || !userIds.length) return new Map();
+  const r = await ejecutar('dbo.usp_Portal_ChatsNoLeidos', {
+    clienteId: [sql.Int, clienteId],
+    usuarioId: [sql.Int, usuarioId],
+    userIds: [sql.NVarChar(sql.MAX), JSON.stringify(userIds)],
+  });
+  return new Map(r.recordset.map(x => [x.userId, x.noLeidos]));
+}
+
+// Abrir (o tener abierto) un chat lo marca leído hasta su último mensaje.
+async function marcarVisto(clienteId, usuarioId, userId) {
+  if (!usuarioId) return;
+  await ejecutar('dbo.usp_Portal_ChatVistoMarcar', {
+    clienteId: [sql.Int, clienteId],
+    usuarioId: [sql.Int, usuarioId],
+    userId: [sql.NVarChar(100), userId],
+  });
+}
+
+module.exports = { ESTADOS, ESTADOS_MANUALES, noLeidos, marcarVisto, listarChats, obtenerChat, setBotChat, setEstadoManual, setNombreChat, atenderRevision, setEstadoHumano, listarHumanoSolicitado, listarReclamosBandeja, huellaBandeja };

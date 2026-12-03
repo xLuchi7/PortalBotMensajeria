@@ -10,10 +10,18 @@ import { api } from '../lib/api.js';
 // `inicial` = null cierra el modal; con `id` edita, sin `id` crea.
 export default function AprendizajeForm({ clienteId, inicial, onClose, onGuardado }) {
   return (
-    <Modal open={Boolean(inicial)} onClose={onClose}>
+    <Modal open={Boolean(inicial)} onClose={onClose} className="modal-aprendizaje">
       {inicial && <Formulario clienteId={clienteId} inicial={inicial} onClose={onClose} onGuardado={onGuardado} />}
     </Modal>
   );
+}
+
+// Los textos crecen con lo que tienen (hasta un tope), así se lee todo sin
+// scrollear adentro del campo.
+function ajustarAlto(el) {
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = `${Math.min(el.scrollHeight + 2, Math.round(window.innerHeight * 0.42))}px`;
 }
 
 function Formulario({ clienteId, inicial, onClose, onGuardado }) {
@@ -48,13 +56,15 @@ function Formulario({ clienteId, inicial, onClose, onGuardado }) {
       )}
       <label>
         Ante esta pregunta o situación
-        <textarea rows={2} maxLength={300} required autoFocus={!soloFaltaRespuesta} value={pregunta} onChange={e => setPregunta(e.target.value)}
+        <textarea rows={2} maxLength={300} required autoFocus={!soloFaltaRespuesta} value={pregunta} ref={ajustarAlto}
+                  onChange={e => { setPregunta(e.target.value); ajustarAlto(e.target); }}
                   placeholder="Ej: Preguntan si hacen envíos a su ciudad o si llega a donde viven" />
         <span className="field-hint">{pregunta.length}/300</span>
       </label>
       <label>
         El bot responde o hace esto
-        <textarea rows={4} maxLength={1000} required autoFocus={soloFaltaRespuesta} value={respuesta} onChange={e => setRespuesta(e.target.value)}
+        <textarea rows={5} maxLength={1000} required autoFocus={soloFaltaRespuesta} value={respuesta} ref={ajustarAlto}
+                  onChange={e => { setRespuesta(e.target.value); ajustarAlto(e.target); }}
                   placeholder="Ej: Decile que sí, que enviamos a todo el país, y ofrecele mandarle el link de compra para que vea el costo del envío." />
         <span className="field-hint">{respuesta.length}/1000</span>
       </label>

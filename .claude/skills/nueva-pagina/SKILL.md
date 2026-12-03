@@ -26,7 +26,7 @@ description: Use when adding a new page, section, or form to the portal (API rou
    const avisar = useAvisar();
    const hacer = async () => { try { avisar(await api(`/clientes/${clienteId}/cosa/1/algo`, { method: 'POST', body: { dato } })); reload(); } catch (err) { avisar(err); } };
    ```
-   Estructura: `useTitulo('Cosa')`, `<PageHead titulo sub>`, `<PageHelp>` para ayuda larga, `<Stats><Stat …/></Stats>`, `.card` con `ErrorCarga` / `TablaCargando` / `Empty` / tabla + `<Pagination>`. Formularios con `<Form onSubmit>` (inputs `required` → toast "Falta Completar"). Borrar/estados finales con `await confirmar({ titulo, mensaje, boton })` (`useConfirm`). Links internos con `<Link>`.
+   Estructura: `useTitulo('Cosa')`, `<PageHead icono titulo sub>` (`icono` = el mismo del ítem del menú), `<PageHelp>` para ayuda larga, `<Stats><Stat …/></Stats>`, `.card` con `ErrorCarga` / `TablaCargando` / `Empty` / tabla + `<Pagination>`. Formularios con `<Form onSubmit>` (inputs `required` → toast "Falta Completar"). Borrar/estados finales con `await confirmar({ titulo, mensaje, boton })` (`useConfirm`). Links internos con `<Link>`.
    Clases: `.btn .btn-primary | .btn-outline | .btn-danger-outline | .btn-accent`, `.icon-btn`, badges `.badge .badge-activo|pendiente|inactivo`, avisos `.alert .alert-warning|info|error`, panel lateral `.negocio-layout` + `.card.negocio-tips`.
 4. **Ruta** en `client/src/App.jsx` (dentro de `clientes/:clienteId` o envuelta en `<Privada admin>`).
 5. **Menú**: agregar el ítem a `GRUPOS` en `client/src/components/Layout.jsx` (sirve para admin y cliente).

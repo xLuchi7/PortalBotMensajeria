@@ -281,6 +281,18 @@ Firmes y cálidos; el principal es una pieza de oro.
 - **Barra de arriba:** 64px, misma laca que el menú, sin línea entre ellos. Buscador (Ctrl+K), avisos, interruptor del asistente, campana en oro y usuario, separados por filetes.
 - **Celular:** el menú se oculta y la barra lleva marca + negocio (el nombre sale por debajo de 480px).
 
+### Encabezado de pantalla
+Toda pantalla abre con `<PageHead icono titulo sub>` (`ui.jsx`): a la izquierda el sello de la sección (46px, radio 14px, velo de oro con halo, el **mismo ícono que tiene en el menú**), al lado el título (Sora 800) y la bajada; las acciones a la derecha; abajo, la estela de oro que se desvanece hacia la derecha (igual que las secciones del Dashboard). En celular el sello baja a 38px y se alinea arriba. Nunca un título suelto sin sello.
+
+### Bandeja (Chats, Atención Humana, Reclamos)
+Un solo panel de laca: filtros arriba (buscador, segmentado "quién responde", chips de estado quietos que toman el velo y el filo de su tono al elegirlos), la lista a la izquierda y la conversación a la derecha. Cada chat es una fila, no una tarjeta: el abierto lleva velo y filo de oro; el que espera respuesta, punto de oro y texto más fuerte; el bot pausado, "Bot pausado" en bermellón texto; los mensajes sin leer, cuenta en píldora de velo de oro (Sora) al final del renglón y nombre en negrita. La lista se carga sola al bajar; al final, una línea apagada dice cuántos son. Lo que hay que saber del chat (humano solicitado, reclamos, atendido, bot apagado) va en notas apoyadas arriba del hilo, no en franjas. Mensajes: cliente en laca alta, bot con velo de oro, tu equipo con velo verde. Sin chat abierto, el sello de la sección y un panel de laca con lo que se puede hacer (opciones, no pasos: sin números): tres renglones con filetes que arrancan después del ícono; el bot en oro, atenderlo vos en bermellón, responder en celeste. Estilos en la sección "Bandeja" al final de styles.css.
+
+### Carga Ryu
+El loader de la marca (`CargaRyu` en `ui.jsx`): el dragón en sombra (17%) y una luz de oro con estela que lo recorre en contra del reloj, de la cola a la cabeza, en 1.5 s; cuando pasa por la cabeza se enciende el ojo bermellón. Tres tamaños: chico (24px, en línea con el texto), normal (48px, adentro de una card) y grande (76px, pantalla entera). Aparece con 120 ms de demora para no parpadear. Regla: esqueleto cuando se sabe qué forma tiene lo que viene (tablas, listas, KPIs, la conversación); Carga Ryu cuando no (pantalla entera, gráficos, "cargando más", esperas de servicios de afuera con un texto que diga qué se espera). Nunca los dos juntos: si una carga con esqueleto tarda mucho, lo que se agrega es un texto, no el dragón encima. Los botones con "Guardando…" siguen con la ruedita chica.
+
+### Selector de estado
+En vez del <select> nativo (`SelectorEstado.jsx`): píldora en el tono del estado (velo 13%, filo 34%, ícono + nombre + flecha), que abre un menú de laca como los paneles de la barra de arriba: cada opción con su ícono en tono, el nombre y una línea de ayuda; la actual con velo de su tono y tilde. Teclado: flechas, Inicio/Fin, Esc. Un estado final (ej. Resuelto) es la misma píldora quieta (`EstadoFijo`). Hoy en los reclamos del chat; los <select> de estado que queden (Pedidos) pasan a este.
+
 ### Tooltips
 Laca flotante con filo de oro al 28%, radio 11px, Manrope 500 0.78rem, flecha a juego, entrada de 0.14s. Reemplazan al `title` nativo en todo el portal (adentro de un `<dialog>` queda el nativo).
 

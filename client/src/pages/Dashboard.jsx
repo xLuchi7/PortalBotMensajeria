@@ -8,7 +8,7 @@ import CalendarioRango from '../components/CalendarioRango.jsx';
 import { Arranque, EnVivo, FraseHoy, SeccionAsistente, SeccionResolver, periodoResumen, saludo } from '../components/Asistente.jsx';
 import { usePublicarAvisos } from '../components/Avisos.jsx';
 import { useCliente } from '../components/Layout.jsx';
-import { ErrorCarga, useTitulo } from '../components/ui.jsx';
+import { CargaRyu, ErrorCarga, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { api, useApi } from '../lib/api.js';
@@ -1033,7 +1033,8 @@ function Pulso({ data, resumen, periodo, onDetalle }) {
         ? { id: 'roas', label: 'ROAS', valor: t?.roas, previo: pv?.roas, m: M.roas, fmt: veces, serie: serie('roas'), detalle: 'roas', mal: t?.roasEquilibrio != null && !rentable,
             contexto: t?.roasEquilibrio == null ? null : rentable ? 'deja plata' : 'por debajo del equilibrio' }
         : { id: 'ticket', label: 'Ticket promedio', valor: t?.ticket, previo: pv?.ticket, m: M.ticket, fmt: dinero, serie: serie('ticket'), detalle: 'ticket' },
-      { id: 'bot', label: 'Vendió el bot', tono: 'venta', valor: t?.ventasWhatsapp, previo: pv?.ventasWhatsapp, m: M.ventasWhatsapp, fmt: dinero, serie: serie('ventasWhatsapp'), detalle: 'ventasWhatsapp' },
+      { id: 'bot', label: 'Vendió el bot', tono: 'venta', valor: t?.ventasWhatsapp, previo: pv?.ventasWhatsapp, m: M.ventasWhatsapp, fmt: dinero, serie: serie('ventasWhatsapp'), detalle: 'ventasWhatsapp',
+        contexto: t?.ordenesWhatsapp ? `${entero(t.ordenesWhatsapp)} ${t.ordenesWhatsapp === 1 ? 'venta' : 'ventas'}` : null },
     ].map(x => ({ ...x, cargando: !data }));
     // Lo que el bot dejó armado y no se cobró: sale del resumen del asistente y lleva a Ventas del Bot.
     const sp = resumen?.sinPagar;
@@ -1433,7 +1434,7 @@ function Grafico({ data }) {
             ))}
           </svg>
         )}
-        {!data && <div className="dash-grafico-cargando"><span className="spinner" /></div>}
+        {!data && <div className="dash-grafico-cargando"><CargaRyu /></div>}
         {data && hover != null && serie[hover] && (
           <div className="dash-tooltip gc-tooltip" style={{ left: Math.min(Math.max(cx(hover), 115), ancho - 115) }}>
             <small>{fechaLarga(serie[hover].fecha)}</small>
@@ -1969,7 +1970,7 @@ function FormMeta({ clienteId, data, elegir, desde, onClose, onGuardado }) {
       <Form onSubmit={() => conectar({ adAccountId: elegida, pendiente: true })} className="dash-form">
         <h3>Elegí la cuenta publicitaria</h3>
         <p className="dash-form-intro">Tu usuario de Facebook tiene varias cuentas. ¿De cuál traemos el gasto en anuncios?</p>
-        {pendientes.loading && !pendientes.data ? <p><span className="spinner" /></p>
+        {pendientes.loading && !pendientes.data ? <CargaRyu chico texto="Buscando tus cuentas…" />
           : !cuentas.length ? <div className="alert alert-warning">Pasó mucho tiempo desde que conectaste. Volvé a tocar “Conectar con Facebook”.</div>
           : (
             <div className="dash-cuentas" role="radiogroup">

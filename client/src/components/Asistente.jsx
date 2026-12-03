@@ -688,7 +688,8 @@ export function Arranque({ arranque, clienteId, base }) {
 // perdieron. Sin el procedure en la base (datos === null) la tarjeta no aparece.
 // Cada fila trae su acción: lo que no está en el catálogo se le enseña al bot
 // (Aprendizaje con la situación ya escrita); lo que no tiene stock abre el artículo.
-function MasBuscado({ datos, cargando, periodo, base }) {
+// También la usa Consultas (sin el pie que lleva a Consultas).
+export function MasBuscado({ datos, cargando, periodo, base, conPie = true }) {
   const { clienteId } = useParams();
   const [ensenar, setEnsenar] = useState(null);
   if (!cargando && !datos) return null;
@@ -745,10 +746,12 @@ function MasBuscado({ datos, cargando, periodo, base }) {
               );
             })}
           </ol>
-          <Link to={`${base}/consultas`} className="buscado-pie">
-            {resto > 0 ? <>Y {resto} {plural(resto, 'producto')} más</> : 'Ver todas las consultas'}
-            <Icon name="arrowRight" />
-          </Link>
+          {conPie && (
+            <Link to={`${base}/consultas`} className="buscado-pie">
+              {resto > 0 ? <>Y {resto} {plural(resto, 'producto')} más</> : 'Ver todas las consultas'}
+              <Icon name="arrowRight" />
+            </Link>
+          )}
         </>
       )}
       <AprendizajeForm clienteId={clienteId} inicial={ensenar} onClose={() => setEnsenar(null)} />

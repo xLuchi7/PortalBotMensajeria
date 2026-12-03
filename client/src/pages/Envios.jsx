@@ -83,7 +83,7 @@ export default function Envios() {
 
   return (
     <>
-      <PageHead titulo="Envíos" sub="Las compras que entraron por el bot: en qué anda cada pedido y qué le avisamos al cliente." />
+      <PageHead icono="truck" titulo="Envíos" sub="Las compras que entraron por el bot: en qué anda cada pedido y qué le avisamos al cliente." />
 
       <PageHelp titulo="¿Cómo funciona?">
         <p>Cuando alguien <strong>paga</strong> una compra que le mandó el bot, le escribimos por WhatsApp y por mail para agradecerle, con un <strong>link de seguimiento</strong> propio de tu tienda. Ese link muestra en qué anda el pedido, con el recorrido de Marco Postal paso a paso.</p>

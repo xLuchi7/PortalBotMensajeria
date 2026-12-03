@@ -149,6 +149,8 @@ export default {
   phone: wrap('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/>'),
   bell: wrap('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
   chevronDown: wrap('<path d="m6 9 6 6 6-6"/>'),
+  chevronLeft: wrap('<path d="m15 6-6 6 6 6"/>'),
+  chevronRight: wrap('<path d="m9 6 6 6-6 6"/>'),
   cornerDownLeft: wrap('<path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/>'),
   // Menú: tablero, conversaciones, atención humana, reclamos, consultas, local, consola.
   layoutDashboard: wrap(duo('<rect x="3" y="3" width="7.5" height="9" rx="2"/>') + '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5" rx="2"/><rect x="13.5" y="11" width="7.5" height="10" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/>'),

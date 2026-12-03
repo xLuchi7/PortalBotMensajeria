@@ -21,9 +21,10 @@ import Integraciones from './pages/Integraciones.jsx';
 import Logs from './pages/Logs.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import NoEncontrada from './pages/NoEncontrada.jsx';
+import { CargaRyu } from './components/ui.jsx';
 
 function PantallaCarga() {
-  return <div className="pantalla-carga"><span className="spinner" /></div>;
+  return <div className="pantalla-carga"><CargaRyu grande /></div>;
 }
 
 // Páginas que requieren estar logueado (y, si `admin`, ser admin).

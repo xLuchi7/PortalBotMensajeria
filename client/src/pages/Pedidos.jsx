@@ -100,7 +100,7 @@ export default function Pedidos() {
 
   return (
     <>
-      <PageHead titulo="Pedidos" sub="Lo que tus clientes compraron por WhatsApp. Cambiá el estado desde la etiqueta de cada pedido." />
+      <PageHead icono="shoppingBag" titulo="Pedidos" sub="Lo que tus clientes compraron por WhatsApp. Cambiá el estado desde la etiqueta de cada pedido." />
       <PageHelp titulo="¿Cómo funcionan los estados?">
         {conShopify ? (
           <>

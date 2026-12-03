@@ -88,6 +88,7 @@ function Resultado({ estado, onCerrar }) {
   } else {
     titulo = ok ? 'Catálogo sincronizado' : 'Sincronizado con errores';
     const partes = [`${estado.creados} nuevos`, `${estado.actualizados} actualizados`];
+    if (estado.sinCambios) partes.push(`${estado.sinCambios} sin cambios`);
     if (estado.desactivados) partes.push(`${estado.desactivados} desactivados (ya no están en Shopify)`);
     if (estado.erroresCount) partes.push(`${estado.erroresCount} con error`);
     resumen = partes.join(' · ');

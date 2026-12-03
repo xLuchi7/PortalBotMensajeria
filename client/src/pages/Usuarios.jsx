@@ -24,7 +24,7 @@ export default function Usuarios() {
   return (
     <>
       <PageHead titulo="Usuarios" sub={<>Quién puede entrar al portal. Un usuario <strong>Cliente</strong> solo ve su negocio; un <strong>Admin</strong> ve todos.</>}>
-        <Link to="/usuarios/nuevo" className="btn btn-primary"><Icon name="plus" /> Nuevo usuario</Link>
+        <Link to="/admin/usuarios/nuevo" className="btn btn-primary"><Icon name="plus" /> Nuevo usuario</Link>
       </PageHead>
 
       <div className={`card ${loading && data ? 'is-loading' : ''}`}>
@@ -44,10 +44,14 @@ export default function Usuarios() {
                         <td><span className="cell-cliente"><span className="avatar avatar-sm">{iniciales(u.email)}</span>{u.email}{u.id === yo.id && <span className="tag badge-neutral">Vos</span>}</span></td>
                         <td className="col-center"><span className={`badge badge-${u.rol}`}>{u.rol}</span></td>
                         <td>{u.razonSocial || '-'}</td>
-                        <td className="col-center"><span className={`badge ${u.activo ? 'badge-activo' : 'badge-inactivo'}`}>{u.activo ? 'Activo' : 'Inactivo'}</span></td>
+                        <td className="col-center">
+                          {u.activo && u.pendiente
+                            ? <span className="badge badge-neutral" title="Todavía no activó su cuenta con el link de la invitación">Sin activar</span>
+                            : <span className={`badge ${u.activo ? 'badge-activo' : 'badge-inactivo'}`}>{u.activo ? 'Activo' : 'Inactivo'}</span>}
+                        </td>
                         <td>
                           <div className="cell-actions">
-                            <Link to={`/usuarios/${u.id}/editar`} className="icon-btn" title="Editar"><Icon name="edit" /></Link>
+                            <Link to={`/admin/usuarios/${u.id}/editar`} className="icon-btn" title="Editar"><Icon name="edit" /></Link>
                             {u.id !== yo.id && (
                               <button type="button" className="icon-btn danger" title="Borrar" onClick={() => borrar(u)}><Icon name="trash" /></button>
                             )}

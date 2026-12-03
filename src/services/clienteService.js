@@ -74,8 +74,17 @@ function datosCliente({ razonSocial, cuit, telefono, email, zonaHoraria, wabaId 
   };
 }
 
-async function crearCliente(datos) {
-  await ejecutar('dbo.usp_Portal_ClienteCrear', datosCliente(datos));
+// Alta de un Cliente junto con el usuario de su dueño (email = el del negocio,
+// sin contraseña: la elige con el link de invitación). Devuelve { clienteId, usuarioId }.
+async function altaCliente(datos) {
+  const r = await ejecutar('dbo.usp_Portal_ClienteAlta', datosCliente(datos));
+  return r.recordset[0];
+}
+
+// Qué tiene configurado el negocio (pantalla /bienvenida y tarjeta de Inicio).
+async function onboardingEstado(id) {
+  const r = await ejecutar('dbo.usp_Portal_OnboardingEstado', { clienteId: [sql.Int, id] });
+  return r.recordset[0] ?? null;
 }
 
 // wabaId: solo si cambió el teléfono (se volvió a buscar y suscribir la WABA).
@@ -154,7 +163,8 @@ module.exports = {
   obtenerCliente,
   setBotGeneral,
   setBotChatsNuevos,
-  crearCliente,
+  altaCliente,
+  onboardingEstado,
   actualizarCliente,
   obtenerContexto,
   actualizarContexto,

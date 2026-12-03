@@ -1,4 +1,5 @@
 const { ejecutar, sql } = require('./db');
+const tareas = require('./tareaService');
 const shopify = require('./shopifyClient');
 const metaAds = require('./metaAdsService');
 const mercadoPago = require('./mercadoPagoService');
@@ -227,9 +228,11 @@ function iniciarSyncPeriodica() {
     if (corriendo) return;
     corriendo = true;
     try {
-      for (const c of await shopify.listarConexionesActivas()) {
-        await sincronizarOrdenes(c.clienteId).catch(err => console.warn(`[dashboard] Sync horaria de órdenes (cliente ${c.clienteId}) falló:`, err.message));
-      }
+      // Una sola instancia, de a TAREAS_PARALELO tiendas (tareaService).
+      await tareas.conLease('shopify_ordenes', (SYNC_PERIODICA_MS * 0.9) / 1000, async () => {
+        await tareas.enParalelo(await shopify.listarConexionesActivas(), tareas.PARALELO, c =>
+          sincronizarOrdenes(c.clienteId).catch(err => console.warn(`[dashboard] Sync horaria de órdenes (cliente ${c.clienteId}) falló:`, err.message)));
+      });
     } catch (err) {
       console.warn('[dashboard] Sync horaria de órdenes falló:', err.message);
     } finally {
@@ -280,10 +283,15 @@ async function actualizar(clienteId, desde) {
 
 const CONFIG_VACIA = { comisionPct: 0, comisionFija: 0, envioPorOrden: 0, costoProductoPct: null, costosFijosMes: 0, cotizacionAds: null, cotizacionUsd: null };
 
+// Comisiones extra con título (ej: "Shopify Payments 2,9%"): reemplazan al % único de antes.
 async function guardarConfig(clienteId, c) {
+  await ejecutar('dbo.usp_Portal_DashboardComisionesGuardar', {
+    clienteId: [sql.Int, clienteId],
+    json: [sql.NVarChar(sql.MAX), JSON.stringify(c.comisiones || [])],
+  });
   await ejecutar('dbo.usp_Portal_DashboardConfigGuardar', {
     clienteId: [sql.Int, clienteId],
-    comisionPct: [sql.Decimal(6, 3), c.comisionPct],
+    comisionPct: [sql.Decimal(6, 3), 0],
     comisionFija: [sql.Decimal(12, 2), c.comisionFija],
     envioPorOrden: [sql.Decimal(12, 2), c.envioPorOrden],
     costoProductoPct: [sql.Decimal(6, 3), c.costoProductoPct],
@@ -422,6 +430,9 @@ async function datos(clienteId, { desde, hasta }) {
   });
   const [porDiaShopify, porDiaMeta, productos, campanias, canales, [cfgFila], [sync], porDiaMp = [], mediosMp = []] = r.recordsets;
   const cfg = { ...CONFIG_VACIA, ...(cfgFila || {}) };
+  const comisionesLista = ((await ejecutar('dbo.usp_Portal_DashboardComisionesObtener', { clienteId: [sql.Int, clienteId] })).recordset || [])
+    .map(c => ({ titulo: c.titulo, pct: Number(c.porcentaje) }));
+  cfg.comisionPct = (Number(cfg.comisionPct) || 0) + comisionesLista.reduce((a, c) => a + c.pct, 0);
 
   // Sync en segundo plano si hace falta (la página vuelve a pedir mientras corre).
   const ultimaShopify = sync?.ultimaSync ? new Date(sync.ultimaSync).getTime() + 3 * 3600 * 1000 : 0;
@@ -534,6 +545,7 @@ async function datos(clienteId, { desde, hasta }) {
     })(),
     config: {
       comisionPct: Number(cfg.comisionPct),
+      comisiones: comisionesLista,
       comisionFija: Number(cfg.comisionFija),
       envioPorOrden: Number(cfg.envioPorOrden),
       costoProductoPct: cfg.costoProductoPct == null ? null : Number(cfg.costoProductoPct),

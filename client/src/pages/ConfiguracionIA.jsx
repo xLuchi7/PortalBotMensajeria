@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useBlocker, useLocation, useParams } from 'react-router-dom';
+import { useBlocker, useLocation } from 'react-router-dom';
+import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import BotSwitch from '../components/BotSwitch.jsx';
 import Aprendizajes from '../components/Aprendizajes.jsx';
@@ -23,7 +24,7 @@ const IDEAS = [
 // Todo lo que define cómo responde el bot: estado, horario, avisos, contexto y aprendizajes.
 export default function ConfiguracionIA() {
   useTitulo('Configuración IA');
-  const { clienteId } = useParams();
+  const clienteId = useClienteId();
   const { hash } = useLocation();
   // Links viejos a /aprendizajes llegan con #aprendizajes: bajar hasta esa sección.
   useEffect(() => {

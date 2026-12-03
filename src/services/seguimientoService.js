@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { ejecutar, sql } = require('./db');
+const tareas = require('./tareaService');
 const config = require('../config');
 const shopify = require('./shopifyClient');
 const apps = require('./shopifyAppService');
@@ -383,7 +384,8 @@ function plantillaNoLista(r) {
 function detalleError(r) {
   if (plantillaNoLista(r)) return 'La plantilla de WhatsApp todavía no está aprobada por Meta (o no existe con ese nombre e idioma).';
   const porCodigo = {
-    email_sin_configurar: 'El bot no tiene Gmail para este Cliente (GMAIL_CUENTAS_CLIENTES o GMAIL_USER / GMAIL_APP_PASSWORD).',
+    email_sin_configurar: 'El envío de mails no está configurado (GMAIL_USER / GMAIL_APP_PASSWORD en el bot).',
+    email_cupo_diario: 'Se llegó al tope de mails del día de esa cuenta de Gmail: sigue mañana.',
     email_invalido: 'El email no es válido.',
     sin_conexion: 'No se pudo contactar al bot.',
     no_autorizado: 'El bot no autorizó al portal (revisá BOT_API_TOKEN).',
@@ -713,22 +715,24 @@ function revisando(clienteId) {
 
 function iniciarRevisionPeriodica() {
   let corriendo = false;
+  // Con varias instancias la corre una sola, de a TAREAS_PARALELO Clientes (tareaService).
+  const vuelta = async () => {
+    let lista;
+    try {
+      lista = (await ejecutar('dbo.usp_Portal_SeguimientosPorRevisar')).recordset;
+    } catch (err) {
+      if (!sinProcedure(err)) console.error('[seguimiento] Chequeo periódico falló:', err.message);
+      return;
+    }
+    const tocan = lista.filter(c => Date.now() - (c.ultimaRevision ? desdeArgentina(c.ultimaRevision).getTime() : 0) >= REVISION_CADA_MS - TICK_MS);
+    await tareas.enParalelo(tocan, tareas.PARALELO, c =>
+      revisar(c.clienteId).catch(err => console.error(`[seguimiento] Cliente ${c.clienteId}:`, err.message)));
+  };
   const tick = async () => {
     if (corriendo) return;
     corriendo = true;
     try {
-      let lista;
-      try {
-        lista = (await ejecutar('dbo.usp_Portal_SeguimientosPorRevisar')).recordset;
-      } catch (err) {
-        if (!sinProcedure(err)) console.error('[seguimiento] Chequeo periódico falló:', err.message);
-        return;
-      }
-      for (const c of lista) {
-        const ultima = c.ultimaRevision ? desdeArgentina(c.ultimaRevision).getTime() : 0;
-        if (Date.now() - ultima < REVISION_CADA_MS - TICK_MS) continue;
-        await revisar(c.clienteId).catch(err => console.error(`[seguimiento] Cliente ${c.clienteId}:`, err.message));
-      }
+      await tareas.conLease('seguimiento', (TICK_MS * 0.9) / 1000, vuelta);
     } finally {
       corriendo = false;
     }
@@ -916,7 +920,7 @@ async function estadoPlantillas(clienteId, cfg, { fresco = false } = {}) {
     const nombre = cfg[p.campo];
     const base = { tipo, nombre, texto: p.cuerpo };
     if (!cfg.wabaId) { res[tipo] = { ...base, disponible: false, motivo: 'Este Cliente no tiene cargada su cuenta de WhatsApp Business (WABA).' }; continue; }
-    if (!meta.envioConfigurado()) { res[tipo] = { ...base, disponible: false, motivo: 'Falta WHATSAPP_ACCESS_TOKEN en el portal.' }; continue; }
+    if (!meta.envioConfigurado()) { res[tipo] = { ...base, disponible: false, motivo: 'Falta conectar el WhatsApp del negocio (Integraciones).' }; continue; }
     const k = `${clienteId}|${tipo}`;
     const clave = `${nombre}|${cfg.idioma}`;
     const c = plantillaCache.get(k);

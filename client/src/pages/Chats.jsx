@@ -1,14 +1,15 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import BotSwitch from '../components/BotSwitch.jsx';
 import EstadoChat from '../components/EstadoChat.jsx';
 import AprendizajeForm from '../components/AprendizajeForm.jsx';
+import Modal from '../components/Modal.jsx';
 import { Pagination, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useCliente } from '../components/Layout.jsx';
-import { useAuth } from '../lib/auth.jsx';
+import { useAuth, useClienteId } from '../lib/auth.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
 import { iniciales, plural, query, tono } from '../lib/format.js';
@@ -45,7 +46,7 @@ const MODOS = {
 export default function Chats({ modo = 'chats' }) {
   const m = MODOS[modo];
   useTitulo(m.titulo);
-  const { clienteId } = useParams();
+  const clienteId = useClienteId();
   const [params, setParams] = useSearchParams();
   const { cliente } = useCliente();
   // Atención Humana y Reclamos abren en "Pendientes": sin ?estado se usa el
@@ -104,7 +105,7 @@ export default function Chats({ modo = 'chats' }) {
         <div className="bot-banner">
           <Icon name="power" />
           <div><strong>El bot está apagado para todos los chats.</strong> Nadie está recibiendo respuestas automáticas.</div>
-          <Link to={`/clientes/${clienteId}/configuracion-ia`} className="btn btn-outline">Encenderlo en Configuración IA</Link>
+          <Link to={`/configuracion-ia`} className="btn btn-outline">Encenderlo en Configuración IA</Link>
         </div>
       )}
 
@@ -635,7 +636,7 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, onC
         />
       </header>
       {botGeneralApagado && (
-        <div className="chat-aviso"><Icon name="power" /> El bot está apagado en general: no responde en ningún chat, tampoco en este. <Link to={`/clientes/${clienteId}/configuracion-ia`}>Encenderlo</Link></div>
+        <div className="chat-aviso"><Icon name="power" /> El bot está apagado en general: no responde en ningún chat, tampoco en este. <Link to={`/configuracion-ia`}>Encenderlo</Link></div>
       )}
       {chat.revisionHumana && (
         <div className="chat-revision" role="alert">
@@ -816,6 +817,58 @@ function Hilo({ mensajes, miEmail, onEnsenar }) {
   );
 }
 
+// Botón para mandar un formulario de WhatsApp publicado (ver Formularios.jsx).
+// La lista se pide recién al abrir (cada consulta va a Meta).
+function EnviarFormulario({ base, onEnviado }) {
+  const avisar = useAvisar();
+  const [abierto, setAbierto] = useState(false);
+  const [lista, setLista] = useState(null);
+  const [enviando, setEnviando] = useState(null);
+  const rutaFormularios = `${base.split('/chats/')[0]}/whatsapp/formularios/publicados`;
+
+  const abrir = async () => {
+    setAbierto(true);
+    setLista(null);
+    try { setLista((await api(rutaFormularios)).formularios || []); } catch (err) { avisar(err); setAbierto(false); }
+  };
+
+  const mandar = async (flowId) => {
+    setEnviando(flowId);
+    try {
+      avisar(await api(`${base}/formulario`, { method: 'POST', body: { flowId } }));
+      setAbierto(false);
+      onEnviado();
+    } catch (err) { avisar(err); }
+    setEnviando(null);
+  };
+
+  return (
+    <>
+      <button type="button" className="btn btn-outline" onClick={abrir} title="Mandar un formulario de WhatsApp">
+        <Icon name="list" /> <span className="chat-composer-formulario">Formulario</span>
+      </button>
+      <Modal open={abierto} onClose={() => setAbierto(false)}>
+        <h3>Mandar un formulario</h3>
+        {!lista ? <p className="field-hint"><span className="spinner spinner-sm" /> Buscando tus formularios…</p>
+          : lista.length === 0 ? (
+            <p>No tenés formularios publicados. <Link to="/formularios">Armá uno acá</Link> (reclamo, datos de envío, turno…).</p>
+          ) : (
+            <div className="chat-formularios">
+              {lista.map(x => (
+                <button key={x.flowId} type="button" className="btn btn-outline" disabled={Boolean(enviando)} onClick={() => mandar(x.flowId)}>
+                  {enviando === x.flowId ? <span className="spinner spinner-sm" /> : <Icon name="send" />} {x.nombre}
+                </button>
+              ))}
+            </div>
+          )}
+        <div className="modal-actions">
+          <button type="button" className="btn btn-outline" onClick={() => setAbierto(false)}>Cerrar</button>
+        </div>
+      </Modal>
+    </>
+  );
+}
+
 // Caja para responder: Enter envía, Shift+Enter baja de línea, crece con el texto.
 function Composer({ base, chat, onEnviado }) {
   const avisar = useAvisar();
@@ -855,9 +908,12 @@ function Composer({ base, chat, onEnviado }) {
         placeholder="Escribí tu respuesta… (Enter envía, Shift+Enter baja de línea)"
         aria-label="Tu respuesta"
       />
-      <button type="submit" className="btn btn-primary" disabled={enviando || !texto.trim()}>
-        {enviando ? <span className="spinner spinner-sm" /> : <Icon name="send" />} Enviar
-      </button>
+      <div className="chat-composer-botones">
+        <EnviarFormulario base={base} onEnviado={onEnviado} />
+        <button type="submit" className="btn btn-primary" disabled={enviando || !texto.trim()}>
+          {enviando ? <span className="spinner spinner-sm" /> : <Icon name="send" />} Enviar
+        </button>
+      </div>
       <div className="chat-composer-hint">
         {chat.botActivo && <>Al enviar, el bot se pausa en este chat para no contestar encima tuyo · </>}
         Podés escribirle por {Math.floor(chat.ventanaRestante / 60)} h {chat.ventanaRestante % 60} min más

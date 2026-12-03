@@ -27,11 +27,14 @@ if (config.produccion && !config.shopify.tokenEncKey) {
 
 const apiRoutes = require('./src/routes/api');
 const shopifyRoutes = require('./src/routes/shopify');
+const tiendasRoutes = require('./src/routes/tiendas');
+const tiendasSync = require('./src/services/tiendasSyncService');
+const campanias = require('./src/services/campaniaService');
 const shopifySync = require('./src/services/shopifySyncService');
 const carritos = require('./src/services/carritoService');
 const seguimientos = require('./src/services/seguimientoService');
 const dashboard = require('./src/services/dashboardService');
-const { getPool } = require('./src/services/db');
+const { getPool, conectada } = require('./src/services/db');
 const logs = require('./src/services/logService');
 const SesionStore = require('./src/services/sesionStore');
 
@@ -52,13 +55,16 @@ app.disable('x-powered-by');
 // Headers de seguridad (lo mismo que haría helmet, sin sumar dependencias).
 // CSP: scripts solo propios; estilos propios + Google Fonts ('unsafe-inline' por
 // los style="" de los íconos SVG); imágenes de cualquier https (fotos de Shopify).
+// Facebook: SDK de JS para el botón Conectar WhatsApp (Embedded Signup), que abre
+// un popup y usa iframes de facebook.com.
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' https://connect.facebook.net",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
-  "connect-src 'self'",
+  "connect-src 'self' https://graph.facebook.com https://*.facebook.com",
+  "frame-src https://www.facebook.com https://web.facebook.com https://*.facebook.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -70,8 +76,10 @@ app.use((req, res, next) => {
     'Content-Security-Policy': CSP,
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
-    'Referrer-Policy': 'same-origin',
-    'Cross-Origin-Opener-Policy': 'same-origin',
+    // A otros sitios solo el dominio (nunca la ruta, que puede tener tokens): Facebook lo valida.
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    // allow-popups: el popup de Facebook (Embedded Signup) le avisa al portal con postMessage.
+    'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
   });
   if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
@@ -82,8 +90,21 @@ app.use((req, res, next) => {
 const CLIENT_DIST = path.join(__dirname, 'client', 'dist');
 const INDEX_HTML = path.join(CLIENT_DIST, 'index.html');
 
+// Salud para Railway / monitoreo (sin sesión ni SQL): /healthz = el proceso responde;
+// /readyz = además hay conexión con la base (503 si no).
+app.get('/healthz', (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true }));
+app.get('/readyz', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    if (await conectada()) return res.json({ ok: true, db: true });
+  } catch { /* sin base */ }
+  res.status(503).json({ ok: false, db: false });
+});
+
 // Antes de los parsers y la sesión: la firma de Shopify se valida sobre el body crudo.
 app.use('/', shopifyRoutes.webhookRouter);
+// Tiendanube (firma sobre el body crudo) y notificaciones de Mercado Libre.
+app.use('/', tiendasRoutes.webhookRouter);
 
 // Archivos con hash en el nombre: se cachean para siempre; index.html nunca.
 app.use('/assets', express.static(path.join(CLIENT_DIST, 'assets'), { immutable: true, maxAge: '1y' }));
@@ -109,6 +130,8 @@ app.use('/api', apiRoutes);
 app.use('/', shopifyRoutes.publicRouter);
 // Vuelta de los OAuth de Meta Ads y Mercado Pago (Dashboard): mismo esquema.
 app.use('/', require('./src/routes/conexiones'));
+// Vuelta de los OAuth de Tiendanube y Mercado Libre (Integraciones).
+app.use('/', tiendasRoutes.publicRouter);
 
 // Cualquier otra página la resuelve React (client/src/App.jsx).
 app.get(/.*/, (req, res) => {
@@ -142,6 +165,8 @@ const server = app.listen(config.port, () => {
     carritos.iniciarRevisionPeriodica();
     seguimientos.iniciarRevisionPeriodica();
     dashboard.iniciarSyncPeriodica();
+    tiendasSync.iniciarSyncPeriodica();
+    campanias.iniciarEnvioPeriodico();
   } else {
     console.log('[app] Desarrollo: tareas periódicas apagadas (TAREAS_PERIODICAS=1 para prenderlas).');
   }

@@ -7,12 +7,16 @@ const multer = require('multer');
 const config = require('../config');
 const { requireAuth, requireAdmin, resolveClienteAccess } = require('../middleware/requireAuth');
 const usuarios = require('../services/usuarioService');
+const invitaciones = require('../services/invitacionService');
 const chats = require('../services/chatService');
 const bot = require('../services/botService');
 const escalamientos = require('../services/escalamientoService');
 const pedidos = require('../services/pedidoService');
 const clientes = require('../services/clienteService');
 const meta = require('../services/metaService');
+const whatsapp = require('../services/whatsappService');
+const flows = require('../services/flowService');
+const emailConfig = require('../services/emailConfigService');
 const articulos = require('../services/articuloService');
 const consultas = require('../services/consultaService');
 const inicio = require('../services/inicioService');
@@ -33,6 +37,11 @@ const seguimientos = require('../services/seguimientoService');
 const dashboard = require('../services/dashboardService');
 const metaAds = require('../services/metaAdsService');
 const mercadoPago = require('../services/mercadoPagoService');
+const tiendas = require('../services/tiendaService');
+const tiendanube = require('../services/tiendanubeService');
+const mercadoLibre = require('../services/mercadoLibreService');
+const tiendasSync = require('../services/tiendasSyncService');
+const campanias = require('../services/campaniaService');
 const oauthState = require('../services/oauthStateService');
 const { descifrar } = require('../services/cryptoService');
 const { crearLimite } = require('../services/limiteService');
@@ -95,7 +104,8 @@ router.use((req, res, next) => {
         logs.registrar(nivel, `api_${req.method.toLowerCase()}`, {
           duracionMs: Date.now() - inicio,
           detalle: {
-            ruta: req.originalUrl,
+            // El token de los links de activar/recuperar es una llave: no va al log.
+            ruta: req.originalUrl.replace(/(\/publico\/invitacion\/)[^/?]+/, '$1***'),
             status: res.statusCode,
             ip: req.ip,
             navegador: req.get('user-agent')?.slice(0, 200) ?? null,
@@ -167,8 +177,11 @@ router.get('/sesion', (req, res) => {
   const flash = req.session.flash || null;
   delete req.session.flash;
   res.set('Cache-Control', 'no-store');
+  const usuario = req.session.usuario || null;
   res.json({
-    usuario: req.session.usuario || null,
+    usuario,
+    // Admin: el Cliente que eligió ver (las URLs del panel no llevan el Cliente).
+    clienteActivo: usuario?.rol === 'admin' ? req.session.clienteActivo ?? null : null,
     flash,
     shopifyPendiente: Boolean(req.session.shopifyPendiente),
   });
@@ -252,6 +265,75 @@ router.post('/interno/eventos', (req, res) => {
   res.json({ ok: true });
 });
 
+// ── Activar cuenta / recuperar contraseña (públicas) ────────────────────────
+// Links de un solo uso que llegan por mail (ver invitacionService). Respuestas
+// 400/404/429, nunca 401: el frontend trata un 401 como "sesión vencida".
+const intentosInvitacion = crearLimite({ max: 20, ventanaMs: 15 * 60 * 1000 });
+const pedidosRecuperarIp = crearLimite({ max: 5, ventanaMs: 15 * 60 * 1000 });
+const pedidosRecuperarEmail = crearLimite({ max: 3, ventanaMs: 60 * 60 * 1000 });
+const LINK_INVALIDO = 'Este Link Ya Se Usó O Venció';
+
+function frenarInvitacion(req, res) {
+  const ip = req.ip || 'sin-ip';
+  if (intentosInvitacion.bloqueado(ip)) {
+    falla(res, 429, `Demasiados Intentos: Probá De Nuevo En ${intentosInvitacion.minutosRestantes(ip)} Minutos`);
+    return true;
+  }
+  intentosInvitacion.sumar(ip);
+  return false;
+}
+
+router.get('/publico/invitacion/:token', h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (frenarInvitacion(req, res)) return;
+  const inv = await invitaciones.leer(String(req.params.token || ''));
+  if (!inv) return falla(res, 404, LINK_INVALIDO);
+  res.json({ ok: true, invitacion: { tipo: inv.tipo, email: inv.email, razonSocial: inv.razonSocial || null } });
+}));
+
+router.post('/publico/invitacion/:token', h(async (req, res) => {
+  if (frenarInvitacion(req, res)) return;
+  const password = texto(req.body?.password, 200);
+  if (password.length < usuarios.PASSWORD_MIN) return falla(res, 400, PASSWORD_CORTA);
+  const usuario = await invitaciones.consumir(String(req.params.token || ''), password);
+  if (!usuario) return falla(res, 404, LINK_INVALIDO);
+
+  const { passwordCambiadaEn, tipo, ...datosUsuario } = usuario;
+  logs.info(tipo === 'reset' ? 'password_recuperada' : 'cuenta_activada', { usuario: usuario.email, clienteId: usuario.clienteId ?? null, detalle: { ip: req.ip } });
+  // La contraseña cambió: las otras sesiones de ese usuario se cortan ya.
+  invalidarSesiones(usuario.id);
+  eventos.cerrarUsuario(usuario.id);
+  req.session.regenerate(err => {
+    if (err) return falla(res, 500, 'Ocurrió un error, probá de nuevo.');
+    req.session.usuario = datosUsuario;
+    req.session.passwordMarca = passwordCambiadaEn;
+    res.json({ ok: true, tipo: 'success', mensaje: tipo === 'reset' ? 'Contraseña Actualizada' : '¡Cuenta Activada!', usuario: datosUsuario, shopifyPendiente: false });
+  });
+}));
+
+router.post('/publico/recuperar', h(async (req, res) => {
+  const email = texto(req.body?.email, 200).trim().toLowerCase();
+  if (!ES_EMAIL.test(email)) return falla(res, 400, 'Revisá El Email');
+  const ip = req.ip || 'sin-ip';
+  if (pedidosRecuperarIp.bloqueado(ip)) return falla(res, 429, `Demasiados Pedidos: Probá De Nuevo En ${pedidosRecuperarIp.minutosRestantes(ip)} Minutos`);
+  pedidosRecuperarIp.sumar(ip);
+  // Siempre la misma respuesta (exista o no el email); el mail sale en segundo
+  // plano para que el tiempo de respuesta tampoco delate si hay cuenta.
+  if (!pedidosRecuperarEmail.bloqueado(email)) {
+    pedidosRecuperarEmail.sumar(email);
+    const baseUrl = oauthState.baseUrl(req);
+    invitaciones.usuarioParaRecuperar(email)
+      .then(u => {
+        if (!u) return logs.info('recuperar_sin_cuenta', { detalle: { ip } });
+        // Un invitado que nunca activó recibe de nuevo el link de activación.
+        return invitaciones.invitar({ usuario: u, tipo: u.pendiente ? 'activar' : 'reset', baseUrl, creadaPor: 'recuperar' })
+          .then(r => logs.info('recuperar_enviado', { usuario: u.email, detalle: { enviado: r.enviado, ip } }));
+      })
+      .catch(err => console.error('[recuperar] Error:', err.message));
+  }
+  res.json({ ok: true });
+}));
+
 // ── Seguimiento público de un envío (link que recibe el comprador) ──────────
 // Sin login: el token (24 caracteres al azar) es la llave. Solo datos del envío,
 // nada del comprador salvo su primer nombre.
@@ -298,38 +380,93 @@ router.get('/clientes', requireAdmin, h(async (req, res) => {
   res.json(await clientes.listarClientes(paginaDe(req)));
 }));
 
+// El Cliente que el admin está viendo. Las URLs del panel no llevan el Cliente
+// (/dashboard, no /clientes/3/dashboard): queda en la sesión y lo devuelve /sesion.
+// Las llamadas a la API siguen siendo /clientes/:clienteId/... (explícitas).
+router.post('/admin/cliente-activo', requireAdmin, h(async (req, res) => {
+  const id = req.body?.clienteId == null ? null : parseInt(req.body.clienteId, 10);
+  if (id === null) {
+    delete req.session.clienteActivo;
+    return res.json({ ok: true, clienteActivo: null });
+  }
+  if (!Number.isInteger(id) || id < 1) return falla(res, 400, 'Cliente Inválido');
+  const cliente = await clientes.obtenerCliente(id);
+  if (!cliente) return falla(res, 404, 'Cliente No Encontrado');
+  if (!cliente.activo) return falla(res, 400, 'Ese Cliente Está Desactivado');
+  req.session.clienteActivo = id;
+  res.json({ ok: true, clienteActivo: id });
+}));
+
 function datosCliente(body) {
   return {
     razonSocial: texto(body.razonSocial, 200).trim(),
     cuit: texto(body.cuit, 20).trim(),
-    telefono: texto(body.telefono, 30).trim(),
-    email: texto(body.email, 200).trim(),
+    telefono: texto(body.telefono, 30).replace(/\D/g, ''),
+    email: texto(body.email, 200).trim().toLowerCase(),
     zonaHoraria: texto(body.zonaHoraria, 100) || 'Argentina Standard Time',
   };
 }
 
+// Un duplicado puede ser del Cliente (CUIT/teléfono) o del usuario del dueño (email).
+const mensajeDuplicado = err => (/Usuarios/.test(err.message || '')
+  ? 'Ya Existe Un Usuario Con Ese Email: Usá Otro'
+  : 'Ya Existe Un Cliente Con Ese CUIT O Teléfono');
+
+// Alta de un negocio: el Cliente + el usuario de su dueño, y le llega un mail
+// para activar la cuenta. El WhatsApp lo conecta el cliente solo desde el portal;
+// el teléfono es opcional (para negocios que ya hicieron el registro por fuera).
 router.post('/clientes', requireAdmin, h(async (req, res) => {
   const datos = datosCliente(req.body ?? {});
-  if (!datos.razonSocial || !datos.cuit || !datos.telefono) return falla(res, 400, 'Completá Razón Social, CUIT Y Teléfono');
+  if (!datos.razonSocial || !datos.cuit || !datos.email) return falla(res, 400, 'Completá Razón Social, CUIT Y Email Del Dueño');
+  if (!ES_EMAIL.test(datos.email)) return falla(res, 400, 'Revisá El Email');
   if (!(await clientes.zonaHorariaValida(datos.zonaHoraria))) return falla(res, 400, 'Zona Horaria Inválida');
 
-  // Antes de crear el Cliente, buscamos su WABA entre las compartidas con el Tech
-  // Provider y la suscribimos — si esto falla no creamos el Cliente, porque sin la
-  // suscripción el bot nunca va a recibir sus mensajes (ver historial con Luma Uruguay).
-  let wabaId;
-  try {
-    wabaId = await meta.suscribirClientePorTelefono(datos.telefono);
-  } catch (err) {
-    return falla(res, 400, err.message);
+  // Con teléfono: buscamos su WABA entre las compartidas con el Tech Provider y la
+  // suscribimos — si falla no creamos el Cliente, porque sin la suscripción el bot
+  // nunca recibiría sus mensajes (ver historial con Luma Uruguay).
+  let wabaId = null;
+  if (datos.telefono) {
+    try {
+      wabaId = await meta.suscribirClientePorTelefono(datos.telefono);
+    } catch (err) {
+      return falla(res, 400, err.message);
+    }
   }
 
+  let alta;
   try {
-    await clientes.crearCliente({ ...datos, wabaId });
+    alta = await clientes.altaCliente({ ...datos, wabaId });
   } catch (err) {
-    if (esDuplicado(err)) return falla(res, 409, 'Ya existe un Cliente con ese CUIT o teléfono.');
+    if (esDuplicado(err)) return falla(res, 409, mensajeDuplicado(err));
     throw err;
   }
-  ok(res, 'Cliente Creado Correctamente');
+
+  const invitacion = await invitaciones.invitar({
+    usuario: { id: alta.usuarioId, email: datos.email, razonSocial: datos.razonSocial },
+    tipo: 'activar',
+    baseUrl: oauthState.baseUrl(req),
+    creadaPor: req.session.usuario.email,
+  });
+  logs.info('cliente_alta', { clienteId: alta.clienteId, detalle: { email: datos.email, mailEnviado: invitacion.enviado } });
+  (invitacion.enviado ? ok : aviso)(res,
+    invitacion.enviado ? 'Cliente Creado: Le Mandamos La Invitación Por Mail' : 'Cliente Creado, Pero No Pudimos Mandar El Mail: Copiá El Link',
+    { clienteId: alta.clienteId, invitacion });
+}));
+
+// Manda (o vuelve a mandar) el link al dueño: si nunca activó su cuenta, el de
+// activar; si ya tiene contraseña, uno para elegir una nueva.
+router.post('/clientes/:clienteId/invitacion', requireAdmin, resolveClienteAccess, h(async (req, res) => {
+  const dueno = await invitaciones.duenoDe(req.clienteId);
+  if (!dueno) return falla(res, 400, 'El Cliente No Tiene Usuario Ni Email: Cargale Un Email En Editar');
+  const invitacion = await invitaciones.invitar({
+    usuario: dueno,
+    tipo: dueno.pendiente ? 'activar' : 'reset',
+    baseUrl: oauthState.baseUrl(req),
+    creadaPor: req.session.usuario.email,
+  });
+  (invitacion.enviado ? ok : aviso)(res,
+    invitacion.enviado ? `Le Mandamos El Link A ${dueno.email}` : 'No Pudimos Mandar El Mail: Copiá El Link',
+    { invitacion });
 }));
 
 // Datos del Cliente: los usa el menú (nombre, estado del bot) y el form de edición.
@@ -345,6 +482,26 @@ router.get('/clientes/:clienteId/contadores', resolveClienteAccess, h(async (req
   res.json(await memo(req.clienteId, 'contadores', () => inicio.contadores(req.clienteId)));
 }));
 
+// Primeros pasos (/bienvenida y tarjeta de Inicio): qué falta configurar.
+router.get('/clientes/:clienteId/onboarding', resolveClienteAccess, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const e = await clientes.onboardingEstado(req.clienteId);
+  if (!e) return falla(res, 404, 'Cliente No Encontrado');
+  // Sin Shopify, cuenta Tiendanube o Mercado Libre.
+  if (!e.tienda || e.tiendaEstado !== 'activa') {
+    const otra = (await tiendas.listar(req.clienteId).catch(() => [])).find(t => t.estado === 'activa') ?? null;
+    if (otra) { e.tienda = `${otra.nombre} (${tiendas.NOMBRES[otra.plataforma]})`; e.tiendaEstado = 'activa'; }
+  }
+  const pasos = [
+    { clave: 'whatsapp', hecho: Boolean(e.whatsapp), detalle: e.telefono || null },
+    { clave: 'negocio', hecho: Boolean(e.negocio) },
+    { clave: 'tienda', hecho: Boolean(e.tienda) && e.tiendaEstado === 'activa', detalle: e.tienda || null, error: Boolean(e.tienda) && e.tiendaEstado !== 'activa' },
+    { clave: 'articulos', hecho: e.articulos > 0, detalle: e.articulos },
+    { clave: 'alertas', hecho: Boolean(e.telefonoAlertas) },
+  ];
+  res.json({ pasos, completos: pasos.filter(p => p.hecho).length, total: pasos.length });
+}));
+
 router.get('/clientes/:clienteId/inicio', resolveClienteAccess, h(async (req, res) => {
   const dias = parseInt(req.query.dias, 10) || 7;
   res.json(await memo(req.clienteId, `inicio:${dias}`, () => inicio.resumen(req.clienteId, dias)));
@@ -352,15 +509,18 @@ router.get('/clientes/:clienteId/inicio', resolveClienteAccess, h(async (req, re
 
 router.put('/clientes/:clienteId', requireAdmin, resolveClienteAccess, h(async (req, res) => {
   const datos = datosCliente(req.body ?? {});
-  if (!datos.razonSocial || !datos.cuit || !datos.telefono) return falla(res, 400, 'Completá Razón Social, CUIT Y Teléfono');
+  if (!datos.razonSocial || !datos.cuit) return falla(res, 400, 'Completá Razón Social Y CUIT');
+  if (datos.email && !ES_EMAIL.test(datos.email)) return falla(res, 400, 'Revisá El Email');
   if (!(await clientes.zonaHorariaValida(datos.zonaHoraria))) return falla(res, 400, 'Zona Horaria Inválida');
   const actual = await clientes.obtenerCliente(req.clienteId);
   if (!actual) return falla(res, 404, 'Cliente No Encontrado');
+  // El bot identifica al negocio por su número: una vez cargado no se puede vaciar.
+  if (actual.telefono && !datos.telefono) return falla(res, 400, 'El Teléfono De WhatsApp No Se Puede Borrar, Solo Cambiar');
 
   // Teléfono nuevo: hay que encontrar y suscribir su WABA, igual que al crear el
   // Cliente; si no, el bot deja de recibir los mensajes de ese número.
   let wabaId = null;
-  if (!clientes.mismoTelefono(actual.telefono, datos.telefono)) {
+  if (datos.telefono && !clientes.mismoTelefono(actual.telefono, datos.telefono)) {
     try {
       wabaId = await meta.suscribirClientePorTelefono(datos.telefono);
     } catch (err) {
@@ -371,7 +531,7 @@ router.put('/clientes/:clienteId', requireAdmin, resolveClienteAccess, h(async (
   try {
     await clientes.actualizarCliente(req.clienteId, { ...datos, wabaId });
   } catch (err) {
-    if (esDuplicado(err)) return falla(res, 409, 'Ya existe otro Cliente con ese CUIT o teléfono.');
+    if (esDuplicado(err)) return falla(res, 409, 'Ya Existe Otro Cliente Con Ese CUIT O Teléfono');
     throw err;
   }
   ok(res, 'Cliente Actualizado Correctamente');
@@ -604,6 +764,11 @@ const bloquearSiEsDeShopify = h(async (req, res, next) => {
   ]);
   if (!articulo) return falla(res, 404, 'Artículo No Encontrado');
   if (articulo.origen === 'shopify' && conexion) return falla(res, 409, 'Este Artículo Se Edita En Shopify');
+  // Lo mismo con Tiendanube y Mercado Libre: la próxima sync pisaría el cambio.
+  if (tiendas.PLATAFORMAS.includes(articulo.origen)) {
+    const t = await tiendas.obtener(req.clienteId, articulo.origen);
+    if (t && t.estado !== 'desinstalada' && t.catalogo) return falla(res, 409, `Este Artículo Se Edita En ${tiendas.NOMBRES[articulo.origen]}`);
+  }
   req.articulo = articulo;
   next();
 });
@@ -1185,7 +1350,6 @@ router.post('/clientes/:clienteId/dashboard/config', resolveClienteAccess, h(asy
     return Number.isFinite(n) && n >= 0 && n <= max ? Math.round(n * 10000) / 10000 : undefined;
   };
   const cfg = {
-    comisionPct: num(b.comisionPct, 100),
     comisionFija: num(b.comisionFija, 1e9),
     envioPorOrden: num(b.envioPorOrden, 1e9),
     costoProductoPct: num(b.costoProductoPct, 100, { opcional: true }),
@@ -1193,6 +1357,15 @@ router.post('/clientes/:clienteId/dashboard/config', resolveClienteAccess, h(asy
     cotizacionUsd: num(b.cotizacionUsd, 1e9, { opcional: true }),
   };
   if (Object.values(cfg).some(v => v === undefined)) return falla(res, 400, 'Revisá Los Números');
+  const lista = Array.isArray(b.comisiones) ? b.comisiones : [];
+  if (lista.length > 20) return falla(res, 400, 'Demasiadas Comisiones');
+  cfg.comisiones = [];
+  for (const c of lista) {
+    const titulo = String(c?.titulo ?? '').trim().slice(0, 60);
+    const pct = num(c?.pct, 100);
+    if (!titulo || pct === undefined) return falla(res, 400, 'Revisá Las Comisiones');
+    cfg.comisiones.push({ titulo, pct });
+  }
   if (cfg.cotizacionUsd === 0) cfg.cotizacionUsd = null;
   await dashboard.guardarConfig(req.clienteId, cfg);
   ok(res, 'Costos Guardados');
@@ -1306,7 +1479,7 @@ router.get('/clientes/:clienteId/integraciones', resolveClienteAccess, h(async (
     envioMensajes: bot.envioHabilitado(),
     configurado: Boolean(app && !app.secretIlegible),
     // Nunca el secret al navegador; el Client ID solo lo ve el admin.
-    app: app && esAdmin ? { clientId: app.clientId, esGeneral: app.clienteId == null, secretIlegible: app.secretIlegible } : null,
+    app: app && esAdmin ? { clientId: app.clientId, esGeneral: app.clienteId == null, secretIlegible: app.secretIlegible, porVariables: app.clienteId == null && shopifyApps.appPorVariables() } : null,
     // Lo que el admin pega en el Dev Dashboard de Shopify.
     urlsApp: esAdmin ? {
       appUrl: `${base}/shopify`,
@@ -1375,6 +1548,437 @@ router.get('/clientes/:clienteId/shopify/sync/:jobId', resolveClienteAccess, (re
   if (!estado) return falla(res, 404, 'Sincronización no encontrada (puede haber expirado).');
   res.json(estado);
 });
+
+// ── Campañas de WhatsApp ────────────────────────────────────────────────────
+
+function idCampania(req, res) {
+  const id = /^\d{1,9}$/.test(req.params.campaniaId) ? Number(req.params.campaniaId) : 0;
+  if (!id) falla(res, 404, 'Campaña No Encontrada');
+  return id;
+}
+
+router.get('/clientes/:clienteId/campanias', resolveClienteAccess, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ ...(await campanias.listar(req.clienteId)), envioMensajes: bot.envioHabilitado() });
+}));
+
+router.get('/clientes/:clienteId/campanias/plantillas', resolveClienteAccess, h(async (req, res) => {
+  try {
+    res.json(await campanias.plantillasAptas(req.clienteId));
+  } catch (err) {
+    console.error('[campanias] No se pudieron leer las plantillas:', err.message);
+    res.json({ conectado: true, plantillas: [], error: 'No Pudimos Leer Tus Plantillas De Meta: Probá En Un Rato' });
+  }
+}));
+
+router.post('/clientes/:clienteId/campanias/previa', resolveClienteAccess, h(async (req, res) => {
+  try {
+    res.json(await campanias.previa(req.clienteId, req.body || {}));
+  } catch (err) {
+    if (err instanceof campanias.ErrorCampania) return falla(res, 400, err.message);
+    throw err;
+  }
+}));
+
+router.post('/clientes/:clienteId/campanias', resolveClienteAccess, frenarWhatsApp, h(async (req, res) => {
+  if (!bot.envioHabilitado()) return falla(res, 503, 'El Envío De Mensajes No Está Configurado');
+  const { plantillas, conectado } = await campanias.plantillasAptas(req.clienteId);
+  if (!conectado) return falla(res, 400, 'Primero Conectá Tu WhatsApp');
+  const v = campanias.validar(req.body || {}, plantillas);
+  if (v.error) return falla(res, 400, v.error);
+  try {
+    const r = await campanias.crear(req.clienteId, v.datos, req.session.usuario.email);
+    logs.info('campania_creada', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { id: r.id, nombre: v.datos.nombre, plantilla: v.datos.plantilla, destinatarios: r.total } });
+    const ya = v.datos.programadaPara.getTime() <= Date.now() - 3 * 3600 * 1000 + 60 * 1000;
+    ok(res, ya ? `Campaña En Marcha: ${r.total} Contactos` : `Campaña Programada: ${r.total} Contactos`, { id: r.id });
+  } catch (err) {
+    if (err instanceof campanias.ErrorCampania) return falla(res, 400, err.message);
+    throw err;
+  }
+}));
+
+router.get('/clientes/:clienteId/campanias/:campaniaId', resolveClienteAccess, h(async (req, res) => {
+  const id = idCampania(req, res);
+  if (!id) return;
+  res.set('Cache-Control', 'no-store');
+  const campania = await campanias.obtener(req.clienteId, id);
+  if (!campania) return falla(res, 404, 'Campaña No Encontrada');
+  const estados = ['pendiente', 'enviado', 'entregado', 'leido', 'respondido', 'fallido', 'omitido'];
+  const estado = estados.includes(req.query.estado) ? req.query.estado : null;
+  res.json({ campania, ...(await campanias.envios(req.clienteId, id, { estado, pagina: parseInt(req.query.page, 10) || 1 })) });
+}));
+
+router.post('/clientes/:clienteId/campanias/:campaniaId/:accion', resolveClienteAccess, h(async (req, res) => {
+  const id = idCampania(req, res);
+  if (!id) return;
+  const textos = { pausar: 'Campaña Pausada', reanudar: 'Campaña Reanudada', cancelar: 'Campaña Cancelada' };
+  if (!textos[req.params.accion]) return falla(res, 404, 'Acción No Encontrada');
+  const antes = await campanias.obtener(req.clienteId, id);
+  if (!antes) return falla(res, 404, 'Campaña No Encontrada');
+  const estado = await campanias.accion(req.clienteId, id, req.params.accion);
+  if (estado === antes.estado) return falla(res, 409, 'La Campaña Ya No Se Puede Cambiar Así');
+  logs.info(`campania_${req.params.accion}`, { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { id } });
+  if (req.params.accion === 'reanudar') setImmediate(() => { campanias.vuelta().catch(() => {}); });
+  ok(res, textos[req.params.accion]);
+}));
+
+router.get('/clientes/:clienteId/campanias-bajas', resolveClienteAccess, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ bajas: await campanias.bajas(req.clienteId) });
+}));
+
+router.post('/clientes/:clienteId/campanias-bajas', resolveClienteAccess, h(async (req, res) => {
+  const userId = String(req.body?.userId || '').replace(/\D/g, '');
+  if (userId.length < 8 || userId.length > 15) return falla(res, 400, 'Revisá El Número');
+  const baja = req.body?.baja === true;
+  await campanias.cambiarBaja(req.clienteId, userId, baja);
+  logs.info(baja ? 'contacto_baja' : 'contacto_alta', { clienteId: req.clienteId, userId, usuario: req.session.usuario.email });
+  ok(res, baja ? 'Ya No Va A Recibir Campañas' : 'Vuelve A Recibir Campañas');
+}));
+
+// ── Tiendanube y Mercado Libre ──────────────────────────────────────────────
+
+const serviciosTienda = { tiendanube, mercadolibre: mercadoLibre };
+function plataformaValida(req, res, next) {
+  if (!tiendas.PLATAFORMAS.includes(req.params.plataforma)) return falla(res, 404, 'Plataforma No Encontrada');
+  next();
+}
+
+router.get('/clientes/:clienteId/tiendas', resolveClienteAccess, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const conexiones = await tiendas.listar(req.clienteId);
+  res.json({
+    plataformas: tiendas.PLATAFORMAS.map(p => ({
+      plataforma: p,
+      nombre: tiendas.NOMBRES[p],
+      disponible: serviciosTienda[p].disponible(),
+      conexion: tiendas.publica(conexiones.find(c => c.plataforma === p) ?? null),
+    })),
+  });
+}));
+
+router.post('/clientes/:clienteId/tiendas/:plataforma/conectar', resolveClienteAccess, plataformaValida, h(async (req, res) => {
+  const { plataforma } = req.params;
+  if (!serviciosTienda[plataforma].disponible()) return falla(res, 409, `${tiendas.NOMBRES[plataforma]} Todavía No Está Disponible`);
+  const state = oauthState.crear(plataforma, { clienteId: req.clienteId, usuarioId: req.session.usuario.id });
+  const redirect = plataforma === 'tiendanube'
+    ? tiendanube.urlAutorizacion(state)
+    : mercadoLibre.urlAutorizacion({ state, redirectUri: `${oauthState.baseUrl(req)}/mercadolibre/callback` });
+  res.json({ ok: true, redirect });
+}));
+
+router.post('/clientes/:clienteId/tiendas/:plataforma/desconectar', resolveClienteAccess, plataformaValida, h(async (req, res) => {
+  const { plataforma } = req.params;
+  await serviciosTienda[plataforma].desconectar(req.clienteId);
+  logs.info('tienda_desconectada', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { plataforma } });
+  ok(res, `${tiendas.NOMBRES[plataforma]} Desconectado`);
+}));
+
+router.post('/clientes/:clienteId/tiendas/:plataforma/sincronizar', resolveClienteAccess, plataformaValida, h(async (req, res) => {
+  const { plataforma } = req.params;
+  const conexion = await tiendas.obtener(req.clienteId, plataforma);
+  if (!conexion?.accessToken || conexion.estado === 'desinstalada') return falla(res, 409, `Primero Conectá ${tiendas.NOMBRES[plataforma]}`);
+  tiendasSync.sincronizar(req.clienteId, plataforma, { forzarCatalogo: true }).catch(() => {});
+  ok(res, 'Sincronizando: En Unos Minutos Ves Todo Actualizado');
+}));
+
+// Sumar (o sacar) sus productos de Artículos, que es lo que usa el bot.
+router.put('/clientes/:clienteId/tiendas/:plataforma/catalogo', resolveClienteAccess, plataformaValida, h(async (req, res) => {
+  const { plataforma } = req.params;
+  const conexion = await tiendas.obtener(req.clienteId, plataforma);
+  if (!conexion) return falla(res, 409, `Primero Conectá ${tiendas.NOMBRES[plataforma]}`);
+  const activo = req.body?.activo === true;
+  await tiendas.marcar(req.clienteId, plataforma, 'catalogo', { catalogo: activo });
+  if (activo) {
+    tiendasSync.sincronizar(req.clienteId, plataforma, { forzarCatalogo: true }).catch(() => {});
+    return ok(res, 'Sumando Los Productos A Tus Artículos');
+  }
+  const n = await tiendas.desactivarFaltantes(req.clienteId, plataforma, []);
+  ok(res, n ? `Se Desactivaron ${n} Artículos` : 'Listo: El Bot No Usa Estos Productos');
+}));
+
+router.get('/clientes/:clienteId/tiendas/pedidos', resolveClienteAccess, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await tiendas.listarPedidos(req.clienteId, {
+    plataforma: req.query.plataforma ? String(req.query.plataforma) : null,
+    pagina: parseInt(req.query.pagina, 10) || 1,
+  }));
+}));
+
+router.get('/clientes/:clienteId/mercadolibre/preguntas', resolveClienteAccess, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await tiendas.listarPreguntas(req.clienteId, {
+    pendientes: req.query.todas !== '1',
+    pagina: parseInt(req.query.pagina, 10) || 1,
+  }));
+}));
+
+router.post('/clientes/:clienteId/mercadolibre/preguntas/:preguntaId/responder', resolveClienteAccess, h(async (req, res) => {
+  if (!/^\d{1,19}$/.test(req.params.preguntaId)) return falla(res, 404, 'Pregunta No Encontrada');
+  try {
+    await mercadoLibre.responderPregunta(req.clienteId, req.params.preguntaId, req.body?.texto, req.session.usuario.email);
+  } catch (err) {
+    if (err instanceof mercadoLibre.ErrorRespuesta) return falla(res, 400, err.message);
+    throw err;
+  }
+  ok(res, 'Respuesta Publicada En Mercado Libre');
+}));
+
+// ── WhatsApp en un click (Embedded Signup + plantillas + formularios) ───────
+
+// Cada acción pega a la Graph API de Meta: tope por Cliente para no gastar su cuota.
+const accionesWhatsApp = crearLimite({ max: 30, ventanaMs: 15 * 60 * 1000 });
+function frenarWhatsApp(req, res, next) {
+  const clave = String(req.clienteId);
+  if (accionesWhatsApp.bloqueado(clave)) {
+    return falla(res, 429, `Demasiados Intentos: Esperá ${accionesWhatsApp.minutosRestantes(clave)} Minutos`);
+  }
+  accionesWhatsApp.sumar(clave);
+  next();
+}
+
+router.get('/clientes/:clienteId/whatsapp', resolveClienteAccess, h(async (req, res) => {
+  res.json(await whatsapp.estado(req.clienteId));
+}));
+
+// El front terminó el Embedded Signup: { code, wabaId, phoneNumberId, coexistencia }.
+router.post('/clientes/:clienteId/whatsapp/conectar', resolveClienteAccess, frenarWhatsApp, h(async (req, res) => {
+  if (!meta.signupConfigurado()) return falla(res, 503, 'La Conexión Con WhatsApp No Está Disponible Todavía');
+  const cliente = await clientes.obtenerCliente(req.clienteId);
+  try {
+    const r = await whatsapp.conectar(req.clienteId, req.body || {}, {
+      usuario: req.session.usuario.email,
+      cliente,
+      baseUrl: oauthState.baseUrl(req),
+    });
+    logs.info('whatsapp_conectado', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { telefono: r.telefono, estado: r.estado } });
+    if (r.estado === 'pendiente') {
+      return aviso(res, 'WhatsApp Conectado, Pero Falta Activar El Número', { estado: await whatsapp.estado(req.clienteId) });
+    }
+    ok(res, 'WhatsApp Conectado', { estado: await whatsapp.estado(req.clienteId) });
+  } catch (err) {
+    if (err instanceof whatsapp.ErrorConexion) {
+      logs.warn('whatsapp_conexion_fallida', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { error: err.message } });
+      return falla(res, 400, err.message);
+    }
+    throw err;
+  }
+}));
+
+async function wabaDe(req, res) {
+  const c = await whatsapp.leer(req.clienteId);
+  if (!c?.wabaId) {
+    falla(res, 400, 'Primero Conectá Tu WhatsApp');
+    return null;
+  }
+  return c.wabaId;
+}
+
+router.get('/clientes/:clienteId/whatsapp/plantillas', resolveClienteAccess, h(async (req, res) => {
+  const cliente = await clientes.obtenerCliente(req.clienteId);
+  const sistema = whatsapp.plantillasSistema(cliente, oauthState.baseUrl(req));
+  const c = await whatsapp.leer(req.clienteId);
+  if (!c?.wabaId) return res.json({ conectado: false, plantillas: [], sistema });
+  try {
+    res.json({ conectado: true, plantillas: await meta.listarPlantillas(c.wabaId), sistema });
+  } catch (err) {
+    console.error('[whatsapp] No se pudieron listar las plantillas:', err.message);
+    res.json({ conectado: true, plantillas: [], sistema, error: 'No Pudimos Leer Tus Plantillas De Meta: Probá En Un Rato' });
+  }
+}));
+
+router.post('/clientes/:clienteId/whatsapp/plantillas', resolveClienteAccess, frenarWhatsApp, h(async (req, res) => {
+  const wabaId = await wabaDe(req, res);
+  if (!wabaId) return;
+  const { datos, error } = whatsapp.validarPlantilla(req.body || {});
+  if (error) return falla(res, 400, error);
+  const botonFlow = datos.botones.find(b => b.tipo === 'FLOW');
+  if (botonFlow) {
+    const publicados = await flows.publicados(req.clienteId).catch(() => []);
+    if (!publicados.some(p => p.flowId === botonFlow.flowId)) return falla(res, 400, 'El Formulario Del Botón Tiene Que Estar Publicado');
+  }
+  try {
+    const r = await meta.crearPlantilla(wabaId, datos);
+    logs.info('plantilla_creada', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { nombre: datos.nombre, estado: r.estado } });
+    ok(res, r.estado === 'APPROVED' ? 'Plantilla Aprobada' : 'Plantilla Enviada A Revisión De Meta', { plantilla: r });
+  } catch (err) {
+    if (err instanceof meta.ErrorMeta) return falla(res, 400, whatsapp.mensajeErrorPlantilla(err));
+    throw err;
+  }
+}));
+
+// Crea las plantillas del sistema que falten (por si alguna falló al conectar).
+router.post('/clientes/:clienteId/whatsapp/plantillas/sistema', resolveClienteAccess, frenarWhatsApp, h(async (req, res) => {
+  const wabaId = await wabaDe(req, res);
+  if (!wabaId) return;
+  const cliente = await clientes.obtenerCliente(req.clienteId);
+  try {
+    const r = await whatsapp.crearPlantillasSistema(req.clienteId, { cliente, baseUrl: oauthState.baseUrl(req), wabaId });
+    if (r.fallidas.length) return aviso(res, `No Se Pudieron Crear: ${r.fallidas.map(f => f.nombre).join(', ')}`, r);
+    ok(res, r.creadas.length ? 'Plantillas Enviadas A Revisión' : 'Ya Tenés Todas Las Plantillas', r);
+  } catch (err) {
+    if (err instanceof whatsapp.ErrorConexion || err instanceof meta.ErrorMeta) return falla(res, 400, err.message);
+    throw err;
+  }
+}));
+
+router.delete('/clientes/:clienteId/whatsapp/plantillas/:nombre', resolveClienteAccess, h(async (req, res) => {
+  const nombre = String(req.params.nombre || '');
+  if (!/^[a-z0-9_]{1,512}$/.test(nombre)) return falla(res, 400, 'Plantilla Inválida');
+  const cliente = await clientes.obtenerCliente(req.clienteId);
+  if (whatsapp.plantillasSistema(cliente, '').some(p => p.nombre === nombre)) {
+    return falla(res, 400, 'Esa Plantilla La Usa El Sistema: No Se Puede Borrar');
+  }
+  const wabaId = await wabaDe(req, res);
+  if (!wabaId) return;
+  try {
+    await meta.borrarPlantilla(wabaId, nombre);
+  } catch (err) {
+    if (err instanceof meta.ErrorMeta) return falla(res, 400, `Meta No Dejó Borrarla: ${String(err.message).slice(0, 200)}`);
+    throw err;
+  }
+  logs.info('plantilla_borrada', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { nombre } });
+  ok(res, 'Plantilla Borrada');
+}));
+
+// ── Formularios de WhatsApp (Flows) ─────────────────────────────────────────
+
+function fallaFlow(res, err) {
+  if (err instanceof flows.ErrorFlow) return falla(res, 400, err.message);
+  if (err instanceof meta.ErrorMeta) {
+    const m = String(err.message || '');
+    if (/name.*(already|exist|taken)|nombre.*(existe|uso)/i.test(m)) return falla(res, 400, 'Ya Tenés Un Formulario Con Ese Nombre: Usá Otro');
+    return falla(res, 400, `Meta Rechazó El Formulario: ${m.slice(0, 200)}`);
+  }
+  throw err;
+}
+
+router.get('/clientes/:clienteId/whatsapp/formularios', resolveClienteAccess, h(async (req, res) => {
+  try {
+    res.json(await flows.listar(req.clienteId));
+  } catch (err) {
+    if (!(err instanceof meta.ErrorMeta)) throw err;
+    console.error('[flows] No se pudieron listar los formularios:', err.message);
+    res.json({ conectado: true, formularios: [], error: 'No Pudimos Leer Tus Formularios De Meta: Probá En Un Rato' });
+  }
+}));
+
+// Solo los publicados armados acá (para mandarlos desde el chat o ponerlos en una plantilla).
+router.get('/clientes/:clienteId/whatsapp/formularios/publicados', resolveClienteAccess, h(async (req, res) => {
+  try {
+    res.json({ formularios: await flows.publicados(req.clienteId) });
+  } catch (err) {
+    if (!(err instanceof meta.ErrorMeta)) throw err;
+    res.json({ formularios: [] });
+  }
+}));
+
+router.post('/clientes/:clienteId/whatsapp/formularios', resolveClienteAccess, frenarWhatsApp, h(async (req, res) => {
+  const { datos, error } = flows.validar(req.body || {});
+  if (error) return falla(res, 400, error);
+  try {
+    const r = await flows.crear(req.clienteId, datos, { publicar: req.body?.publicar === true, usuario: req.session.usuario.email });
+    logs.info('formulario_creado', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { flowId: r.flowId, nombre: datos.nombre, publicado: r.publicado, errores: r.errores } });
+    if (r.errores.length) return aviso(res, 'Formulario Guardado Como Borrador: Meta Marcó Errores', r);
+    ok(res, r.publicado ? 'Formulario Publicado' : 'Formulario Guardado Como Borrador', r);
+  } catch (err) {
+    fallaFlow(res, err);
+  }
+}));
+
+router.put('/clientes/:clienteId/whatsapp/formularios/:flowId', resolveClienteAccess, frenarWhatsApp, h(async (req, res) => {
+  const { datos, error } = flows.validar(req.body || {});
+  if (error) return falla(res, 400, error);
+  try {
+    const r = await flows.actualizar(req.clienteId, req.params.flowId, datos, { publicar: req.body?.publicar === true, usuario: req.session.usuario.email });
+    logs.info('formulario_editado', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { flowId: r.flowId, publicado: r.publicado, errores: r.errores } });
+    if (r.errores.length) return aviso(res, 'Cambios Guardados, Pero Meta Marcó Errores', r);
+    ok(res, r.publicado ? 'Formulario Publicado' : 'Cambios Guardados', r);
+  } catch (err) {
+    fallaFlow(res, err);
+  }
+}));
+
+router.post('/clientes/:clienteId/whatsapp/formularios/:flowId/publicar', resolveClienteAccess, frenarWhatsApp, h(async (req, res) => {
+  try {
+    await flows.publicar(req.clienteId, req.params.flowId);
+    logs.info('formulario_publicado', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { flowId: req.params.flowId } });
+    ok(res, 'Formulario Publicado');
+  } catch (err) {
+    fallaFlow(res, err);
+  }
+}));
+
+router.get('/clientes/:clienteId/whatsapp/formularios/:flowId/vista-previa', resolveClienteAccess, frenarWhatsApp, h(async (req, res) => {
+  try {
+    res.json({ url: await flows.vistaPrevia(req.clienteId, req.params.flowId) });
+  } catch (err) {
+    fallaFlow(res, err);
+  }
+}));
+
+router.delete('/clientes/:clienteId/whatsapp/formularios/:flowId', resolveClienteAccess, frenarWhatsApp, h(async (req, res) => {
+  try {
+    const r = await flows.quitar(req.clienteId, req.params.flowId);
+    logs.info('formulario_quitado', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { flowId: req.params.flowId, resultado: r } });
+    ok(res, r === 'borrado' ? 'Formulario Borrado' : 'Formulario Dado De Baja', { resultado: r });
+  } catch (err) {
+    fallaFlow(res, err);
+  }
+}));
+
+router.get('/clientes/:clienteId/whatsapp/formularios-respuestas', resolveClienteAccess, h(async (req, res) => {
+  const flowId = /^\d{5,30}$/.test(String(req.query.flowId || '')) ? String(req.query.flowId) : null;
+  const pagina = Math.max(1, parseInt(req.query.pagina, 10) || 1);
+  const porPagina = 25;
+  const r = await flows.respuestas(req.clienteId, { flowId, desde: (pagina - 1) * porPagina, cantidad: porPagina });
+  res.json({ ...r, pagina, porPagina });
+}));
+
+// Desde el chat: { flowId } (el bot lo manda; solo dentro de las 24 h).
+router.post('/clientes/:clienteId/chats/:userId/formulario', resolveClienteAccess, frenarWhatsApp, h(async (req, res) => {
+  const userId = String(req.params.userId).slice(0, 100);
+  if (!(await chats.obtenerChat(req.clienteId, userId))) return falla(res, 404, 'Chat No Encontrado');
+  try {
+    const r = await flows.enviar(req.clienteId, { userId, flowId: String(req.body?.flowId || ''), enviadoPor: req.session.usuario.email });
+    if (!r.ok) return falla(res, 400, r.mensaje);
+    ok(res, 'Formulario Enviado');
+  } catch (err) {
+    fallaFlow(res, err);
+  }
+}));
+
+// ── Mail del Cliente (Gmail de Ryu o el suyo) ───────────────────────────────
+
+router.get('/clientes/:clienteId/email', resolveClienteAccess, h(async (req, res) => {
+  const [estado, cliente] = await Promise.all([emailConfig.estado(req.clienteId), clientes.obtenerCliente(req.clienteId)]);
+  res.json({ ...estado, razonSocial: cliente?.razonSocial || null, emailNegocio: cliente?.email || null, envioHabilitado: bot.envioHabilitado() });
+}));
+
+// Cada intento entra a Gmail: tope por Cliente (Google bloquea la cuenta si hay muchos fallidos).
+const pruebasEmail = crearLimite({ max: 8, ventanaMs: 15 * 60 * 1000 });
+
+router.post('/clientes/:clienteId/email/gmail', resolveClienteAccess, h(async (req, res) => {
+  const clave = String(req.clienteId);
+  if (pruebasEmail.bloqueado(clave)) return falla(res, 429, `Demasiados Intentos: Esperá ${pruebasEmail.minutosRestantes(clave)} Minutos`);
+  pruebasEmail.sumar(clave);
+  const cliente = await clientes.obtenerCliente(req.clienteId);
+  try {
+    const usuario = await emailConfig.conectarGmail(req.clienteId, req.body || {}, { remitentePorDefecto: cliente?.razonSocial });
+    logs.info('email_gmail_conectado', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { cuenta: usuario } });
+    ok(res, 'Gmail Conectado: Te Mandamos Un Mail De Prueba', { email: await emailConfig.estado(req.clienteId) });
+  } catch (err) {
+    if (err instanceof emailConfig.ErrorEmail) return falla(res, 400, err.message);
+    throw err;
+  }
+}));
+
+router.post('/clientes/:clienteId/email/ryu', resolveClienteAccess, h(async (req, res) => {
+  const antes = await emailConfig.estado(req.clienteId);
+  await emailConfig.usarRyu(req.clienteId, req.body || {});
+  if (antes.modo === 'gmail') logs.info('email_gmail_desconectado', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { cuenta: antes.usuario } });
+  ok(res, antes.modo === 'gmail' ? 'Listo: Los Mails Salen Desde Ryu Hub' : 'Remitente Guardado', { email: await emailConfig.estado(req.clienteId) });
+}));
 
 // ── Errores ─────────────────────────────────────────────────────────────────
 

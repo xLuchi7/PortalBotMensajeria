@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import Form from '../components/Form.jsx';
 import Guardian from '../components/Guardian.jsx';
@@ -225,6 +225,62 @@ function Tareas() {
   );
 }
 
+// La misma pantalla de entrada (fondo, marca, dragón y tarjeta) para activar
+// la cuenta y recuperar la contraseña. `alerta` pone al guardián en rojo.
+export function MarcoAcceso({ titulo, subtitulo, alerta = false, children }) {
+  const tarjetaRef = useRef(null);
+  const pulsoRef = useRef(null);
+  const guardianRef = useRef(null);
+  useEffect(() => {
+    const raiz = document.documentElement;
+    const previo = raiz.style.colorScheme;
+    raiz.style.colorScheme = 'dark';
+    return () => { raiz.style.colorScheme = previo; };
+  }, []);
+  const pulso = (fuerza) => { pulsoRef.current?.(fuerza); guardianRef.current?.(fuerza); };
+
+  return (
+    <div className="login-shell" onFocus={() => pulso(0.55)}>
+      <Fondo anclaRef={tarjetaRef} pulsoRef={pulsoRef} />
+      <header className="login-marca" aria-label="Ryu Hub">
+        <img src="/brand/ryu-dragon-medio.svg" alt="" width="40" height="40" />
+        <span className="login-palabra" aria-hidden="true"><b>Ryu</b><i>Hub</i></span>
+        <span className="login-kanji" lang="ja" aria-hidden="true">竜</span>
+      </header>
+      <section className="login-heroe">
+        <Guardian className="login-guardian" reaccionRef={guardianRef} alerta={alerta} />
+        <p className="login-bienvenida">
+          Todo tu negocio,<br />
+          <span>en una sola mirada.</span>
+        </p>
+      </section>
+      <main className="login-tarjeta" ref={tarjetaRef}>
+        <h1 className="login-title">
+          <span className="login-title-pre">{titulo}</span>
+          <span className="login-title-marca">
+            <img className="login-title-logo" src="/brand/ryu-dragon-medio.svg" alt="" width="36" height="36" />
+            <span className="login-palabra"><b>Ryu</b><i>Hub</i></span>
+            <span className="login-kanji" lang="ja" aria-hidden="true">竜</span>
+          </span>
+        </h1>
+        {subtitulo && <p className="login-subtitle">{subtitulo}</p>}
+        {children}
+      </main>
+      <footer className="login-pie">© {new Date().getFullYear()} Ryu Hub</footer>
+    </div>
+  );
+}
+
+export function ErrorAcceso({ titulo, error }) {
+  if (!error) return null;
+  return (
+    <div className="login-error" role="alert">
+      <span className="login-error-icono"><Icon name="alert" /></span>
+      <span className="login-error-texto"><b>{titulo}</b><span>{error}</span></span>
+    </div>
+  );
+}
+
 export default function Login() {
   const { usuario, shopifyPendiente, login } = useAuth();
   const location = useLocation();
@@ -253,7 +309,9 @@ export default function Login() {
   // vuelve ahí; si no, a su inicio.
   if (usuario) {
     const desde = location.state?.desde;
-    const puedeVolver = desde && desde !== '/' && (usuario.rol === 'admin' || desde.startsWith(`/clientes/${usuario.clienteId}/`));
+    // Solo rutas internas; un usuario del negocio nunca vuelve a Administración.
+    const puedeVolver = typeof desde === 'string' && desde.startsWith('/') && !desde.startsWith('//') && desde !== '/'
+      && (usuario.rol === 'admin' || !desde.startsWith('/admin'));
     return <Navigate to={puedeVolver ? desde : inicioDe(usuario, shopifyPendiente)} replace />;
   }
 
@@ -354,7 +412,7 @@ export default function Login() {
           </button>
         </Form>
 
-        <p className="login-ayuda">¿Te olvidaste la contraseña? Avisanos y te la restablecemos.</p>
+        <p className="login-ayuda"><Link to="/recuperar">¿Te olvidaste la contraseña?</Link></p>
       </main>
 
       <footer className="login-pie">© {new Date().getFullYear()} Ryu Hub</footer>

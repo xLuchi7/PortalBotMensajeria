@@ -12,7 +12,13 @@ const { setFlash } = require('../services/flash');
 
 const router = express.Router();
 
-const alDashboard = (res, clienteId, extra = '') => res.redirect(`/clientes/${clienteId}/dashboard${extra}`);
+// Las URLs del panel no llevan el Cliente (/dashboard): si vuelve un admin, ese
+// Cliente queda elegido en su sesión.
+function alDashboard(res, clienteId, extra = '') {
+  const { session } = res.req;
+  if (session.usuario?.rol === 'admin') session.clienteActivo = clienteId;
+  return res.redirect(`/dashboard${extra}`);
+}
 
 // La sesión tiene que ser la misma persona que inició la conexión (el state lo ata).
 function validar(req, res, proveedor) {

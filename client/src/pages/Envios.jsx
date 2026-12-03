@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
 import { CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
@@ -46,7 +47,7 @@ function fechaEvento(iso) {
 
 export default function Envios() {
   useTitulo('Envíos');
-  const { clienteId } = useParams();
+  const clienteId = useClienteId();
   const [params, setParams] = useSearchParams();
   const estado = FILTROS.some(([k]) => k === params.get('estado')) ? params.get('estado') : '';
   const q = params.get('q') || '';
@@ -92,7 +93,7 @@ export default function Envios() {
       </PageHelp>
 
       {data && !cfg?.conectado && (
-        <div className="alert alert-info">Para seguir los envíos, conectá tu tienda de Shopify en <Link to={`/clientes/${clienteId}/integraciones`}>Integraciones</Link>.</div>
+        <div className="alert alert-info">Para seguir los envíos, conectá tu tienda de Shopify en <Link to={`/integraciones`}>Integraciones</Link>.</div>
       )}
       {cfg?.ultimoError && <div className="alert alert-error">{cfg.ultimoError}</div>}
       {data && !data.envioMensajes && cfg?.activo && (
@@ -541,7 +542,7 @@ function DetalleEnvio({ id, clienteId, cfg, onCerrar, onCambio }) {
 
       <div className="modal-actions">
         {ordenAdmin && <a className="btn btn-outline" href={ordenAdmin} target="_blank" rel="noopener noreferrer"><Icon name="externalLink" /> Ver en Shopify</a>}
-        {s.userId && <Link className="btn btn-outline" to={`/clientes/${clienteId}/chats?chat=${encodeURIComponent(s.userId)}`}><Icon name="message" /> Ver chat</Link>}
+        {s.userId && <Link className="btn btn-outline" to={`/chats?chat=${encodeURIComponent(s.userId)}`}><Icon name="message" /> Ver chat</Link>}
         {s.estado !== 'cancelado' && (
           <button type="button" className="btn btn-primary" disabled={Boolean(ocupado) || !elegidos.length}
                   onClick={() => accion('enviar', `/clientes/${clienteId}/envios/${id}/enviar`, { canales: elegidos })}>

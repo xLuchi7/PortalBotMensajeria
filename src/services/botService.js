@@ -7,6 +7,7 @@ const ERRORES = {
   chat_inexistente: 'Chat No Encontrado',
   cliente_inexistente: 'Cliente Inactivo',
   whatsapp_error: 'WhatsApp Rechazó El Mensaje, Probá De Nuevo',
+  formulario_error: 'WhatsApp Rechazó El Formulario: Revisá Que Esté Publicado',
   no_autorizado: 'El Portal No Está Autorizado Por El Bot (Revisá BOT_API_TOKEN)',
   sin_configurar: 'Falta Configurar PORTAL_API_TOKEN En El Bot',
 };
@@ -17,7 +18,7 @@ function envioHabilitado() {
 
 // POST al bot con timeout. Devuelve { ok } o { ok: false, error, mensaje }
 // (error = código del bot, ej. 'fuera_de_ventana'; mensaje = texto del toast).
-async function llamar(ruta, body) {
+async function llamar(ruta, body, { silencioso = false } = {}) {
   if (!envioHabilitado()) return { ok: false, error: 'sin_configurar_portal', mensaje: 'Envío De Mensajes Sin Configurar' };
 
   let resp;
@@ -34,8 +35,8 @@ async function llamar(ruta, body) {
   }
 
   const data = await resp.json().catch(() => ({}));
-  if (resp.ok && data.ok) return { ok: true };
-  console.warn(`[bot] ${ruta} respondió ${resp.status}: ${data.error || 'sin detalle'}${data.detalle ? ` (${data.detalle})` : ''}`);
+  if (resp.ok && data.ok) return { ok: true, waMessageId: data.waMessageId ?? null };
+  if (!silencioso) console.warn(`[bot] ${ruta} respondió ${resp.status}: ${data.error || 'sin detalle'}${data.detalle ? ` (${data.detalle})` : ''}`);
   return { ok: false, error: data.error || 'desconocido', detalle: data.detalle, mensaje: ERRORES[data.error] || 'No Se Pudo Enviar El Mensaje' };
 }
 
@@ -47,8 +48,14 @@ function enviarMensaje({ clienteId, userId, texto, enviadoPor }) {
 // (endpoint /portal/plantilla del bot).
 // nuevoChat: también a un número que nunca le escribió al negocio (ej. carrito
 // abandonado de Shopify); el bot solo lo acepta con BOT_API_TOKEN.
-function enviarPlantilla({ clienteId, userId, plantilla, idioma, parametros, texto, enviadoPor, nuevoChat = false }) {
-  return llamar('/portal/plantilla', { clienteId, userId, plantilla, idioma, parametros, texto, enviadoPor, nuevoChat });
+// campania: envío masivo (el bot no deja una fila de Logs por cada uno y devuelve el waMessageId).
+function enviarPlantilla({ clienteId, userId, plantilla, idioma, parametros, texto, enviadoPor, nuevoChat = false, campania = false }) {
+  return llamar('/portal/plantilla', { clienteId, userId, plantilla, idioma, parametros, texto, enviadoPor, nuevoChat, campania }, { silencioso: campania });
+}
+
+// Formulario de WhatsApp (Flow publicado) con un botón que lo abre; dentro de las 24 h.
+function enviarFormulario({ clienteId, userId, flowId, nombre, mensaje, boton, enviadoPor }) {
+  return llamar('/portal/formulario', { clienteId, userId, flowId, nombre, mensaje, boton, enviadoPor });
 }
 
 // Mail a nombre del negocio (sale de la cuenta de Gmail del bot, endpoint /portal/email).
@@ -56,4 +63,15 @@ function enviarEmail({ clienteId, para, asunto, html, texto, remitente, responde
   return llamar('/portal/email', { clienteId, para, asunto, html, texto, remitente, responderA, imagenes });
 }
 
-module.exports = { envioHabilitado, enviarMensaje, enviarPlantilla, enviarEmail };
+// Prueba un Gmail propio del Cliente (el bot entra y se manda un mail a sí mismo).
+// No se guarda nada en el bot. Devuelve { ok } o { ok: false, error: 'email_auth' | ... }.
+function probarEmail({ usuario, password, remitente }) {
+  return llamar('/portal/email/probar', { usuario, password, remitente });
+}
+
+// Avisa al bot que cambió el mail del Cliente (para que no use su cache de 1 minuto).
+function olvidarEmail(clienteId) {
+  return llamar('/portal/email/olvidar', { clienteId });
+}
+
+module.exports = { envioHabilitado, enviarMensaje, enviarPlantilla, enviarFormulario, enviarEmail, probarEmail, olvidarEmail };

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Navigate, Outlet, useLocation, useMatch } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Icon from './Icon.jsx';
 import { api } from '../lib/api.js';
 import { useAvisar, useToast } from './Toasts.jsx';
@@ -8,8 +8,9 @@ import { useAuth } from '../lib/auth.jsx';
 import { iniciales, numero } from '../lib/format.js';
 import { EventosContext, TIPOS_EVENTO, useEnVivo, useFuenteEventos } from '../lib/eventos.jsx';
 
-// Un solo menú para admin y cliente: el admin lo ve cuando entra a un Cliente
-// puntual, el cliente siempre con el suyo. Para sumar una página, agregala acá
+// Un solo menú para admin y cliente: el admin lo ve con el Cliente que eligió
+// (selector arriba del menú), el cliente siempre con el suyo. Las rutas no
+// llevan el Cliente (/chats, no /clientes/3/chats): ver useClienteId(). Para sumar una página, agregala acá
 // (y la ruta en App.jsx). `contador` es la clave de GET /contadores que se
 // muestra al lado; `alerta` lo pinta de rojo.
 const GRUPOS = [
@@ -26,6 +27,7 @@ const GRUPOS = [
   { titulo: 'Ventas', items: [
     { ruta: 'ventas-bot', label: 'Ventas del Bot', icono: 'bot' },
     { ruta: 'pedidos-shopify', label: 'Pedidos Shopify', icono: 'shoppingBag' },
+    { ruta: 'tiendas', label: 'Tiendanube y ML', icono: 'trendingUp' },
     { ruta: 'envios', label: 'Envíos', icono: 'truck' },
     { ruta: 'carritos-abandonados', label: 'Carritos Abandonados', icono: 'shoppingCart' },
     { ruta: 'articulos', label: 'Artículos', icono: 'package' },
@@ -33,6 +35,9 @@ const GRUPOS = [
   { titulo: 'Configuración', items: [
     { ruta: 'configuracion-ia', label: 'Configuración IA', icono: 'sparkles' },
     { ruta: 'integraciones', label: 'Integraciones', icono: 'plug' },
+    { ruta: 'plantillas', label: 'Plantillas', icono: 'fileText' },
+    { ruta: 'campanias', label: 'Campañas', icono: 'megaphone' },
+    { ruta: 'formularios', label: 'Formularios', icono: 'list' },
   ] },
 ];
 const ITEMS = GRUPOS.flatMap(g => g.items);
@@ -128,12 +133,9 @@ function Contador({ n, alerta, ayuda, className = 'sidebar-contador' }) {
 }
 
 export default function Layout() {
-  const { usuario, logout } = useAuth();
+  const { usuario, logout, clienteId } = useAuth();
   const location = useLocation();
-  const match = useMatch('/clientes/:clienteId/*');
-  const idEnRuta = match ? parseInt(match.params.clienteId, 10) || null : null;
   const esAdmin = usuario.rol === 'admin';
-  const clienteId = esAdmin ? idEnRuta : usuario.clienteId;
 
   const [cliente, setCliente] = useState(null);
   const recargarCliente = useCallback(() => {
@@ -156,11 +158,7 @@ export default function Layout() {
   const contadores = useContadores(clienteId, location.pathname, fuenteEventos);
   useAvisoRevision(contadores);
 
-  // Un usuario cliente solo entra a su propio negocio.
-  if (!esAdmin && idEnRuta && idEnRuta !== usuario.clienteId) return <Navigate to="/" replace />;
-
-  const enAdmin = esAdmin && !idEnRuta;
-  const base = clienteId ? `/clientes/${clienteId}` : null;
+  const base = '';
   // `contador` puede ser una clave o varias (se suman).
   const numero = i => (i.contador && contadores ? [].concat(i.contador).reduce((s, k) => s + (contadores[k] || 0), 0) : 0);
   const nombreNegocio = cliente?.razonSocial || (esAdmin ? null : usuario.razonSocial);
@@ -188,32 +186,20 @@ export default function Layout() {
                   <strong>{nombreNegocio || 'Cargando…'}</strong>
                 </span>
               </Link>
-              {esAdmin && (
-                <Link to="/clientes" className="sidebar-negocio-salir" title="Volver a la lista de clientes" aria-label="Volver a la lista de clientes">
-                  <Icon name="x" />
-                </Link>
-              )}
+              {esAdmin && <SelectorCliente clienteId={clienteId} />}
+            </div>
+          )}
+          {esAdmin && !clienteId && (
+            <div className="sidebar-negocio">
+              <Link to="/admin/clientes" className="sidebar-negocio-link" data-tip="Elegí un cliente">
+                <span className="sidebar-negocio-avatar"><Icon name="briefcase" /></span>
+                <span className="sidebar-negocio-texto"><small>Negocio</small><strong>Elegí un cliente</strong></span>
+              </Link>
+              <SelectorCliente clienteId={null} />
             </div>
           )}
 
           {clienteId && <WidgetBot cliente={cliente} setCliente={setCliente} clienteId={clienteId} />}
-
-          {esAdmin && (
-            <div className="sidebar-admin">
-              <div className="sidebar-section">Administración</div>
-              <nav className="sidebar-nav">
-                <NavLink to="/clientes" end data-tip="Clientes" className={() => (enAdmin && location.pathname.startsWith('/clientes') ? 'active' : '')}>
-                  <span className="sidebar-icono"><Icon name="briefcase" /></span><span className="label">Clientes</span>
-                </NavLink>
-                <NavLink to="/usuarios" data-tip="Usuarios">
-                  <span className="sidebar-icono"><Icon name="users" /></span><span className="label">Usuarios</span>
-                </NavLink>
-                <NavLink to="/logs" data-tip="Logs">
-                  <span className="sidebar-icono"><Icon name="list" /></span><span className="label">Logs</span>
-                </NavLink>
-              </nav>
-            </div>
-          )}
 
           {clienteId && GRUPOS.map(g => (
             <div key={g.titulo || 'principal'} className="sidebar-grupo">
@@ -236,6 +222,23 @@ export default function Layout() {
             </div>
           ))}
 
+          {/* Administración (solo Ryu): debajo del menú del negocio, para que no se mezclen. */}
+          {esAdmin && (
+            <div className="sidebar-admin">
+              <div className="sidebar-section">Administración</div>
+              <nav className="sidebar-nav">
+                <NavLink to="/admin/clientes" data-tip="Clientes">
+                  <span className="sidebar-icono"><Icon name="briefcase" /></span><span className="label">Clientes</span>
+                </NavLink>
+                <NavLink to="/admin/usuarios" data-tip="Usuarios">
+                  <span className="sidebar-icono"><Icon name="users" /></span><span className="label">Usuarios</span>
+                </NavLink>
+                <NavLink to="/admin/logs" data-tip="Logs">
+                  <span className="sidebar-icono"><Icon name="list" /></span><span className="label">Logs</span>
+                </NavLink>
+              </nav>
+            </div>
+          )}
 
           <button type="button" className="sidebar-colapsar" onClick={alternarCompacto}
                   data-tip="Expandir menú" aria-label={compacto ? 'Expandir menú' : 'Contraer menú'} aria-pressed={compacto}>
@@ -254,8 +257,9 @@ export default function Layout() {
           </div>
         </aside>
 
-        <main className="main" key={location.pathname}>
-          {base && <AvisoRevision base={base} contadores={contadores} />}
+        {/* Con key: al cambiar de página o de Cliente (admin) la pantalla arranca de cero. */}
+        <main className="main" key={`${location.pathname}|${clienteId ?? ''}`}>
+          {clienteId && <AvisoRevision base={base} contadores={contadores} />}
           <EventosContext.Provider value={fuenteEventos}><Outlet /></EventosContext.Provider>
         </main>
 
@@ -265,6 +269,77 @@ export default function Layout() {
         )}
       </div>
     </ClienteContext.Provider>
+  );
+}
+
+// ── Selector de Cliente (admin) ─────────────────────────────────────────────
+
+// Al lado del nombre del negocio: el admin busca y cambia de Cliente sin pasar
+// por la lista. El elegido queda en su sesión (POST /admin/cliente-activo).
+function SelectorCliente({ clienteId }) {
+  const { elegirCliente } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const avisar = useAvisar();
+  const [abierto, setAbierto] = useState(false);
+  const [lista, setLista] = useState(null);
+  const [q, setQ] = useState('');
+  const caja = useRef(null);
+
+  useEffect(() => {
+    if (!abierto) return undefined;
+    if (!lista) {
+      api('/usuarios/clientes-activos')
+        .then(d => setLista(d.clientes || []))
+        .catch(err => { avisar(err); setAbierto(false); });
+    }
+    const fuera = e => { if (caja.current && !caja.current.contains(e.target)) setAbierto(false); };
+    const esc = e => { if (e.key === 'Escape') setAbierto(false); };
+    document.addEventListener('mousedown', fuera);
+    window.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', fuera); window.removeEventListener('keydown', esc); };
+  }, [abierto, lista, avisar]);
+
+  const elegir = async id => {
+    setAbierto(false);
+    setQ('');
+    if (id === clienteId) return;
+    try {
+      await elegirCliente(id);
+      // Desde Administración (o desde un artículo puntual) se va al Inicio del
+      // negocio; en cualquier otra pantalla se queda, ahora con el otro Cliente.
+      if (location.pathname.startsWith('/admin') || location.pathname.startsWith('/articulos/')) navigate('/inicio');
+    } catch (err) { avisar(err); }
+  };
+
+  const filtro = q.trim().toLowerCase();
+  const visibles = (lista || []).filter(c => !filtro || (c.razonSocial || '').toLowerCase().includes(filtro));
+
+  return (
+    <div className="selector-cliente" ref={caja}>
+      <button type="button" className="sidebar-negocio-salir" onClick={() => setAbierto(a => !a)}
+              title="Cambiar de cliente" aria-label="Cambiar de cliente" aria-expanded={abierto}>
+        <Icon name="refresh" />
+      </button>
+      {abierto && (
+        <div className="selector-cliente-menu" role="dialog" aria-label="Elegir cliente">
+          <input className="form-control" autoFocus placeholder="Buscar cliente…" value={q}
+                 onChange={e => setQ(e.target.value)}
+                 onKeyDown={e => { if (e.key === 'Enter' && visibles[0]) elegir(visibles[0].id); }} />
+          <div className="selector-cliente-lista">
+            {!lista && <span className="selector-cliente-vacio">Cargando…</span>}
+            {lista && !visibles.length && <span className="selector-cliente-vacio">Sin resultados</span>}
+            {visibles.map(c => (
+              <button type="button" key={c.id} className={c.id === clienteId ? 'is-activo' : ''} onClick={() => elegir(c.id)}>
+                <span className="selector-cliente-avatar">{iniciales(c.razonSocial || '?')}</span>
+                <span className="selector-cliente-nombre">{c.razonSocial}</span>
+              </button>
+            ))}
+          </div>
+          <Link to="/admin/clientes" className="selector-cliente-todos" onClick={() => setAbierto(false)}>Ver todos los clientes</Link>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -401,7 +476,7 @@ function BarraCelular({ base, numero, pathname, masAbierto, setMasAbierto, esAdm
                 </NavLink>
               ))}
               {esAdmin && (
-                <NavLink to="/clientes" end>
+                <NavLink to="/admin/clientes">
                   <Icon name="briefcase" />
                   Clientes
                 </NavLink>

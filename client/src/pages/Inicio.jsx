@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useClienteId } from '../lib/auth.jsx';
+import { TarjetaPrimerosPasos } from './Bienvenida.jsx';
 import Icon from '../components/Icon.jsx';
 import { ErrorCarga, useTitulo } from '../components/ui.jsx';
 import { useCliente } from '../components/Layout.jsx';
@@ -48,12 +50,12 @@ const METRICAS = {
 
 export default function Inicio() {
   useTitulo('Inicio');
-  const { clienteId } = useParams();
+  const clienteId = useClienteId();
   const [params, setParams] = useSearchParams();
   const dias = params.get('dias') === '30' ? 30 : 7;
   const { cliente } = useCliente();
   const { data, error, reload } = useApi(`/clientes/${clienteId}/inicio?dias=${dias}`);
-  const base = `/clientes/${clienteId}`;
+  const base = ''; // las rutas del negocio no llevan el Cliente
   useResumenEnVivo(reload);
   useAhora(60000); // re-render cada minuto para que "hace X min" no quede viejo
 
@@ -76,6 +78,7 @@ export default function Inicio() {
 
   return (
     <div className="inicio">
+      <TarjetaPrimerosPasos clienteId={clienteId} />
       <Hero cliente={cliente} data={data} periodo={periodo} base={base} />
 
       <div className="inicio-seccion-head">

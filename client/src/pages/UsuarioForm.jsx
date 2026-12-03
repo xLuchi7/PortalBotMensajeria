@@ -30,7 +30,7 @@ export default function UsuarioForm() {
     setErrorForm(null);
     try {
       avisar(await api(editando ? `/usuarios/${id}` : '/usuarios', { method: editando ? 'PUT' : 'POST', body }));
-      navigate('/usuarios');
+      navigate('/admin/usuarios');
     } catch (err) {
       setErrorForm(err.message);
       setEnviando(false);
@@ -39,7 +39,7 @@ export default function UsuarioForm() {
 
   return (
     <>
-      <Breadcrumb to="/usuarios">Usuarios</Breadcrumb>
+      <Breadcrumb to="/admin/usuarios">Usuarios</Breadcrumb>
       <div className="topbar"><h1>{editando ? 'Editar usuario' : 'Nuevo usuario'}</h1></div>
 
       {errorForm && <div className="alert alert-error">{errorForm}</div>}

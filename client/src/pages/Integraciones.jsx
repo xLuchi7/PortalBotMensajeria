@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import Form from '../components/Form.jsx';
 import { useShopifySync } from '../components/ShopifySync.jsx';
+import WhatsAppConexion from '../components/WhatsAppConexion.jsx';
+import EmailConexion from '../components/EmailConexion.jsx';
+import TiendasConexion from '../components/TiendasConexion.jsx';
 import { ErrorCarga, useTitulo } from '../components/ui.jsx';
 import { useAvisar, useToast } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useCliente } from '../components/Layout.jsx';
-import { useAuth } from '../lib/auth.jsx';
+import { useAuth, useClienteId } from '../lib/auth.jsx';
 import { api, useApi } from '../lib/api.js';
 import { plural } from '../lib/format.js';
 
@@ -30,7 +33,7 @@ function normalizarShop(v) {
 
 export default function Integraciones() {
   useTitulo('Integraciones');
-  const { clienteId } = useParams();
+  const clienteId = useClienteId();
   const [params, setParams] = useSearchParams();
   const { usuario } = useAuth();
   const { cliente } = useCliente();
@@ -67,9 +70,12 @@ export default function Integraciones() {
       <div className="page-head">
         <div>
           <h1>Integraciones</h1>
-          <p className="page-sub">Conectá las herramientas que ya usás. Con Shopify conectado, el bot vende con tu catálogo, precios y stock reales, y los pedidos que confirmás acá aparecen solos en tu tienda.</p>
+          <p className="page-sub">Conectá las herramientas que ya usás, sin ayuda. Con WhatsApp conectado el bot atiende tu número; con Shopify, el bot vende con tu catálogo, precios y stock reales, y los pedidos que confirmás acá aparecen solos en tu tienda.</p>
         </div>
       </div>
+
+      <WhatsAppConexion clienteId={clienteId} />
+      <EmailConexion clienteId={clienteId} />
 
       <div className="negocio-layout">
         <div className="card integracion-card">
@@ -136,6 +142,8 @@ export default function Integraciones() {
         </div>
       </div>
 
+      <TiendasConexion clienteId={clienteId} />
+
       {data && conectado && data.linkCompra && (
         <VentaPorLink clienteId={clienteId} inicial={data.linkCompra.activo} />
       )}
@@ -175,6 +183,9 @@ function AsistenteAdmin({ clienteId, cliente, data, onGuardado }) {
       {app && app.secretIlegible && (
         <div className="alert alert-warning">Las credenciales guardadas ya no se pueden leer (cambió la clave del servidor). Volvé a pegar el Client secret en el paso 5.</div>
       )}
+      <div className="alert alert-info">
+        <strong>Recomendado: app pública.</strong> Si cargás <code>SHOPIFY_CLIENT_ID</code> y <code>SHOPIFY_CLIENT_SECRET</code> de la app pública (distribución pública, sin listar) en las variables del servidor, todos los clientes conectan su tienda con un clic y este asistente no hace falta (tampoco la IP fija).
+      </div>
       <p className="wizard-intro">Configurá una vez la app de Shopify para <strong>{nombre}</strong>. Después el cliente conecta su tienda solo, con un botón. Tarda unos 5 minutos.</p>
 
       {esLocal && (
@@ -388,7 +399,7 @@ function VentaPorLink({ clienteId, inicial }) {
             <div className="aviso-titulo">{activo ? 'Activada' : 'Desactivada'}</div>
             <div className="aviso-texto">
               {activo
-                ? <>El cliente completa sus datos de envío y paga en tu tienda de Shopify. El pedido entra a Shopify recién cuando termina la compra. Seguí cada venta en <Link to={`/clientes/${clienteId}/ventas-bot`}>Ventas del Bot</Link>.</>
+                ? <>El cliente completa sus datos de envío y paga en tu tienda de Shopify. El pedido entra a Shopify recién cuando termina la compra. Seguí cada venta en <Link to={`/ventas-bot`}>Ventas del Bot</Link>.</>
                 : 'El bot toma el pedido por WhatsApp y lo ves en Pedidos; al confirmarlo se crea en Shopify con el pago pendiente.'}
             </div>
             <div className="aviso-ejemplo">Ej: “Te dejo el link con tu pedido ya cargado. Ahí completás tus datos de envío y pagás: https://tu-tienda.myshopify.com/cart/…”</div>
@@ -547,7 +558,7 @@ function Conectado({ clienteId, conexion, resumen, onSync, sincronizando, onCamb
       {resumen.pedidosConError > 0 && (
         <div className="alert alert-warning">
           {resumen.pedidosConError} {plural(resumen.pedidosConError, 'pedido')} no se {resumen.pedidosConError === 1 ? 'pudo' : 'pudieron'} enviar a Shopify.{' '}
-          <Link to={`/clientes/${clienteId}/pedidos`}>Revisalos en Pedidos</Link> para reintentar.
+          <Link to={`/pedidos`}>Revisalos en Pedidos</Link> para reintentar.
         </div>
       )}
 

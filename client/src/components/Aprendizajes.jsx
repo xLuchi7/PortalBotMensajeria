@@ -74,7 +74,7 @@ export default function Aprendizajes({ clienteId }) {
                         {a.pregunta}
                         <span className="aprendizaje-meta">
                           {a.fecha}{a.usuario ? ` · ${a.usuario}` : ''}
-                          {a.origenUserId && <> · <Link to={`/clientes/${clienteId}/chats?chat=${encodeURIComponent(a.origenUserId)}`}>ver chat</Link></>}
+                          {a.origenUserId && <> · <Link to={`/chats?chat=${encodeURIComponent(a.origenUserId)}`}>ver chat</Link></>}
                         </span>
                       </td>
                       <td className="aprendizaje-respuesta">{a.respuesta}</td>

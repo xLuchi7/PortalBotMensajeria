@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
+import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
 import { CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
@@ -35,7 +36,7 @@ const AVISO_ESTADO = {
 
 export default function Pedidos() {
   useTitulo('Pedidos');
-  const { clienteId } = useParams();
+  const clienteId = useClienteId();
   const [params] = useSearchParams();
   const { data, error, loading, reload, setData } = useApi(`/clientes/${clienteId}/pedidos?page=${paginaDe(params)}`);
   // Pedidos nuevos del bot o cambios que llegan de Shopify (lib/eventos.jsx).

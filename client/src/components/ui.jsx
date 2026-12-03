@@ -123,7 +123,7 @@ export function Pagination({ page, totalPages, compacto = false }) {
 // Número (o nombre + número) que abre el chat de esa persona.
 export function Contacto({ clienteId, userId, nombre }) {
   return (
-    <Link className="contacto" to={`/clientes/${clienteId}/chats?chat=${encodeURIComponent(userId)}`} title="Abrir el chat">
+    <Link className="contacto" to={`/chats?chat=${encodeURIComponent(userId)}`} title="Abrir el chat">
       <Icon name="message" />
       {nombre
         ? <span className="contacto-texto"><strong>{nombre}</strong><small>{numero(userId)}</small></span>

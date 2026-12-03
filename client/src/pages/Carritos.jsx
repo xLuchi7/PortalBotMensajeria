@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
 import { CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
@@ -59,7 +60,7 @@ function relativo(iso) {
 
 export default function Carritos() {
   useTitulo('Carritos Abandonados');
-  const { clienteId } = useParams();
+  const clienteId = useClienteId();
   const [params, setParams] = useSearchParams();
   const estado = FILTROS.some(([k]) => k === params.get('estado')) ? params.get('estado') : '';
   const dias = ['7', '90'].includes(params.get('dias')) ? Number(params.get('dias')) : params.get('dias') === 'todo' ? null : 30;
@@ -106,12 +107,12 @@ export default function Carritos() {
       </PageHelp>
 
       {data && !cfg?.conectado && (
-        <div className="alert alert-info">Para recuperar carritos, conectá tu tienda de Shopify en <Link to={`/clientes/${clienteId}/integraciones`}>Integraciones</Link>.</div>
+        <div className="alert alert-info">Para recuperar carritos, conectá tu tienda de Shopify en <Link to={`/integraciones`}>Integraciones</Link>.</div>
       )}
       {cfg?.conectado && !cfg.permisoClientes && (
         <div className="alert alert-warning">
           Shopify todavía no nos deja ver el <strong>email</strong> de los clientes, así que por ahora los links salen solo por WhatsApp.
-          Para sumar el mail, tocá <strong>Reconectar</strong> en <Link to={`/clientes/${clienteId}/integraciones`}>Integraciones</Link> y en Shopify aceptá el permiso de clientes.
+          Para sumar el mail, tocá <strong>Reconectar</strong> en <Link to={`/integraciones`}>Integraciones</Link> y en Shopify aceptá el permiso de clientes.
         </div>
       )}
       {cfg?.ultimoError && <div className="alert alert-error">{cfg.ultimoError}</div>}
@@ -585,7 +586,7 @@ function DetalleCarrito({ carrito: c, cfg, clienteId, onCerrar, onEnviado }) {
         {checkoutAdmin && <a className="btn btn-outline" href={checkoutAdmin} target="_blank" rel="noopener noreferrer"><Icon name="externalLink" /> Ver en Shopify</a>}
         {ordenAdmin && <a className="btn btn-outline" href={ordenAdmin} target="_blank" rel="noopener noreferrer"><Icon name="externalLink" /> Ver pedido</a>}
         {c.whatsappEstado === 'enviado' && (
-          <Link className="btn btn-outline" to={`/clientes/${clienteId}/chats?chat=${encodeURIComponent(c.whatsapp)}`}><Icon name="message" /> Ver chat</Link>
+          <Link className="btn btn-outline" to={`/chats?chat=${encodeURIComponent(c.whatsapp)}`}><Icon name="message" /> Ver chat</Link>
         )}
         {puedeEnviar && (
           <button type="button" className="btn btn-primary" onClick={enviar} disabled={enviando}>

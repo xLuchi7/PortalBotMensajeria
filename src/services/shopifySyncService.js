@@ -3,13 +3,18 @@ const { ejecutar, sql } = require('./db');
 const shopify = require('./shopifyClient');
 const apps = require('./shopifyAppService');
 const oauth = require('./shopifyOAuthService');
+const tareas = require('./tareaService');
 
 // Shopify es la fuente de verdad del catálogo para los Clientes conectados:
 // cada VARIANTE de Shopify es un Artículo del portal (que es lo que el bot
 // busca y vende). Precio, nombre, stock y activo se pisan con lo de Shopify.
 
 const JOB_TTL_MS = 30 * 60 * 1000;
-const SYNC_CADA_MS = 60 * 60 * 1000; // catálogo completo cada 1 h (además de los webhooks)
+// Los cambios llegan por webhooks (products/*, inventory_levels/update); la vuelta
+// completa es la red de seguridad por si se pierde alguno: 1 vez por día (antes
+// era cada hora y, con cientos de tiendas, era la mayor carga del portal).
+const SYNC_CADA_MS = (parseInt(process.env.SHOPIFY_SYNC_HORAS, 10) > 0 ? parseInt(process.env.SHOPIFY_SYNC_HORAS, 10) : 24) * 60 * 60 * 1000;
+const SYNC_PARALELO = 2; // tiendas sincronizando a la vez en la vuelta automática
 const CHEQUEO_PERIODICO_MS = 10 * 60 * 1000;
 const ultimoFallo = new Map(); // clienteId -> ms de la última sync que falló
 
@@ -205,6 +210,31 @@ function aArticulo(producto, variante) {
   };
 }
 
+// Huella de lo que se guarda de cada variante (Articulos.shopifyHash): en la vuelta
+// completa, una variante igual a la guardada (mismos datos, stock y activo) no se
+// vuelve a escribir. Una tienda sin cambios = lecturas de Shopify + 1 consulta.
+function hashArticulo(a) {
+  const { shopifyActualizado, ...resto } = a;
+  return crypto.createHash('sha256').update(JSON.stringify({ ...resto, shopifyActualizado: shopifyActualizado ? shopifyActualizado.toISOString() : null })).digest('hex');
+}
+
+let sinHash = false; // todavía no se corrió el SQL de la fase 4: se guarda todo como antes
+
+async function guardadosDe(clienteId) {
+  if (sinHash) return new Map();
+  try {
+    const r = await ejecutar('dbo.usp_Portal_ShopifyHashes', { clienteId: [sql.Int, clienteId] });
+    return new Map(r.recordset.map(x => [x.variantId, x]));
+  } catch (err) {
+    if (/Could not find stored procedure/i.test(err.message)) { sinHash = true; return new Map(); }
+    throw err;
+  }
+}
+
+function sinCambios(guardado, a, hash) {
+  return Boolean(guardado && guardado.hash === hash && Number(guardado.stock) === Number(a.stock) && Boolean(guardado.activo) === Boolean(a.activo));
+}
+
 const tocadasDuranteSync = new Map(); // clienteId -> Set<variantId> (solo mientras corre sincronizarTodo)
 
 // Un webhook y la sync completa (o dos webhooks) pueden querer crear la misma
@@ -218,6 +248,11 @@ async function upsertArticulo(clienteId, a, reintento = false) {
     return await upsertArticuloUnaVez(clienteId, a);
   } catch (err) {
     if (!reintento && (err.number === 2627 || err.number === 2601)) return upsertArticulo(clienteId, a, true);
+    // El procedure todavía es el de antes de la fase 4 (sin @hash): se sigue sin huella.
+    if (!sinHash && /too many arguments/i.test(err.message)) {
+      sinHash = true;
+      return upsertArticulo(clienteId, a, reintento);
+    }
     throw err;
   }
 }
@@ -226,7 +261,9 @@ async function upsertArticulo(clienteId, a, reintento = false) {
 // si no, "adopta" uno manual con el mismo código o nombre, para no duplicar lo que
 // el Cliente ya había cargado a mano) y lo guarda con su Stock en una transacción.
 async function upsertArticuloUnaVez(clienteId, a) {
+  const hash = sinHash ? null : (a.hash || hashArticulo(a));
   const r = await ejecutar('dbo.usp_Portal_ShopifyArticuloGuardar', {
+    ...(hash ? { hash: [sql.Char(64), hash] } : {}),
     clienteId: [sql.Int, clienteId],
     codigo: [sql.NVarChar(50), a.codigo],
     nombre: [sql.NVarChar(200), a.nombre],
@@ -295,13 +332,14 @@ async function sincronizarTodo(clienteId, progreso = {}) {
   const vistos = new Set();
   tocadasDuranteSync.set(clienteId, vistos);
   try {
-    return await recorrerVariantes(clienteId, progreso, vistos);
+    const guardados = await guardadosDe(clienteId);
+    return await recorrerVariantes(clienteId, progreso, vistos, guardados);
   } finally {
     tocadasDuranteSync.delete(clienteId);
   }
 }
 
-async function recorrerVariantes(clienteId, progreso, vistos) {
+async function recorrerVariantes(clienteId, progreso, vistos, guardados = new Map()) {
   const productos = new Map(); // un producto puede tener variantes en varias páginas
   for await (const variantes of paginasDeVariantes(clienteId)) {
     const faltan = [...new Set(variantes.map(v => v.product.id))].filter(id => !productos.has(id));
@@ -312,7 +350,14 @@ async function recorrerVariantes(clienteId, progreso, vistos) {
       const producto = productos.get(v.product.id);
       try {
         if (!producto) throw new Error('Shopify no devolvió el producto');
-        const { creado } = await upsertArticulo(clienteId, aArticulo(producto, v));
+        const a = aArticulo(producto, v);
+        a.hash = hashArticulo(a);
+        if (sinCambios(guardados.get(v.id), a, a.hash)) {
+          progreso.sinCambios = (progreso.sinCambios || 0) + 1;
+          progreso.procesado = (progreso.procesado || 0) + 1;
+          continue;
+        }
+        const { creado } = await upsertArticulo(clienteId, a);
         if (creado) progreso.creados = (progreso.creados || 0) + 1;
         else progreso.actualizados = (progreso.actualizados || 0) + 1;
       } catch (err) {
@@ -382,7 +427,7 @@ function crearJobSync(clienteId) {
   jobs.set(jobId, job);
   jobPorCliente.set(clienteId, jobId);
 
-  sincronizarTodo(clienteId, job)
+  job.promesa = sincronizarTodo(clienteId, job)
     .catch(err => {
       job.errorFatal = err.message;
       ultimoFallo.set(clienteId, Date.now());
@@ -409,6 +454,7 @@ function obtenerEstadoSync(jobId, clienteId) {
     procesado: job.procesado,
     creados: job.creados,
     actualizados: job.actualizados,
+    sinCambios: job.sinCambios || 0,
     desactivados: job.desactivados,
     erroresCount: job.errores.length,
     errores: job.errores.slice(0, 20),
@@ -420,18 +466,32 @@ function obtenerEstadoSync(jobId, clienteId) {
 // Sync automática: cada 10 min revisa qué tiendas (también las que quedaron en
 // error, para que se recuperen solas) no se sincronizan hace más de 1 h. Es la red de seguridad por si se pierde algún webhook
 // y de paso mantiene vivo el refresh token.
+const REINTENTO_FALLO_MS = 60 * 60 * 1000;
 function iniciarSyncPeriodica() {
+  let corriendo = false;
+  // Una sola instancia (lease) y de a SYNC_PARALELO tiendas: antes arrancaban todas
+  // juntas después de cada deploy.
   const chequear = async () => {
+    if (corriendo) return;
+    corriendo = true;
     try {
-      const conexiones = await shopify.listarConexionesActivas();
-      for (const c of conexiones) {
-        const ultima = c.ultimaSync ? new Date(c.ultimaSync).getTime() : 0;
-        // Si la última falló, se espera 1 h antes de reintentar (no cada 10 min).
-        const fallo = ultimoFallo.get(c.clienteId) || 0;
-        if (Date.now() - ultima > SYNC_CADA_MS && Date.now() - fallo > SYNC_CADA_MS) crearJobSync(c.clienteId);
-      }
+      await tareas.conLease('shopify_catalogo', (CHEQUEO_PERIODICO_MS * 0.9) / 1000, async () => {
+        const conexiones = await shopify.listarConexionesActivas();
+        const tocan = conexiones.filter((c) => {
+          const ultima = c.ultimaSync ? new Date(c.ultimaSync).getTime() : 0;
+          // Si la última falló, se espera 1 h antes de reintentar (no cada 10 min).
+          const fallo = ultimoFallo.get(c.clienteId) || 0;
+          return Date.now() - ultima > SYNC_CADA_MS && Date.now() - fallo > REINTENTO_FALLO_MS;
+        });
+        await tareas.enParalelo(tocan, SYNC_PARALELO, async (c) => {
+          const job = jobs.get(crearJobSync(c.clienteId));
+          await job?.promesa;
+        });
+      });
     } catch (err) {
       console.error('[shopify] Chequeo periódico falló:', err.message);
+    } finally {
+      corriendo = false;
     }
   };
   // Al arrancar (después de un deploy) se registran en todas las tiendas los

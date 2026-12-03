@@ -1,12 +1,17 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import Form from '../components/Form.jsx';
+import Modal from '../components/Modal.jsx';
 import { Breadcrumb, ErrorCarga, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useCliente } from '../components/Layout.jsx';
+import LinkInvitacion from '../components/LinkInvitacion.jsx';
 import { api, useApi } from '../lib/api.js';
 import timezones from '../lib/timezones.js';
 
+// Alta y edición de un Cliente (solo admin). Al crearlo se crea también el
+// usuario del dueño y le llega un mail para activar su cuenta: desde ahí el
+// negocio se configura solo (WhatsApp, tienda, mail) en /bienvenida.
 export default function ClienteForm() {
   const { clienteId } = useParams();
   const editando = Boolean(clienteId);
@@ -17,6 +22,7 @@ export default function ClienteForm() {
   const avisar = useAvisar();
   const [errorForm, setErrorForm] = useState(null);
   const [enviando, setEnviando] = useState(false);
+  const [invitacion, setInvitacion] = useState(null);
 
   if (editando && error && !data) return <ErrorCarga error={error} onReintentar={reload} />;
   const editar = data?.cliente;
@@ -29,8 +35,14 @@ export default function ClienteForm() {
     try {
       const r = await api(editando ? `/clientes/${clienteId}` : '/clientes', { method: editando ? 'PUT' : 'POST', body });
       avisar(r);
-      if (editando) recargarCliente();
-      navigate('/clientes');
+      if (editando) {
+        recargarCliente();
+        navigate('/admin/clientes');
+      } else if (r.invitacion) {
+        setInvitacion({ ...r.invitacion, razonSocial: body.razonSocial });
+      } else {
+        navigate('/admin/clientes');
+      }
     } catch (err) {
       setErrorForm(err.message);
       setEnviando(false);
@@ -39,7 +51,7 @@ export default function ClienteForm() {
 
   return (
     <>
-      <Breadcrumb to="/clientes">Clientes</Breadcrumb>
+      <Breadcrumb to="/admin/clientes">Clientes</Breadcrumb>
       <div className="topbar"><h1>{editando ? 'Editar cliente' : 'Nuevo cliente'}</h1></div>
 
       {errorForm && <div className="alert alert-error">{errorForm}</div>}
@@ -55,19 +67,20 @@ export default function ClienteForm() {
             <input type="text" name="cuit" defaultValue={editar?.cuit || ''} required />
           </label>
           <label>
-            Teléfono de WhatsApp Business <span className="field-hint">(el bot lo usa para identificar al Cliente; se guardan solo los dígitos)</span>
-            <input type="text" name="telefono" defaultValue={editar?.telefono || ''} required inputMode="tel" />
+            {editando ? 'Email del negocio' : 'Email del dueño'}{' '}
+            <span className="field-hint">{editando ? '(le llegan los avisos y es el "responder a" de los mails)' : '(le llega la invitación para entrar al portal)'}</span>
+            <input type="email" name="email" defaultValue={editar?.email || ''} required={!editando} />
+          </label>
+          <label>
+            Teléfono de WhatsApp Business <span className="field-hint">(opcional: el cliente lo conecta solo desde el portal)</span>
+            <input type="text" name="telefono" defaultValue={editar?.telefono || ''} inputMode="tel" />
           </label>
           {!editando && (
             <p className="field-hint" style={{ marginTop: '-0.5rem' }}>
-              El cliente ya tiene que haber completado el Embedded Signup con este número — al crearlo, buscamos y
-              suscribimos automáticamente su Cuenta de WhatsApp Business. Si todavía no lo hizo, va a aparecer un error.
+              Dejalo vacío para que el cliente conecte su WhatsApp con un click. Completalo solo si ya hizo el
+              registro de WhatsApp por fuera: buscamos y suscribimos su cuenta con ese número.
             </p>
           )}
-          <label>
-            Email <span className="field-hint">(opcional)</span>
-            <input type="email" name="email" defaultValue={editar?.email || ''} />
-          </label>
           <label>
             Zona horaria <span className="field-hint">(para mostrar fechas en el portal)</span>
             <select name="zonaHoraria" defaultValue={editar?.zonaHoraria || 'Argentina Standard Time'}>
@@ -75,10 +88,14 @@ export default function ClienteForm() {
             </select>
           </label>
           <button type="submit" className="btn btn-primary" disabled={enviando}>
-            {enviando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Crear cliente'}
+            {enviando ? 'Guardando…' : editando ? 'Guardar cambios' : 'Crear cliente e invitar'}
           </button>
         </Form>
       </div>
+
+      <Modal open={Boolean(invitacion)} onClose={() => navigate('/admin/clientes')}>
+        {invitacion && <LinkInvitacion invitacion={invitacion} onClose={() => navigate('/admin/clientes')} />}
+      </Modal>
     </>
   );
 }

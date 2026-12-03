@@ -1,4 +1,5 @@
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
+import { useClienteId } from '../lib/auth.jsx';
 import { CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useApi } from '../lib/api.js';
 import { fecha } from '../lib/format.js';
@@ -7,7 +8,7 @@ const ESTADO_LABEL = { pendiente: 'Pendiente', confirmado: 'Confirmado', entrega
 
 export default function Consultas() {
   useTitulo('Consultas');
-  const { clienteId } = useParams();
+  const clienteId = useClienteId();
   const [params] = useSearchParams();
   const { data, error, loading, reload } = useApi(`/clientes/${clienteId}/consultas?page=${paginaDe(params)}`);
 

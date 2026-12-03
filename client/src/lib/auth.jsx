@@ -69,12 +69,17 @@ export function AuthProvider({ children }) {
     return data.clienteActivo ?? null;
   }, []);
 
+  // Cambios del propio usuario sin volver a pedir la sesión (ej. la foto en Perfil).
+  const actualizarUsuario = useCallback(cambios => {
+    setSesion(s => (s.usuario ? { ...s, usuario: { ...s.usuario, ...cambios } } : s));
+  }, []);
+
   const clienteId = sesion.usuario
     ? (sesion.usuario.rol === 'admin' ? sesion.clienteActivo : sesion.usuario.clienteId) ?? null
     : null;
 
   return (
-    <AuthContext.Provider value={{ ...sesion, clienteId, login, iniciar, logout, elegirCliente }}>
+    <AuthContext.Provider value={{ ...sesion, clienteId, login, iniciar, logout, elegirCliente, actualizarUsuario }}>
       {children}
     </AuthContext.Provider>
   );

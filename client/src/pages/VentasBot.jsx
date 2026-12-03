@@ -7,7 +7,7 @@ import { CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, PageHelp, Pagination
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
-import { fecha, plata, plural } from '../lib/format.js';
+import { fecha, monto, plural } from '../lib/format.js';
 
 // Ventas del bot: cada link de compra que mandó el asistente. Solo cuenta como
 // venta cuando está pagado; "Sin comprar" es una intención de compra.
@@ -48,6 +48,7 @@ export default function VentasBot() {
   };
 
   const r = data?.resumen;
+  const dinero = n => monto(n, data?.moneda);
   const sinShopify = data && !data.config;
   const periodo = dias ? `en los últimos ${dias} días` : 'en total';
 
@@ -78,14 +79,14 @@ export default function VentasBot() {
         </div>
       </div>
 
-      <Resultado resumen={r} periodo={periodo} />
+      <Resultado resumen={r} periodo={periodo} moneda={data?.moneda} />
 
       <Stats>
-        <Stat icono="wallet" tono="success" valor={r && plata(r.montoPagado)} texto={`vendido por el bot ${periodo}`} cargando={!r} />
+        <Stat icono="wallet" tono="success" valor={r && dinero(r.montoPagado)} texto={`vendido por el bot ${periodo}`} cargando={!r} />
         <Stat icono="checkCircle" tono="success" valor={r?.pagados}
-              texto={r?.pagados ? `${plural(r.pagados, 'venta pagada', 'ventas pagadas')} · ticket ${plata(Math.round(r.montoPagado / r.pagados))}` : 'ventas pagadas'} cargando={!r} />
+              texto={r?.pagados ? `${plural(r.pagados, 'venta pagada', 'ventas pagadas')} · ticket ${dinero(r.montoPagado / r.pagados)}` : 'ventas pagadas'} cargando={!r} />
         <Stat icono="shoppingCart" tono="warning" valor={r?.sinComprar}
-              texto={r?.sinComprar ? `${plural(r.sinComprar, 'intención', 'intenciones')} de compra · ${plata(r.montoSinComprar)} en carritos` : 'intenciones de compra'} cargando={!r} />
+              texto={r?.sinComprar ? `${plural(r.sinComprar, 'intención', 'intenciones')} de compra · ${dinero(r.montoSinComprar)} en carritos` : 'intenciones de compra'} cargando={!r} />
         <Stat icono="trendingUp" valor={r && porcentaje(r.pagados, r.links)} texto="de los carritos del bot terminaron en venta" cargando={!r} />
       </Stats>
 
@@ -129,9 +130,9 @@ export default function VentasBot() {
                         <td><Contacto clienteId={clienteId} userId={l.userId} nombre={l.contactoNombre} /></td>
                         <td><ResumenItems items={l.items} unidades={l.unidades} /></td>
                         <td className="col-num">
-                          <strong>{plata(l.totalCompra ?? l.total)}</strong>
+                          <strong>{dinero(l.totalCompra ?? l.total)}</strong>
                           {l.totalCompra != null && Number(l.totalCompra) !== Number(l.total) && (
-                            <small className="links-total-link" title="Total de los productos que mandó el bot (sin envío ni descuentos)">link: {plata(l.total)}</small>
+                            <small className="links-total-link" title="Total de los productos que mandó el bot (sin envío ni descuentos)">link: {dinero(l.total)}</small>
                           )}
                         </td>
                         <td className="col-center"><EstadoLink link={l} /></td>
@@ -149,14 +150,15 @@ export default function VentasBot() {
           )}
       </div>
 
-      {detalle && <DetalleLink link={detalle} clienteId={clienteId} onCerrar={() => setDetalle(null)} />}
+      {detalle && <DetalleLink link={detalle} clienteId={clienteId} moneda={data?.moneda} onCerrar={() => setDetalle(null)} />}
     </>
   );
 }
 
 // Lo que hizo el bot en el período, contado en criollo, con el embudo
 // carritos armados → compraron → pagaron.
-function Resultado({ resumen: r, periodo }) {
+function Resultado({ resumen: r, periodo, moneda }) {
+  const dinero = n => monto(n, moneda);
   if (!r || !r.links) return null;
   const pasos = [
     { label: 'Carritos que armó el bot', valor: r.links, icono: 'shoppingCart' },
@@ -169,10 +171,10 @@ function Resultado({ resumen: r, periodo }) {
         <span className="ventas-bot-icono"><Icon name="sparkles" /></span>
         <p>
           {r.pagados > 0
-            ? <>Tu asistente te trajo <strong>{plata(r.montoPagado)}</strong> en <strong>{r.pagados} {plural(r.pagados, 'venta pagada', 'ventas pagadas')}</strong> {periodo}{r.clientesPagaron > 1 ? <>, de <strong>{r.clientesPagaron} clientes</strong></> : null}, atendiendo él solo por WhatsApp.</>
+            ? <>Tu asistente te trajo <strong>{dinero(r.montoPagado)}</strong> en <strong>{r.pagados} {plural(r.pagados, 'venta pagada', 'ventas pagadas')}</strong> {periodo}{r.clientesPagaron > 1 ? <>, de <strong>{r.clientesPagaron} clientes</strong></> : null}, atendiendo él solo por WhatsApp.</>
             : <>Tu asistente armó <strong>{r.links} {plural(r.links, 'carrito')}</strong> {periodo}. Todavía no se pagó ninguno: cuando pase, lo vas a ver acá.</>}
-          {r.sinComprar > 0 && <> Hay <strong>{r.sinComprar} {plural(r.sinComprar, 'intención', 'intenciones')} de compra</strong> por {plata(r.montoSinComprar)}: gente que recibió el link y todavía no compró.</>}
-          {r.montoPendiente > 0 && <> Y {plata(r.montoPendiente)} en compras que esperan el pago.</>}
+          {r.sinComprar > 0 && <> Hay <strong>{r.sinComprar} {plural(r.sinComprar, 'intención', 'intenciones')} de compra</strong> por {dinero(r.montoSinComprar)}: gente que recibió el link y todavía no compró.</>}
+          {r.montoPendiente > 0 && <> Y {dinero(r.montoPendiente)} en compras que esperan el pago.</>}
         </p>
       </div>
       <ol className="embudo">
@@ -222,7 +224,8 @@ function OrdenShopify({ link: l, shopDomain }) {
   );
 }
 
-function DetalleLink({ link: l, clienteId, onCerrar }) {
+function DetalleLink({ link: l, clienteId, moneda, onCerrar }) {
+  const dinero = n => monto(n, l.moneda || moneda);
   const avisar = useAvisar();
   let acumulado = 0;
   const copiar = async () => {
@@ -243,7 +246,7 @@ function DetalleLink({ link: l, clienteId, onCerrar }) {
           {l.fechaCompra && <div><span>Compra</span><strong>{l.fechaCompra}</strong></div>}
           {l.fechaPago && <div><span>Pago</span><strong>{l.fechaPago}</strong></div>}
           {l.shopifyOrderName && <div><span>Pedido en Shopify</span><strong>{l.shopifyOrderName}</strong></div>}
-          {l.totalCompra != null && <div><span>Total cobrado</span><strong>{plata(l.totalCompra)}{l.moneda ? ` ${l.moneda}` : ''}</strong></div>}
+          {l.totalCompra != null && <div><span>Total cobrado</span><strong>{dinero(l.totalCompra)}</strong>{l.monedaOriginal && l.monedaOriginal !== 'USD' && <small className="field-hint">convertido desde {l.monedaOriginal}</small>}</div>}
         </div>
       </div>
       <div className="table-wrap" style={{ marginBottom: '1rem' }}>
@@ -259,9 +262,9 @@ function DetalleLink({ link: l, clienteId, onCerrar }) {
                 <tr key={n}>
                   <td>{i.nombre}</td>
                   <td className="col-center">{i.cantidad}</td>
-                  <td>{plata(i.precio)}</td>
-                  <td>{plata(subtotal)}</td>
-                  <td>{plata(acumulado)}</td>
+                  <td>{dinero(i.precio)}</td>
+                  <td>{dinero(subtotal)}</td>
+                  <td>{dinero(acumulado)}</td>
                 </tr>
               );
             })}

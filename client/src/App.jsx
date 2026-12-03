@@ -28,6 +28,8 @@ import Tiendas from './pages/Tiendas.jsx';
 import Campanias from './pages/Campanias.jsx';
 import Logs from './pages/Logs.jsx';
 import Dashboard from './pages/Dashboard.jsx';
+import Perfil from './pages/Perfil.jsx';
+import Configuracion from './pages/Configuracion.jsx';
 import NoEncontrada from './pages/NoEncontrada.jsx';
 import { CargaRyu } from './components/ui.jsx';
 
@@ -140,6 +142,8 @@ export default function App() {
         <Route path="articulos" element={negocio(<Articulos />)} />
         <Route path="articulos/nuevo" element={negocio(<ArticuloForm />)} />
         <Route path="articulos/:id/editar" element={negocio(<ArticuloForm />)} />
+        <Route path="perfil" element={<Perfil />} />
+        <Route path="configuracion" element={negocio(<Configuracion />)} />
         <Route path="configuracion-ia" element={negocio(<ConfiguracionIA />)} />
         <Route path="negocio" element={<Navigate to="/configuracion-ia" replace />} />
         <Route path="aprendizajes" element={<Navigate to="/configuracion-ia#aprendizajes" replace />} />

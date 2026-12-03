@@ -42,6 +42,7 @@ const tiendanube = require('../services/tiendanubeService');
 const mercadoLibre = require('../services/mercadoLibreService');
 const tiendasSync = require('../services/tiendasSyncService');
 const campanias = require('../services/campaniaService');
+const imagenes = require('../services/imagenService');
 const oauthState = require('../services/oauthStateService');
 const { descifrar } = require('../services/cryptoService');
 const { crearLimite } = require('../services/limiteService');
@@ -195,11 +196,11 @@ const esDuplicado = err => err && (err.number === 2627 || err.number === 2601);
 
 // Lo primero que pide el frontend: quién está logueado y el toast pendiente
 // (los que deja el flujo de Shopify antes de volver al portal).
-router.get('/sesion', (req, res) => {
+router.get('/sesion', h(async (req, res) => {
   const flash = req.session.flash || null;
   delete req.session.flash;
   res.set('Cache-Control', 'no-store');
-  const usuario = req.session.usuario || null;
+  const usuario = req.session.usuario ? { ...req.session.usuario, ...(await fotoDe(req.session.usuario.id)) } : null;
   res.json({
     usuario,
     // Admin: el Cliente que eligió ver (las URLs del panel no llevan el Cliente).
@@ -207,7 +208,17 @@ router.get('/sesion', (req, res) => {
     flash,
     shopifyPendiente: Boolean(req.session.shopifyPendiente),
   });
-});
+}));
+
+// Versión de la foto del usuario (Perfil) para armar la URL; si falla, sin foto.
+async function fotoDe(usuarioId) {
+  try {
+    return { fotoVersion: (await imagenes.versiones({ usuarioId })).fotoVersion };
+  } catch (err) {
+    console.warn('[perfil] Versión de la foto:', err.message);
+    return { fotoVersion: null };
+  }
+}
 
 // Fuerza bruta: se cuentan los intentos fallidos por IP y por email (15 min).
 const fallosPorIp = crearLimite({ max: 10, ventanaMs: 15 * 60 * 1000 });
@@ -241,12 +252,13 @@ router.post('/login', h(async (req, res) => {
     // tienda de Shopify pendiente si vino desde el link de instalación.
     const shopifyPendiente = req.session.shopifyPendiente;
     const { passwordCambiadaEn, ...datosUsuario } = usuario;
+    const foto = await fotoDe(usuario.id);
     req.session.regenerate(err => {
       if (err) return falla(res, 500, 'Ocurrió un error, probá de nuevo.');
       req.session.usuario = datosUsuario;
       req.session.passwordMarca = passwordCambiadaEn; // si cambia, requireAuth corta la sesión
       if (shopifyPendiente) req.session.shopifyPendiente = shopifyPendiente;
-      res.json({ ok: true, usuario: datosUsuario, shopifyPendiente: Boolean(shopifyPendiente) });
+      res.json({ ok: true, usuario: { ...datosUsuario, ...foto }, shopifyPendiente: Boolean(shopifyPendiente) });
     });
   } catch (err) {
     console.error('[auth] Error al autenticar:', err.message);
@@ -493,9 +505,86 @@ router.post('/clientes/:clienteId/invitacion', requireAdmin, resolveClienteAcces
 
 // Datos del Cliente: los usa el menú (nombre, estado del bot) y el form de edición.
 router.get('/clientes/:clienteId', resolveClienteAccess, h(async (req, res) => {
-  const cliente = await clientes.obtenerCliente(req.clienteId);
+  const [cliente, { logoVersion }] = await Promise.all([
+    clientes.obtenerCliente(req.clienteId),
+    imagenes.versiones({ clienteId: req.clienteId }).catch((err) => {
+      console.warn('[configuracion] Versión del logo:', err.message);
+      return { logoVersion: null };
+    }),
+  ]);
   if (!cliente) return falla(res, 404, 'Cliente No Encontrado');
-  res.json({ cliente });
+  res.json({ cliente: { ...cliente, logoVersion } });
+}));
+
+// ── Perfil (foto del usuario) y Configuración (logo del negocio) ────────────
+// El frontend ya manda la imagen achicada (256 px); se guarda en la base y se
+// sirve por acá con la versión en la URL (?v=), así el navegador la guarda.
+
+const uploadImagen = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: imagenes.MAX_BYTES, files: 1, fields: 2 },
+});
+
+function subirImagen(req, res, next) {
+  uploadImagen.single('imagen')(req, res, (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') return falla(res, 400, 'La Imagen Pesa Demasiado');
+      if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') return falla(res, 400, 'Subí Una Sola Imagen');
+      return next(err);
+    }
+    if (!req.file || !imagenes.tipoDe(req.file.buffer)) return falla(res, 400, 'La Imagen Tiene Que Ser PNG, JPG O WebP');
+    next();
+  });
+}
+
+function mandarImagen(req, res, fila) {
+  if (!fila?.imagen) return res.status(404).set('Cache-Control', 'no-store').end();
+  res.set({
+    'Content-Type': fila.tipo,
+    // Con ?v= la URL cambia cuando cambia la imagen: se puede guardar para siempre.
+    'Cache-Control': req.query.v ? 'private, max-age=31536000, immutable' : 'private, no-cache',
+    'Content-Security-Policy': "default-src 'none'",
+  });
+  res.send(fila.imagen);
+}
+
+// Sin el SQL nuevo, un 409 claro en vez de un 500.
+const SIN_SQL_IMAGENES = 'Falta Correr El SQL De Perfil Y Configuración';
+const conSqlImagenes = fn => h(async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    if (imagenes.sinProcedure(err)) return falla(res, 409, SIN_SQL_IMAGENES);
+    throw err;
+  }
+});
+
+router.get('/perfil/foto', conSqlImagenes(async (req, res) => {
+  mandarImagen(req, res, await imagenes.obtenerFoto(req.session.usuario.id));
+}));
+
+router.post('/perfil/foto', subirImagen, conSqlImagenes(async (req, res) => {
+  const fotoVersion = await imagenes.guardarFoto(req.session.usuario.id, req.file.buffer);
+  ok(res, 'Foto Actualizada', { fotoVersion });
+}));
+
+router.delete('/perfil/foto', conSqlImagenes(async (req, res) => {
+  await imagenes.guardarFoto(req.session.usuario.id, null);
+  ok(res, 'Foto Eliminada', { fotoVersion: null });
+}));
+
+router.get('/clientes/:clienteId/logo', resolveClienteAccess, conSqlImagenes(async (req, res) => {
+  mandarImagen(req, res, await imagenes.obtenerLogo(req.clienteId));
+}));
+
+router.post('/clientes/:clienteId/logo', resolveClienteAccess, subirImagen, conSqlImagenes(async (req, res) => {
+  const logoVersion = await imagenes.guardarLogo(req.clienteId, req.file.buffer);
+  ok(res, 'Logo Actualizado', { logoVersion });
+}));
+
+router.delete('/clientes/:clienteId/logo', resolveClienteAccess, conSqlImagenes(async (req, res) => {
+  await imagenes.guardarLogo(req.clienteId, null);
+  ok(res, 'Logo Eliminado', { logoVersion: null });
 }));
 
 // Inicio: resumen de los últimos 7 o 30 días, lo que necesita atención y la actividad reciente.

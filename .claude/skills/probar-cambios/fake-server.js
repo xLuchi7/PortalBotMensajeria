@@ -98,6 +98,21 @@ const ejecutarFalso = async (proc, params = {}) => {
 };
 stub('src/services/db.js', { sql: require(path.resolve(root, 'node_modules/mssql')), getPool: async () => ({ request: requestFalso }), ejecutar: ejecutarFalso, conectada: async () => true });
 
+// Perfil y Configuración: foto de cada usuario y logo de cada Cliente (imagenService real).
+const imagenesFalsas = { foto: new Map(), logo: new Map() };
+const guardarImagenFalsa = (mapa, id, imagen, tipo) => {
+  if (!imagen) { mapa.delete(id); return vacio(); }
+  const version = new Date().toISOString().slice(0, 23);
+  mapa.set(id, { imagen, tipo, version });
+  return { recordset: [{ version }], recordsets: [[{ version }]] };
+};
+const leerImagenFalsa = (mapa, id) => { const f = mapa.get(id); return { recordset: f ? [f] : [], recordsets: [f ? [f] : []] }; };
+spFalsos['dbo.usp_Portal_UsuarioFotoGuardar'] = p => guardarImagenFalsa(imagenesFalsas.foto, p.usuarioId, p.imagen, p.tipo);
+spFalsos['dbo.usp_Portal_UsuarioFotoObtener'] = p => leerImagenFalsa(imagenesFalsas.foto, p.usuarioId);
+spFalsos['dbo.usp_Portal_ClienteLogoGuardar'] = p => guardarImagenFalsa(imagenesFalsas.logo, p.clienteId, p.imagen, p.tipo);
+spFalsos['dbo.usp_Portal_ClienteLogoObtener'] = p => leerImagenFalsa(imagenesFalsas.logo, p.clienteId);
+spFalsos['dbo.usp_Portal_ImagenesVersion'] = p => ({ recordset: [{ fotoVersion: imagenesFalsas.foto.get(p.usuarioId)?.version || null, logoVersion: imagenesFalsas.logo.get(p.clienteId)?.version || null }] });
+
 // Formularios (WhatsAppFlows / FlowRespuestas) en memoria.
 const flowsDb = new Map(); // flowId -> { clienteId, nombre, definicion, fechaAlta }
 const flowRespuestas = []; // { id, clienteId, flowId, userId, respuesta, fecha }
@@ -667,6 +682,7 @@ const linksCompra = [
   { id: 2, userId: '59899333444', contactoNombre: 'Martín', estado: 'enviado', fecha: '25/11/2026, 20:15', url: 'https://tienda-test.myshopify.com/cart/222:1?attributes%5Bwhatsapp%5D=CCCCCCCCCCCCCCCC&ref=wa-CCCCCCCCCCCCCCCC', items: [{ articuloId: 2, nombre: 'Guirnalda LED 10 m', cantidad: 1, precio: 890 }], unidades: 1, total: 890 },
   { id: 1, userId: '59899555666', contactoNombre: null, estado: 'cancelado', fecha: '20/11/2026, 09:30', fechaCompra: '20/11/2026, 09:45', url: 'https://tienda-test.myshopify.com/cart/111:1?attributes%5Bwhatsapp%5D=DDDDDDDDDDDDDDDD&ref=wa-DDDDDDDDDDDDDDDD', items: [{ articuloId: 1, nombre: 'Estaca Solar Premium x4 - 8 LEDs cálidas', cantidad: 1, precio: 1970 }], unidades: 1, total: 1970, totalCompra: 2055, shopifyOrderId: 'gid://shopify/Order/8999', shopifyOrderName: '#1039', shopifyPago: 'reembolsado', shopifyEnvio: 'sin_enviar' },
 ];
+const USD = n => (n == null ? n : Math.round((n / 40) * 100) / 100);
 stub('src/services/linkCompraService.js', {
   async actualizarDesdeOrden() { return false; },
   tokenDeOrden: () => null,
@@ -679,14 +695,17 @@ stub('src/services/linkCompraService.js', {
       resumen: {
         links: todos.length, personas: new Set(todos.map(l => l.userId)).size,
         comprados: cuenta('comprado') + cuenta('pagado'), pagados: cuenta('pagado'), cancelados: cuenta('cancelado'), sinComprar: cuenta('enviado'),
-        montoLinks: todos.reduce((s, l) => s + l.total, 0),
-        montoPagado: pagados.reduce((s, l) => s + (l.totalCompra ?? l.total), 0),
-        montoPendiente: todos.filter(l => l.estado === 'comprado').reduce((s, l) => s + (l.totalCompra ?? l.total), 0),
-        montoSinComprar: todos.filter(l => l.estado === 'enviado').reduce((s, l) => s + l.total, 0),
+        montoLinks: USD(todos.reduce((s, l) => s + l.total, 0)),
+        montoPagado: USD(pagados.reduce((s, l) => s + (l.totalCompra ?? l.total), 0)),
+        montoPendiente: USD(todos.filter(l => l.estado === 'comprado').reduce((s, l) => s + (l.totalCompra ?? l.total), 0)),
+        montoSinComprar: USD(todos.filter(l => l.estado === 'enviado').reduce((s, l) => s + l.total, 0)),
         clientesPagaron: new Set(pagados.map(l => l.userId)).size,
         filtrados: rows.length,
       },
-      rows, page, pageSize: 20, total: rows.length, totalPages: 1,
+      // En dólares, como el real (cotización de prueba: 40 UYU = 1 USD).
+      moneda: 'USD', monedaOriginal: 'UYU',
+      rows: rows.map(l => ({ ...l, total: USD(l.total), totalCompra: USD(l.totalCompra), items: l.items.map(i => ({ ...i, precio: USD(i.precio) })), moneda: 'USD', monedaOriginal: 'UYU' })),
+      page, pageSize: 20, total: rows.length, totalPages: 1,
     };
   },
   async leerConfig(clienteId) { return clienteId === 1 && conexion1 ? { activo: linkCompraActivo } : null; },

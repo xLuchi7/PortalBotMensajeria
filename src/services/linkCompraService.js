@@ -2,6 +2,7 @@ const { ejecutar, sql } = require('./db');
 const shopify = require('./shopifyClient');
 const avisos = require('./avisoService');
 const seguimientos = require('./seguimientoService');
+const cotizaciones = require('./cotizacionService');
 
 // Links de compra: el bot (Bot_Mensajeria, linkCompraService) le manda a la persona
 // un link al checkout de Shopify con el carrito armado y lo registra en LinksCompra
@@ -183,14 +184,70 @@ async function listar(clienteId, { page = 1, estado = null, dias = null } = {}) 
     try { items = JSON.parse(f.items); } catch { /* fila vieja o rota: sin detalle */ }
     return { ...f, items };
   });
+  const { moneda, monedaOriginal } = await enDolares(clienteId, resumen, rows);
   return {
     resumen,
     rows,
+    moneda, // 'USD' si se pudo convertir; si no, la de la tienda
+    monedaOriginal,
     page,
     pageSize: PAGE_SIZE,
     total: resumen.filtrados,
     totalPages: Math.max(1, Math.ceil(resumen.filtrados / PAGE_SIZE)),
   };
+}
+
+// Ventas del Bot se muestra en dólares, como el Dashboard: cada link con la
+// cotización del día de su compra (o de su envío), los totales del resumen
+// (vienen sumados) con la de hoy. Si hay una cotización fija en Costos, esa.
+// Si no se consigue cotización, quedan en la moneda de la tienda.
+const RESUMEN_PLATA = ['montoLinks', 'montoPagado', 'montoPendiente', 'montoSinComprar'];
+const redondear = n => Math.round(n * 100) / 100;
+const hoyArgentina = () => new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+// 'dd/MM/yyyy, HH:mm' → 'yyyy-MM-dd'
+const diaDe = txt => { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(txt || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+
+async function enDolares(clienteId, resumen, rows) {
+  let fila = {};
+  try {
+    fila = (await ejecutar('dbo.usp_Portal_MonedaTiendaObtener', { clienteId: [sql.Int, clienteId] })).recordset[0] || {};
+  } catch (err) {
+    if (!sinProcedure(err)) console.warn('[links] Moneda de la tienda:', err.message);
+  }
+  const base = String(fila.monedaTienda || fila.monedaLinks || rows.find(x => x.moneda)?.moneda || '').toUpperCase() || null;
+  if (!base || base === 'USD') {
+    if (!rows.some(x => x.moneda && x.moneda.toUpperCase() !== 'USD')) return { moneda: 'USD', monedaOriginal: base };
+  }
+  const hoy = hoyArgentina();
+  const fija = Number(fila.cotizacionUsd) || null;
+  const monedaDe = x => String(x.moneda || base || 'USD').toUpperCase();
+  const dias = rows.map(x => diaDe(x.fechaCompra) || diaDe(x.fecha)).filter(Boolean).sort();
+  let tabla;
+  try {
+    tabla = await cotizaciones.tabla([base, ...rows.map(monedaDe)], dias[0] || hoy, hoy);
+  } catch (err) {
+    console.warn('[links] Cotizaciones:', err.message);
+  }
+  // Unidades de `moneda` por 1 USD ese día (la fija de Costos vale para la moneda de la tienda).
+  const factor = (moneda, dia) => {
+    if (moneda === 'USD') return 1;
+    if (fija && moneda === base) return fija;
+    return tabla?.valor(moneda, dia || hoy) || null;
+  };
+  // Sin cotización para alguna moneda: todo queda como está (no se mezclan monedas).
+  const monedas = new Set([base, ...rows.map(monedaDe)].filter(Boolean));
+  if ([...monedas].some(m => !factor(m, hoy))) return { moneda: base || 'USD', monedaOriginal: base };
+
+  for (const k of RESUMEN_PLATA) if (resumen?.[k] != null) resumen[k] = redondear(Number(resumen[k]) / factor(base, hoy));
+  for (const x of rows) {
+    const f = factor(monedaDe(x), diaDe(x.fechaCompra) || diaDe(x.fecha));
+    if (x.total != null) x.total = redondear(Number(x.total) / f);
+    if (x.totalCompra != null) x.totalCompra = redondear(Number(x.totalCompra) / f);
+    for (const i of x.items || []) if (i && i.precio != null && Number.isFinite(Number(i.precio))) i.precio = redondear(Number(i.precio) / f);
+    x.monedaOriginal = x.moneda || base;
+    x.moneda = 'USD';
+  }
+  return { moneda: 'USD', monedaOriginal: base };
 }
 
 // null si no tiene Shopify conectado (o todavía no se corrió el SQL).

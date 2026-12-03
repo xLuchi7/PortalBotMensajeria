@@ -5,6 +5,7 @@ import { api } from '../lib/api.js';
 import { useAvisar } from './Toasts.jsx';
 import { useConfirm } from './Confirm.jsx';
 import { fecha, iniciales, plata } from '../lib/format.js';
+import { urlFoto } from '../lib/imagen.js';
 import { ListaAvisos } from './Avisos.jsx';
 
 // Barra de arriba de todas las pantallas: busca (Ctrl+K), estado del
@@ -255,12 +256,12 @@ function MenuUsuario({ usuario, esAdmin, logout, pathname, base, clienteId, nomb
     <div className="barra-desplegable" ref={ref}>
       <button type="button" className={`barra-usuario ${abierto ? 'is-abierto' : ''}`} onClick={() => setAbierto(a => !a)}
               aria-haspopup="true" aria-expanded={abierto} aria-label={`Tu cuenta: ${usuario.email}`}>
-        <span className="barra-avatar">{iniciales(usuario.email)}</span>
+        <Avatar usuario={usuario} />
       </button>
       {abierto && (
         <div className="barra-panel barra-panel-usuario">
           <div className="barra-panel-cabeza usuario-cabeza">
-            <span className="barra-avatar is-grande">{iniciales(usuario.email)}</span>
+            <Avatar usuario={usuario} grande />
             <span>
               <strong title={usuario.email}>{usuario.email}</strong>
               <span className={`usuario-rol ${esAdmin ? 'is-admin' : ''}`}>
@@ -268,6 +269,14 @@ function MenuUsuario({ usuario, esAdmin, logout, pathname, base, clienteId, nomb
               </span>
             </span>
           </div>
+          <Link to="/perfil" className="usuario-opcion">
+            <Icon name="user" /> Mi perfil
+          </Link>
+          {clienteId && (
+            <Link to={`${base}/configuracion`} className="usuario-opcion">
+              <Icon name="settings" /> Configuración
+            </Link>
+          )}
           {clienteId && (
             <Link to={`${base}/configuracion-ia`} className="usuario-opcion">
               <Icon name="briefcase" /> Mi negocio
@@ -279,6 +288,16 @@ function MenuUsuario({ usuario, esAdmin, logout, pathname, base, clienteId, nomb
         </div>
       )}
     </div>
+  );
+}
+
+// La foto del usuario (Perfil) o, si no cargó ninguna, sus iniciales.
+function Avatar({ usuario, grande = false }) {
+  const foto = urlFoto(usuario.fotoVersion);
+  return (
+    <span className={`barra-avatar ${grande ? 'is-grande' : ''} ${foto ? 'con-foto' : ''}`}>
+      {foto ? <img src={foto} alt="" /> : iniciales(usuario.email)}
+    </span>
   );
 }
 

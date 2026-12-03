@@ -6,6 +6,7 @@ import { useAvisar, useToast } from './Toasts.jsx';
 import BarraSuperior, { useAsistente, DragonVivo } from './BarraSuperior.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { iniciales } from '../lib/format.js';
+import { urlLogo } from '../lib/imagen.js';
 import { EventosContext, TIPOS_EVENTO, useEnVivo, useFuenteEventos } from '../lib/eventos.jsx';
 import { AvisosProvider, useAvisos } from './Avisos.jsx';
 import Tooltips from './Tooltips.jsx';
@@ -35,6 +36,7 @@ const GRUPOS = [
     { ruta: 'articulos', label: 'Artículos', icono: 'package', claves: 'productos catalogo stock precios' },
   ] },
   { titulo: 'Configuración', items: [
+    { ruta: 'configuracion', label: 'Configuración', icono: 'settings', claves: 'logo negocio marca imagen ajustes' },
     { ruta: 'configuracion-ia', label: 'Configuración IA', icono: 'sparkles', claves: 'negocio datos horario telefono alertas aprendizajes enseñar respuestas preguntas' },
     { ruta: 'integraciones', label: 'Integraciones', icono: 'plug', claves: 'shopify conectar whatsapp mail email tiendanube mercado libre' },
     { ruta: 'plantillas', label: 'Plantillas', icono: 'fileText', claves: 'whatsapp mensajes meta aprobacion' },
@@ -174,6 +176,8 @@ export default function Layout() {
   // `contador` puede ser una clave o varias (se suman).
   const numero = i => (i.contador && contadores ? [].concat(i.contador).reduce((s, k) => s + (contadores[k] || 0), 0) : 0);
   const nombreNegocio = cliente?.razonSocial || (esAdmin ? null : usuario.razonSocial);
+  // Logo del negocio (Configuración): solo cuando ya se sabe que es el de este Cliente.
+  const logo = cliente?.id === clienteId ? urlLogo(clienteId, cliente.logoVersion) : null;
   // Lo que encuentra el buscador de arriba (además de chats y artículos).
   const secciones = [
     ...(clienteId ? GRUPOS.flatMap(g => g.items.map(i => ({ ...i, to: `${base}/${i.ruta}`, grupo: g.titulo || 'Principal' }))) : []),
@@ -198,8 +202,8 @@ export default function Layout() {
             <div className="sidebar-negocio">
               <Link to={`${base}/configuracion-ia`} className="sidebar-negocio-link"
                     aria-label={`${nombreNegocio || 'Tu negocio'} · Ver Configuración IA`}>
-                <span className="sidebar-negocio-avatar">
-                  {nombreNegocio ? iniciales(nombreNegocio) : '…'}
+                <span className={`sidebar-negocio-avatar ${logo ? 'con-logo' : ''}`}>
+                  {logo ? <img src={logo} alt="" /> : nombreNegocio ? iniciales(nombreNegocio) : '…'}
                 </span>
                 <span className="sidebar-negocio-texto">
                   <strong>{nombreNegocio || 'Cargando…'}</strong>

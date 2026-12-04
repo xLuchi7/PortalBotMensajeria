@@ -6,6 +6,8 @@ import EstadoChat from '../components/EstadoChat.jsx';
 import SelectorEstado, { EstadoFijo } from '../components/SelectorEstado.jsx';
 import AprendizajeForm from '../components/AprendizajeForm.jsx';
 import Modal from '../components/Modal.jsx';
+import { AdjuntoMensaje, AdjuntoPrevio, GrabadorVoz, VisorFoto, prepararArchivo, textoMensaje } from '../components/ChatAdjuntos.jsx';
+import { formatoGrabacion } from '../lib/notaVoz.js';
 import { CargaRyu, PageHead, tituloPagina, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
@@ -201,6 +203,7 @@ export default function Chats({ modo = 'chats' }) {
                   chat={chat.data.chat}
                   botGeneralApagado={cliente && cliente.botActivo === false}
                   envioHabilitado={datos?.envioHabilitado}
+                  adjuntosHabilitados={Boolean(datos?.adjuntosHabilitados)}
                   onCerrar={() => cambiar({ chat: '' })}
                   onCambio={() => { chat.reload(); lista.reload(); }}
                   humano={modo === 'humano' ? datos?.rows.find(r => r.userId === chatId) : null}
@@ -649,12 +652,14 @@ function ConversacionCargando() {
 
 // ── Conversación ────────────────────────────────────────────────────────────
 
-function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, onCerrar, onCambio, setChat, humano, reclamos, onReclamo }) {
+function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adjuntosHabilitados, onCerrar, onCambio, setChat, humano, reclamos, onReclamo }) {
   const { usuario } = useAuth();
   const avisar = useAvisar();
   const [guardandoBot, setGuardandoBot] = useState(false);
   const [ensenar, setEnsenar] = useState(null);
+  const [soltado, setSoltado] = useState(null); // archivo que se arrastró a la conversación
   const base = `/clientes/${clienteId}/chats/${encodeURIComponent(chat.userId)}`;
+  const puedeEnviar = envioHabilitado && chat.ventanaAbierta && adjuntosHabilitados;
 
   const cambiarBot = async (activo) => {
     setGuardandoBot(true);
@@ -762,7 +767,8 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, onC
         </div>
       )}
 
-      <Hilo mensajes={chat.mensajes} miEmail={usuario.email}
+      <Hilo mensajes={chat.mensajes} miEmail={usuario.email} clienteId={clienteId}
+            onSoltar={puedeEnviar ? setSoltado : null}
             onEnsenar={(pregunta, respuesta) => setEnsenar({ pregunta, respuesta, origenUserId: chat.userId })} />
       <AprendizajeForm clienteId={clienteId} inicial={ensenar} onClose={() => setEnsenar(null)} />
 
@@ -771,7 +777,8 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, onC
       ) : !chat.ventanaAbierta ? (
         <div className="conv-composer-off"><Icon name="lock" /> Pasaron más de 24 hs desde su último mensaje: WhatsApp no deja escribirle hasta que te vuelva a escribir.</div>
       ) : (
-        <Composer base={base} chat={chat} onEnviado={onCambio} />
+        <Composer key={chat.userId} base={base} chat={chat} onEnviado={onCambio} adjuntos={adjuntosHabilitados}
+                  soltado={soltado} onSoltadoUsado={() => setSoltado(null)} />
       )}
     </>
   );
@@ -829,10 +836,30 @@ function preguntaAntes(mensajes, i) {
 
 // Conversación: arranca abajo de todo, como en WhatsApp. Si llega un mensaje y
 // estabas abajo, baja sola; si subiste a leer algo viejo, no te mueve.
-function Hilo({ mensajes, miEmail, onEnsenar }) {
+function Hilo({ mensajes, miEmail, clienteId, onEnsenar, onSoltar }) {
   const ref = useRef(null);
   const estabaAbajo = useRef(true);
   const [hayNuevosAbajo, setHayNuevosAbajo] = useState(false);
+  const [foto, setFoto] = useState(null);
+  const [arrastrando, setArrastrando] = useState(false);
+  const cerrarFoto = useCallback(() => setFoto(null), []);
+  // Una foto o un video que termina de cargar agranda el hilo: si estabas abajo, sigue abajo.
+  const alCargarMedia = () => {
+    const el = ref.current;
+    if (el && estabaAbajo.current) el.scrollTop = el.scrollHeight;
+  };
+  const conArchivos = e => Array.from(e.dataTransfer?.types || []).includes('Files');
+  const arrastre = onSoltar ? {
+    onDragOver: e => { if (conArchivos(e)) { e.preventDefault(); setArrastrando(true); } },
+    onDragLeave: e => { if (!e.currentTarget.contains(e.relatedTarget)) setArrastrando(false); },
+    onDrop: e => {
+      if (!conArchivos(e)) return;
+      e.preventDefault();
+      setArrastrando(false);
+      const archivo = e.dataTransfer.files?.[0];
+      if (archivo) onSoltar(archivo);
+    },
+  } : {};
   const ultimoId = mensajes.length ? mensajes[mensajes.length - 1].id : null;
   const ultimoIdPrevio = useRef(null);
 
@@ -864,7 +891,9 @@ function Hilo({ mensajes, miEmail, onEnsenar }) {
 
   let diaAnterior = null;
   return (
-    <div className="conv-hilo-wrap">
+    <div className={`conv-hilo-wrap ${arrastrando ? 'is-soltando' : ''}`} {...arrastre}>
+      {arrastrando && <div className="adj-soltar"><Icon name="paperclip" /> Soltá el archivo para mandarlo</div>}
+      <VisorFoto foto={foto} onCerrar={cerrarFoto} />
       <div className="conv-hilo" ref={ref} onScroll={alScrollear}>
         {mensajes.map((m, i) => {
           const separador = m.dia !== diaAnterior;
@@ -873,14 +902,18 @@ function Hilo({ mensajes, miEmail, onEnsenar }) {
           return (
             <Fragment key={m.id}>
               {separador && <div className="conv-dia"><span>{m.dia}</span></div>}
-              <div className={`msj ${clase} ${m.esError ? 'msj-error' : ''}`}>
+              <div className={`msj ${clase} ${m.esError ? 'msj-error' : ''} ${m.adjuntoId ? `msj-adjunto msj-adj-${m.adjuntoTipo}` : ''}`}>
                 {m.role !== 'user' && m.enviadoPor && (
                   <span className="msj-autor"><Icon name="user" /> {m.enviadoPor === miEmail ? 'Vos' : m.enviadoPor}</span>
                 )}
                 {m.role !== 'user' && !m.enviadoPor && <span className="msj-autor"><Icon name="bot" /> Bot</span>}
-                <div className="msj-texto">{m.content}</div>
+                {m.adjuntoId && (
+                  <AdjuntoMensaje m={m} clienteId={clienteId} onCarga={alCargarMedia}
+                                  onAbrirFoto={(url, nombre) => setFoto({ url, nombre })} />
+                )}
+                {textoMensaje(m) && <div className="msj-texto">{textoMensaje(m)}</div>}
                 <span className="msj-pie">
-                  {m.role !== 'user' && m.enviadoPor && onEnsenar && (
+                  {m.role !== 'user' && m.enviadoPor && !m.adjuntoId && onEnsenar && (
                     <button type="button" className="msj-ensenar" title="Guardar esta respuesta para que el bot la use con otros clientes"
                             onClick={() => onEnsenar(preguntaAntes(mensajes, i), String(m.content || '').slice(0, 1000))}>
                       <Icon name="sparkles" /> Enseñarle esto al bot
@@ -953,11 +986,19 @@ function EnviarFormulario({ base, onEnviado }) {
 }
 
 // Caja para responder: Enter envía, Shift+Enter baja de línea, crece con el texto.
-function Composer({ base, chat, onEnviado }) {
+// Como en WhatsApp: clip para adjuntar (o pegar / arrastrar un archivo), el texto
+// va como epígrafe, y con el campo vacío el micrófono graba una nota de voz.
+// adjuntos = false: "Próximamente" (ADJUNTOS_ACTIVOS apagado): el clip y el micrófono se ven pero solo avisan.
+function Composer({ base, chat, onEnviado, adjuntos, soltado, onSoltadoUsado }) {
   const avisar = useAvisar();
   const [texto, setTexto] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [adjunto, setAdjunto] = useState(null);
+  const [grabando, setGrabando] = useState(false);
   const area = useRef(null);
+  const selector = useRef(null);
+  const puedeGrabar = adjuntos && Boolean(navigator.mediaDevices?.getUserMedia && formatoGrabacion());
+  const proximamente = () => avisar({ ok: true, tipo: 'warning', mensaje: 'Próximamente: Fotos, Audios Y Documentos Desde El Chat' });
 
   useLayoutEffect(() => {
     const el = area.current;
@@ -966,12 +1007,48 @@ function Composer({ base, chat, onEnviado }) {
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [texto]);
 
+  // La vista previa usa una URL del navegador: se libera al cambiarla o al salir.
+  useEffect(() => () => { if (adjunto) URL.revokeObjectURL(adjunto.url); }, [adjunto]);
+
+  const elegir = async (file) => {
+    if (!file) return;
+    try {
+      setAdjunto(await prepararArchivo(file));
+      area.current?.focus();
+    } catch (err) {
+      avisar({ ok: false, tipo: 'warning', mensaje: err.message });
+    }
+  };
+
+  useEffect(() => {
+    if (!soltado) return;
+    elegir(soltado);
+    onSoltadoUsado();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [soltado]);
+
+  const mandarArchivo = async (archivo, { caption = '', notaVoz = false } = {}) => {
+    const datos = new FormData();
+    datos.append('archivo', archivo, archivo.name);
+    if (caption) datos.append('texto', caption);
+    if (notaVoz) datos.append('notaVoz', '1');
+    return api(`${base}/adjunto`, { method: 'POST', body: datos });
+  };
+
   const enviar = async (e) => {
     e?.preventDefault();
-    if (!texto.trim() || enviando) return;
+    if ((!texto.trim() && !adjunto) || enviando) return;
     setEnviando(true);
     try {
-      avisar(await api(`${base}/enviar`, { method: 'POST', body: { texto } }));
+      if (adjunto) {
+        // El audio no lleva epígrafe en WhatsApp: el texto sale después, en otro mensaje.
+        const conEpigrafe = adjunto.tipo !== 'audio';
+        avisar(await mandarArchivo(adjunto.archivo, { caption: conEpigrafe ? texto.trim().slice(0, 1024) : '' }));
+        setAdjunto(null);
+        if (!conEpigrafe && texto.trim()) await api(`${base}/enviar`, { method: 'POST', body: { texto } });
+      } else {
+        avisar(await api(`${base}/enviar`, { method: 'POST', body: { texto } }));
+      }
       setTexto('');
       onEnviado();
     } catch (err) { avisar(err); }
@@ -979,23 +1056,76 @@ function Composer({ base, chat, onEnviado }) {
     area.current?.focus();
   };
 
+  const enviarNotaVoz = async (archivo) => {
+    setGrabando(false);
+    setEnviando(true);
+    try {
+      avisar(await mandarArchivo(archivo, { notaVoz: true }));
+      onEnviado();
+    } catch (err) { avisar(err); }
+    setEnviando(false);
+  };
+
+  // Pegar una captura o un archivo copiado.
+  const alPegar = (e) => {
+    const archivo = Array.from(e.clipboardData?.files || [])[0];
+    if (!archivo) return;
+    e.preventDefault();
+    if (adjuntos) elegir(archivo);
+    else proximamente();
+  };
+
+  if (grabando) {
+    return (
+      <div className="conv-composer">
+        <GrabadorVoz onListo={enviarNotaVoz} onCancelar={() => setGrabando(false)}
+                     onError={(mensaje) => { setGrabando(false); avisar({ ok: false, tipo: 'warning', mensaje }); }} />
+      </div>
+    );
+  }
+
+  const vacio = !texto.trim() && !adjunto;
+  const largoMax = adjunto && adjunto.tipo !== 'audio' ? 1024 : 4096;
+
   return (
     <form className="conv-composer" onSubmit={enviar}>
-      <textarea
-        ref={area}
-        rows={1}
-        maxLength={4096}
-        value={texto}
-        onChange={e => setTexto(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) enviar(e); }}
-        placeholder="Escribí tu respuesta…"
-        aria-label="Tu respuesta"
-      />
+      {adjunto && <AdjuntoPrevio adjunto={adjunto} onQuitar={() => setAdjunto(null)} />}
+      <div className="adj-campo">
+        {adjuntos ? (
+          <button type="button" className="icon-btn adj-clip" title="Adjuntar foto, video, audio o documento (o pegalo / arrastralo)"
+                  onClick={() => selector.current?.click()} disabled={enviando}>
+            <Icon name="paperclip" />
+          </button>
+        ) : (
+          <button type="button" className="icon-btn adj-clip is-pronto" aria-disabled="true" onClick={proximamente}
+                  title="Próximamente: mandar fotos, videos, audios, notas de voz y documentos">
+            <Icon name="paperclip" /><span className="adj-pronto">Pronto</span>
+          </button>
+        )}
+        {adjuntos && <input ref={selector} type="file" style={{ display: 'none' }} tabIndex={-1} onChange={e => { elegir(e.target.files?.[0]); e.target.value = ''; }} />}
+        <textarea
+          ref={area}
+          rows={1}
+          maxLength={largoMax}
+          value={texto}
+          onChange={e => setTexto(e.target.value)}
+          onPaste={alPegar}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) enviar(e); }}
+          placeholder={adjunto ? (adjunto.tipo === 'audio' ? 'Escribí un mensaje (opcional)…' : 'Agregá un epígrafe (opcional)…') : 'Escribí tu respuesta…'}
+          aria-label="Tu respuesta"
+        />
+      </div>
       <div className="chat-composer-botones">
         <EnviarFormulario base={base} onEnviado={onEnviado} />
-        <button type="submit" className="btn btn-primary" disabled={enviando || !texto.trim()}>
-          {enviando ? <span className="spinner spinner-sm" /> : <Icon name="send" />} Enviar
-        </button>
+        {vacio && puedeGrabar && !enviando ? (
+          <button type="button" className="btn btn-primary adj-mic" onClick={() => setGrabando(true)} title="Grabar una nota de voz">
+            <Icon name="mic" /> <span className="chat-composer-formulario">Grabar</span>
+          </button>
+        ) : (
+          <button type="submit" className="btn btn-primary" disabled={enviando || vacio}>
+            {enviando ? <span className="spinner spinner-sm" /> : <Icon name="send" />} Enviar
+          </button>
+        )}
       </div>
       <div className="conv-composer-hint">
         {chat.botActivo && <>Al enviar, el bot se pausa en este chat para no contestar encima tuyo · </>}

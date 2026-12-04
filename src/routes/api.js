@@ -1017,7 +1017,7 @@ router.get('/clientes/:clienteId/chats', resolveClienteAccess, h(async (req, res
   ]);
   res.set('Cache-Control', 'no-store');
   await conNoLeidos(req, resultado);
-  res.json({ ...resultado, huella, estados: chats.ESTADOS, envioHabilitado: bot.envioHabilitado() });
+  res.json({ ...resultado, huella, estados: chats.ESTADOS, envioHabilitado: bot.envioHabilitado(), adjuntosHabilitados: config.adjuntosActivos });
 }));
 
 // Polling: cambia con cada mensaje nuevo o cuando se pausa/reactiva un chat.
@@ -1051,11 +1051,97 @@ router.post('/clientes/:clienteId/chats/:userId/enviar', resolveClienteAccess, h
   const resultado = await bot.enviarMensaje({ clienteId: req.clienteId, userId, texto: mensaje, enviadoPor: req.session.usuario.email });
   if (!resultado.ok) return falla(res, 400, resultado.mensaje);
 
+  const pausado = await despuesDeResponder(req, chat, userId);
+  ok(res, pausado ? 'Mensaje Enviado Y Bot Pausado En Este Chat' : 'Mensaje Enviado', { botPausado: pausado });
+}));
+
+// Al responder a mano: se pausa el bot en el chat y, si había pedido una persona,
+// queda Atendido con quién respondió. Devuelve si el bot quedó pausado ahora.
+async function despuesDeResponder(req, chat, userId) {
   const pausado = chat.botActivo;
   if (pausado) await chats.setBotChat(req.clienteId, userId, false, req.session.usuario.email);
-  // Si había pedido una persona, ya lo atendieron (queda Atendido con quién respondió).
   if (chat.revisionHumana) await chats.atenderRevision(req.clienteId, userId, req.session.usuario.email);
-  ok(res, pausado ? 'Mensaje Enviado Y Bot Pausado En Este Chat' : 'Mensaje Enviado', { botPausado: pausado });
+  return pausado;
+}
+
+// Foto, video, audio (o nota de voz) o documento, con epígrafe opcional. Multipart
+// (campo `archivo`); como el texto, lo manda Bot_Mensajeria.
+const uploadAdjunto = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: chats.MAX_ADJUNTO, files: 1, fields: 4 },
+});
+
+const ETIQUETA_ADJUNTO = { imagen: 'Foto Enviada', video: 'Video Enviado', audio: 'Audio Enviado', documento: 'Documento Enviado' };
+
+router.post('/clientes/:clienteId/chats/:userId/adjunto', resolveClienteAccess, (req, res, next) => {
+  // "Próximamente" (config.adjuntosActivos): ni se lee el archivo.
+  if (!config.adjuntosActivos) return falla(res, 409, 'Próximamente: Mandar Fotos, Audios Y Documentos');
+  uploadAdjunto.single('archivo')(req, res, (err) => {
+    if (err?.code === 'LIMIT_FILE_SIZE') return falla(res, 400, 'El Archivo Pesa Más De 16 MB');
+    if (err) return falla(res, 400, 'Mandá Un Solo Archivo');
+    next();
+  });
+}, h(async (req, res) => {
+  const userId = String(req.params.userId).slice(0, 100);
+  const archivo = req.file;
+  if (!archivo?.buffer?.length) return falla(res, 400, 'Elegí Un Archivo');
+  const caption = texto(req.body?.texto, 1024).trim();
+
+  let mime = String(archivo.mimetype || '').split(';')[0].trim().toLowerCase() || 'application/octet-stream';
+  // Una foto se reconoce por sus primeros bytes, no por lo que diga el navegador.
+  if (mime.startsWith('image/')) mime = imagenes.tipoDe(archivo.buffer) || mime;
+  const tipo = chats.tipoAdjunto(mime);
+  if (tipo === 'imagen' && archivo.buffer.length > 5 * 1024 * 1024) return falla(res, 400, 'La Foto Pesa Más De 5 MB');
+
+  const chat = await chats.obtenerChat(req.clienteId, userId);
+  if (!chat) return falla(res, 404, 'Chat No Encontrado');
+
+  // multer deja el nombre en latin1: se pasa a UTF-8 para que lleguen bien los acentos.
+  const nombre = Buffer.from(archivo.originalname || '', 'latin1').toString('utf8').slice(0, 200);
+  const resultado = await bot.enviarAdjunto({
+    clienteId: req.clienteId, userId, tipo, mime, nombre, buffer: archivo.buffer, texto: caption,
+    notaVoz: tipo === 'audio' && req.body?.notaVoz === '1', enviadoPor: req.session.usuario.email,
+  });
+  if (!resultado.ok) return falla(res, 400, resultado.mensaje);
+
+  const pausado = await despuesDeResponder(req, chat, userId);
+  ok(res, pausado ? `${ETIQUETA_ADJUNTO[tipo]} Y Bot Pausado En Este Chat` : ETIQUETA_ADJUNTO[tipo], { botPausado: pausado });
+}));
+
+// El archivo de un adjunto. Fotos, audios y videos se ven en la página (con
+// Range, para poder adelantar un audio o un video); el resto siempre se descarga.
+const MOSTRAR_EN_LINEA = /^(image\/(jpeg|png|webp|gif)|audio\/[\w.+-]+|video\/[\w.+-]+)$/;
+
+router.get('/clientes/:clienteId/adjuntos/:adjuntoId', resolveClienteAccess, h(async (req, res) => {
+  const id = String(req.params.adjuntoId);
+  if (!/^\d{1,18}$/.test(id)) return res.status(404).end();
+  const fila = await chats.obtenerAdjunto(req.clienteId, id);
+  if (!fila?.datos) return res.status(404).set('Cache-Control', 'no-store').end();
+
+  const enLinea = MOSTRAR_EN_LINEA.test(fila.mime);
+  const nombre = fila.nombre || `${fila.tipo}-${fila.id}`;
+  res.set({
+    'Content-Type': enLinea ? fila.mime : (fila.mime === 'application/pdf' ? fila.mime : 'application/octet-stream'),
+    'Content-Disposition': `${enLinea ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(nombre)}`,
+    // Un adjunto nunca cambia.
+    'Cache-Control': 'private, max-age=31536000, immutable',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+    'X-Content-Type-Options': 'nosniff',
+    'Accept-Ranges': 'bytes',
+  });
+
+  const total = fila.datos.length;
+  const rango = /^bytes=(\d*)-(\d*)$/.exec(req.get('Range') || '');
+  if (rango && (rango[1] || rango[2])) {
+    let inicio = rango[1] ? Number(rango[1]) : total - Number(rango[2]);
+    let fin = rango[1] && rango[2] ? Number(rango[2]) : total - 1;
+    inicio = Math.max(0, inicio);
+    fin = Math.min(fin, total - 1);
+    if (inicio > fin) return res.status(416).set('Content-Range', `bytes */${total}`).end();
+    res.status(206).set('Content-Range', `bytes ${inicio}-${fin}/${total}`);
+    return res.send(fila.datos.subarray(inicio, fin + 1));
+  }
+  res.send(fila.datos);
 }));
 
 // Nombre propio para identificar un número (vacío lo borra).
@@ -1108,7 +1194,7 @@ router.get('/clientes/:clienteId/reclamos-bandeja', resolveClienteAccess, h(asyn
   ]);
   res.set('Cache-Control', 'no-store');
   await conNoLeidos(req, resultado);
-  res.json({ ...resultado, huella, envioHabilitado: bot.envioHabilitado() });
+  res.json({ ...resultado, huella, envioHabilitado: bot.envioHabilitado(), adjuntosHabilitados: config.adjuntosActivos });
 }));
 
 router.post('/clientes/:clienteId/escalamientos/:id/estado', resolveClienteAccess, h(async (req, res) => {
@@ -1134,7 +1220,7 @@ router.get('/clientes/:clienteId/humano-solicitado', resolveClienteAccess, h(asy
   ]);
   res.set('Cache-Control', 'no-store');
   await conNoLeidos(req, resultado);
-  res.json({ ...resultado, huella, envioHabilitado: bot.envioHabilitado() });
+  res.json({ ...resultado, huella, envioHabilitado: bot.envioHabilitado(), adjuntosHabilitados: config.adjuntosActivos });
 }));
 
 router.post('/clientes/:clienteId/humano-solicitado/:userId/estado', resolveClienteAccess, h(async (req, res) => {

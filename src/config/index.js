@@ -75,4 +75,7 @@ module.exports = {
     url: (process.env.BOT_URL || '').replace(/\/+$/, ''),
     apiToken: process.env.BOT_API_TOKEN,
   },
+  // Fotos, audios y documentos en el chat: "Próximamente" hasta pasar los archivos a
+  // Azure Blob Storage. Prenderlo (=1) junto con el ADJUNTOS_ACTIVOS del bot.
+  adjuntosActivos: process.env.ADJUNTOS_ACTIVOS === '1',
 };

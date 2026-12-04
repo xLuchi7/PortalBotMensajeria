@@ -18,11 +18,13 @@ const TIPOS_COMPRA = ['omni_purchase', 'purchase', 'offsite_conversion.fb_pixel_
 const TIPO_CONVERSACION = 'onsite_conversion.messaging_conversation_started_7d';
 
 class MetaAdsError extends Error {
-  constructor(message, { tokenInvalido = false, ilegible = false } = {}) {
+  constructor(message, { tokenInvalido = false, ilegible = false, limitado = false, codigo = null } = {}) {
     super(message);
     this.name = 'MetaAdsError';
     this.tokenInvalido = tokenInvalido;
     this.ilegible = ilegible;
+    this.limitado = limitado;
+    this.codigo = codigo;
   }
 }
 
@@ -46,10 +48,15 @@ function normalizarCuenta(valor) {
   return /^\d{5,25}$/.test(id) ? id : null;
 }
 
-async function llamar(url, token) {
+async function llamarUnaVez(url, token, { method, body, timeoutMs }) {
   let res;
   try {
-    res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    res = await fetch(url, {
+      method,
+      body: body ?? undefined,
+      signal: AbortSignal.timeout(timeoutMs),
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
   } catch (err) {
     throw new MetaAdsError(`No se pudo conectar con Meta: ${err.message}`);
   }
@@ -58,20 +65,58 @@ async function llamar(url, token) {
     const e = data?.error || {};
     // 190 = token vencido o inválido; 200/10/100 con permisos = sin acceso a la cuenta.
     const tokenInvalido = e.code === 190 || e.code === 102;
+    const limitado = [4, 17, 613, 80004].includes(e.code);
+    const escribe = method !== 'GET';
     let msg = e.error_user_msg || e.message || `Meta respondió HTTP ${res.status}`;
+    if (e.error_user_title && e.error_user_msg) msg = `${e.error_user_title}: ${e.error_user_msg}`;
     if (e.code === 190) msg = 'El acceso a Meta venció o no es válido. Volvé a conectar la cuenta.';
-    else if (e.code === 200 || e.code === 10 || /permission|ads_read|ads_management/i.test(msg)) {
-      msg = 'El token no tiene permiso para ver esa cuenta publicitaria (hace falta ads_read sobre la cuenta).';
-    } else if (e.code === 17 || e.code === 4 || e.code === 80004) {
+    else if (e.code === 200 || e.code === 10 || /permission|ads_read|ads_management/i.test(e.message || '')) {
+      msg = escribe
+        ? 'Falta permiso para crear o cambiar anuncios en esa cuenta (hace falta ads_management). Volvé a conectar Meta.'
+        : 'El token no tiene permiso para ver esa cuenta publicitaria (hace falta ads_read sobre la cuenta).';
+    } else if (limitado) {
       msg = 'Meta está limitando las consultas de esta cuenta. Probá de nuevo en unos minutos.';
     }
-    throw new MetaAdsError(msg, { tokenInvalido });
+    throw new MetaAdsError(msg, { tokenInvalido, limitado, codigo: e.code ?? null });
   }
   return data;
 }
 
+// Con límite de consultas (4, 17, 613, 80004) Meta no hizo nada: se puede reintentar
+// sin miedo a duplicar, también en un POST.
+const ESPERAS_REINTENTO_MS = [3000, 10000];
+
+async function llamar(url, token, { method = 'GET', body = null, timeoutMs = TIMEOUT_MS } = {}) {
+  for (let intento = 0; ; intento++) {
+    try {
+      return await llamarUnaVez(url, token, { method, body, timeoutMs });
+    } catch (err) {
+      if (!err.limitado || intento >= ESPERAS_REINTENTO_MS.length) throw err;
+      await new Promise(r => setTimeout(r, ESPERAS_REINTENTO_MS[intento]));
+    }
+  }
+}
+
 function url(path, params) {
   return `${BASE}/${path}?${new URLSearchParams(params)}`;
+}
+
+// Parámetros de la Graph API: los objetos y listas van como JSON.
+function aForm(params = {}) {
+  const form = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === null) continue;
+    form.set(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
+  }
+  return form;
+}
+
+// graph('GET', 'act_1/campaigns', { fields }, token) | graph('POST', 'act_1/ads', { ... }, token)
+// Un FormData (subida de archivos) va tal cual.
+function graph(method, path, params, token, { base = BASE, timeoutMs } = {}) {
+  if (method === 'GET') return llamar(`${base}/${path}?${aForm(params)}`, token, { timeoutMs });
+  const body = params instanceof FormData ? params : aForm(params);
+  return llamar(`${base}/${path}`, token, { method, body, timeoutMs });
 }
 
 // ── Conexión ────────────────────────────────────────────────────────────────
@@ -81,14 +126,44 @@ async function obtenerConexionInterna(clienteId) {
   return r.recordset[0] ?? null;
 }
 
+// Permisos concedidos al conectar (MetaAdsConexiones.permisos, separados por coma).
+// Para lanzar anuncios hace falta ads_management; los que conectaron solo para el
+// Dashboard (ads_read) tienen que volver a conectar.
+const listaPermisos = c => String(c?.permisos || '').split(',').map(p => p.trim()).filter(Boolean);
+const puedeLanzar = c => listaPermisos(c).includes('ads_management');
+
 // Lo que puede ver el navegador (sin token).
 async function obtenerConexion(clienteId) {
   const c = await obtenerConexionInterna(clienteId);
   if (!c) return null;
   const { tokenEnc, ...resto } = c;
-  if (!tokenLegible(tokenEnc)) return { ...resto, estado: 'error', ultimoError: MSG_ILEGIBLE, tokenPropio: false, tokenIlegible: true };
-  if (errorDeLecturaViejo(c)) return { ...resto, estado: 'activa', ultimoError: null, tokenPropio: Boolean(tokenEnc) };
-  return { ...resto, tokenPropio: Boolean(tokenEnc) };
+  const extra = { tokenPropio: Boolean(tokenEnc), permisos: listaPermisos(c), puedeLanzar: puedeLanzar(c) };
+  if (!tokenLegible(tokenEnc)) return { ...resto, ...extra, estado: 'error', ultimoError: MSG_ILEGIBLE, tokenPropio: false, tokenIlegible: true, puedeLanzar: false };
+  if (errorDeLecturaViejo(c)) return { ...resto, ...extra, estado: 'activa', ultimoError: null };
+  return { ...resto, ...extra };
+}
+
+const sinProcedure = err => /Could not find stored procedure/i.test(err?.message || '');
+
+// Guarda qué permisos le dio la persona a la app (me/permissions). Sin el SQL
+// nuevo no hace nada: el Dashboard sigue andando igual.
+async function guardarPermisos(clienteId, token) {
+  let permisos = '';
+  try {
+    const r = await llamar(url('me/permissions', { limit: '100' }), token);
+    permisos = (r.data || []).filter(p => p.status === 'granted').map(p => p.permission).join(',');
+  } catch (err) {
+    console.warn(`[meta-ads] No se pudieron leer los permisos (cliente ${clienteId}):`, err.message);
+    return;
+  }
+  try {
+    await ejecutar('dbo.usp_Portal_MetaAdsPermisosGuardar', {
+      clienteId: [sql.Int, clienteId],
+      permisos: [sql.NVarChar(1000), permisos.slice(0, 1000)],
+    });
+  } catch (err) {
+    if (!sinProcedure(err)) throw err;
+  }
 }
 
 function tokenDe(conexion) {
@@ -138,20 +213,35 @@ async function conectar(clienteId, { adAccountId, token, expiraSeg = null }) {
     tokenExpiraSeg: [sql.Int, expiraSeg ? Math.round(expiraSeg) : null],
     mismoToken: [sql.Bit, mismoToken],
   });
+  await guardarPermisos(clienteId, tokenUsado);
   return { nombreCuenta: info.name, moneda: info.currency, activa: info.account_status === 1 };
 }
 
 // ── OAuth ("Conectar con Facebook") ─────────────────────────────────────────
-// Necesita META_APP_ID + META_APP_SECRET (una app de Meta con Facebook Login y
-// el permiso ads_read; para cuentas de otros negocios, ads_read con acceso
-// avanzado). El token de usuario se canjea por uno largo (~60 días).
+// Necesita META_APP_ID + META_APP_SECRET (una app de Meta con Facebook Login).
+// Una sola conexión sirve para el Dashboard (leer el gasto) y para la sección
+// Meta Ads (crear campañas, subir creativos, vistas previas): por eso pide todos
+// los permisos. Para cuentas de otros negocios, cada uno con acceso avanzado
+// (App Review). Con META_ADS_CONFIG_ID (Facebook Login for Business) los permisos
+// salen de esa configuración: tienen que estar todos los de PERMISOS_OAUTH.
+// El token de usuario se canjea por uno largo (~60 días).
+
+const PERMISOS_OAUTH = [
+  'ads_management', // crear y cambiar campañas, conjuntos, anuncios; subir imágenes y videos
+  'ads_read', // gasto y resultados (Dashboard, gestor de campañas)
+  'business_management', // cuentas publicitarias y píxeles del Business
+  'pages_show_list', // elegir la página de Facebook que firma los anuncios
+  'pages_read_engagement', // publicaciones de la página (relanzar por Post ID)
+  'pages_manage_ads', // anunciar en nombre de la página
+  'instagram_basic', // cuenta de Instagram de la página y sus publicaciones
+];
 
 const oauthDisponible = () => Boolean(config.meta.appId && config.meta.appSecret);
 
 function urlAutorizacion({ state, redirectUri }) {
   const params = new URLSearchParams({ client_id: config.meta.appId, redirect_uri: redirectUri, state, response_type: 'code' });
   if (config.meta.adsConfigId) params.set('config_id', config.meta.adsConfigId);
-  else params.set('scope', 'ads_read');
+  else params.set('scope', PERMISOS_OAUTH.join(','));
   return `https://www.facebook.com/${config.meta.apiVersion}/dialog/oauth?${params}`;
 }
 
@@ -200,6 +290,83 @@ async function marcarError(clienteId, error) {
     clienteId: [sql.Int, clienteId],
     accion: [sql.VarChar(10), 'error'],
     error: [sql.NVarChar(1000), String(error).slice(0, 1000)],
+  });
+}
+
+// ── Sección Meta Ads: cuenta lista para escribir y sus ajustes ──────────────
+
+// Cuenta y token de un Cliente. `escribir`: hace falta ads_management (lanzar,
+// subir, pausar). Tira MetaAdsError con codigo 'sin_conexion' | 'sin_permiso'.
+async function contexto(clienteId, { escribir = true } = {}) {
+  const c = await obtenerConexionInterna(clienteId);
+  if (!c) throw new MetaAdsError('Conectá tu cuenta de Meta para usar esta sección.', { codigo: 'sin_conexion' });
+  if (escribir && !puedeLanzar(c)) {
+    throw new MetaAdsError('Volvé a conectar Meta y aceptá todos los permisos para lanzar anuncios.', { codigo: 'sin_permiso' });
+  }
+  return { conexion: c, cuenta: `act_${c.adAccountId}`, token: tokenDe(c) };
+}
+
+// Una campaña / conjunto / anuncio que llega del navegador tiene que ser de la
+// cuenta del Cliente (con el token de una agencia se podría tocar la de otro).
+async function delaCuenta(ctx, objetoId, campos = '') {
+  const id = String(objetoId || '');
+  if (!/^\d{5,25}$/.test(id)) throw new MetaAdsError('No encontramos eso en tu cuenta publicitaria.', { codigo: 'no_encontrado' });
+  const o = await graph('GET', id, { fields: ['account_id', campos].filter(Boolean).join(',') }, ctx.token)
+    .catch(() => { throw new MetaAdsError('No encontramos eso en tu cuenta publicitaria.', { codigo: 'no_encontrado' }); });
+  if (String(o.account_id || '') !== String(ctx.conexion.adAccountId)) {
+    throw new MetaAdsError('No encontramos eso en tu cuenta publicitaria.', { codigo: 'no_encontrado' });
+  }
+  return o;
+}
+
+// Páginas (con su Instagram) que puede usar la cuenta publicitaria, y sus píxeles.
+async function opciones(clienteId) {
+  const { cuenta, token } = await contexto(clienteId, { escribir: false });
+  const camposPagina = 'id,name,picture{url},instagram_business_account{id,username,profile_picture_url}';
+  const [promo, propias, pixeles] = await Promise.all([
+    graph('GET', `${cuenta}/promote_pages`, { fields: camposPagina, limit: 100 }, token).catch(() => ({ data: [] })),
+    graph('GET', 'me/accounts', { fields: camposPagina, limit: 100 }, token).catch(() => ({ data: [] })),
+    graph('GET', `${cuenta}/adspixels`, { fields: 'id,name,last_fired_time', limit: 100 }, token).catch(() => ({ data: [] })),
+  ]);
+  const paginas = new Map();
+  for (const p of [...(promo.data || []), ...(propias.data || [])]) {
+    if (paginas.has(p.id)) continue;
+    paginas.set(p.id, {
+      id: p.id,
+      nombre: p.name,
+      foto: p.picture?.data?.url || null,
+      instagram: p.instagram_business_account
+        ? { id: p.instagram_business_account.id, usuario: p.instagram_business_account.username || null, foto: p.instagram_business_account.profile_picture_url || null }
+        : null,
+    });
+  }
+  return {
+    paginas: [...paginas.values()],
+    pixeles: (pixeles.data || []).map(p => ({ id: p.id, nombre: p.name, ultimoUso: p.last_fired_time || null })),
+  };
+}
+
+const PAIS = /^[A-Z]{2}$/;
+
+// Guarda página / Instagram / píxel / país / UTM. Solo acepta lo que devuelve opciones().
+async function guardarAjustes(clienteId, datos) {
+  const { paginas, pixeles } = await opciones(clienteId);
+  const pagina = paginas.find(p => p.id === String(datos.paginaId || ''));
+  if (!pagina) throw new MetaAdsError('Elegí una página de Facebook de la lista.');
+  const instagram = datos.instagramId && pagina.instagram?.id === String(datos.instagramId) ? pagina.instagram : null;
+  const pixel = datos.pixelId ? pixeles.find(p => p.id === String(datos.pixelId)) : null;
+  if (datos.pixelId && !pixel) throw new MetaAdsError('Elegí un píxel de la lista.');
+  const pais = String(datos.paisDefecto || 'AR').toUpperCase();
+  await ejecutar('dbo.usp_Portal_MetaAdsAjustesGuardar', {
+    clienteId: [sql.Int, clienteId],
+    paginaId: [sql.NVarChar(40), pagina.id],
+    paginaNombre: [sql.NVarChar(255), String(pagina.nombre || '').slice(0, 255)],
+    instagramId: [sql.NVarChar(40), instagram?.id || null],
+    instagramUsuario: [sql.NVarChar(100), instagram?.usuario || null],
+    pixelId: [sql.NVarChar(40), pixel?.id || null],
+    pixelNombre: [sql.NVarChar(255), pixel ? String(pixel.nombre || '').slice(0, 255) : null],
+    paisDefecto: [sql.Char(2), PAIS.test(pais) ? pais : 'AR'],
+    urlTagsDefecto: [sql.NVarChar(500), String(datos.urlTagsDefecto || '').trim().slice(0, 500) || null],
   });
 }
 
@@ -331,6 +498,20 @@ function necesitaSync(clienteId, conexion, desdeNecesario) {
 
 module.exports = {
   MetaAdsError,
+  BASE,
+  TIPOS_COMPRA,
+  TIPO_CONVERSACION,
+  graph,
+  numero,
+  accion,
+  tokenDe,
+  sinProcedure,
+  obtenerConexionInterna,
+  puedeLanzar,
+  contexto,
+  delaCuenta,
+  opciones,
+  guardarAjustes,
   normalizarCuenta,
   obtenerConexion,
   conectar,

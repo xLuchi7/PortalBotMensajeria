@@ -8,9 +8,12 @@ const { firmarInterno, igualesSeguro } = require('./cryptoService');
 const TTL_MS = 15 * 60 * 1000;
 const usados = new Map(); // nonce -> vence (ms)
 
-function crear(proveedor, { clienteId, usuarioId }) {
+// Pantallas a las que puede volver el OAuth (lista cerrada: nunca una URL que venga de afuera).
+const VUELTAS = { dashboard: '/dashboard', 'meta-ads': '/meta-ads', integraciones: '/integraciones' };
+
+function crear(proveedor, { clienteId, usuarioId, volver = 'dashboard' }) {
   const payload = Buffer.from(JSON.stringify({
-    p: proveedor, c: clienteId, u: usuarioId, t: Date.now(), n: crypto.randomBytes(8).toString('hex'),
+    p: proveedor, c: clienteId, u: usuarioId, v: VUELTAS[volver] ? volver : 'dashboard', t: Date.now(), n: crypto.randomBytes(8).toString('hex'),
   })).toString('base64url');
   return `${payload}.${firmarInterno(payload)}`;
 }
@@ -25,7 +28,7 @@ function leer(proveedor, state) {
     for (const [n, vence] of usados) if (vence < ahora) usados.delete(n);
     if (usados.has(d.n)) return null;
     usados.set(d.n, d.t + TTL_MS);
-    return { clienteId: d.c, usuarioId: d.u };
+    return { clienteId: d.c, usuarioId: d.u, volver: VUELTAS[d.v] || VUELTAS.dashboard };
   } catch {
     return null;
   }

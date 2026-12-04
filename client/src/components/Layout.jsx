@@ -35,10 +35,15 @@ const GRUPOS = [
     { ruta: 'carritos-abandonados', label: 'Carritos Abandonados', icono: 'shoppingCart', claves: 'checkout recuperar email plantilla' },
     { ruta: 'articulos', label: 'Artículos', icono: 'package', claves: 'productos catalogo stock precios' },
   ] },
+  { titulo: 'Publicidad', items: [
+    { ruta: 'meta-ads', label: 'Campañas Meta', icono: 'target', claves: 'meta ads facebook instagram anuncios publicidad gestor presupuesto pausar roas' },
+    { ruta: 'meta-ads/lanzar', label: 'Lanzador', icono: 'rocket', claves: 'meta ads facebook instagram anuncios publicidad lanzar subir crear campaña' },
+    { ruta: 'meta-ads/creativos', label: 'Creativos', icono: 'image', claves: 'meta ads facebook instagram anuncios imagenes videos vista previa biblioteca' },
+  ] },
   { titulo: 'Configuración', items: [
     { ruta: 'configuracion', label: 'Configuración', icono: 'settings', claves: 'logo negocio marca imagen ajustes' },
     { ruta: 'configuracion-ia', label: 'Configuración IA', icono: 'sparkles', claves: 'negocio datos horario telefono alertas aprendizajes enseñar respuestas preguntas' },
-    { ruta: 'integraciones', label: 'Integraciones', icono: 'plug', claves: 'shopify conectar whatsapp mail email tiendanube mercado libre' },
+    { ruta: 'integraciones', label: 'Integraciones', icono: 'plug', claves: 'shopify conectar meta ads facebook mercado pago token whatsapp mail email tiendanube mercado libre tiktok google' },
     { ruta: 'plantillas', label: 'Plantillas', icono: 'fileText', claves: 'whatsapp mensajes meta aprobacion' },
     { ruta: 'campanias', label: 'Campañas', icono: 'megaphone', claves: 'envio masivo difusion marketing' },
     { ruta: 'formularios', label: 'Formularios', icono: 'list', claves: 'flows whatsapp encuesta datos' },
@@ -230,7 +235,7 @@ export default function Layout() {
                 {g.items.map(i => {
                   const n = numero(i);
                   return (
-                    <NavLink key={i.ruta} to={`${base}/${i.ruta}`} aria-label={n ? `${i.label} · ${n} ${i.ayuda}` : undefined}>
+                    <NavLink key={i.ruta} to={`${base}/${i.ruta}`} end={i.ruta === 'meta-ads'} aria-label={n ? `${i.label} · ${n} ${i.ayuda}` : undefined}>
                       <span className="sidebar-icono">
                         <Icon name={i.icono} />
                         {n > 0 && <span className={`sidebar-punto ${i.alerta ? 'is-alerta' : i.tono ? `is-${i.tono}` : ''}`} />}
@@ -404,7 +409,7 @@ function BarraCelular({ base, numero, pathname, masAbierto, setMasAbierto, esAdm
             <span className="hoja-agarre" />
             <div className="hoja-grilla">
               {resto.map(i => (
-                <NavLink key={i.ruta} to={`${base}/${i.ruta}`}>
+                <NavLink key={i.ruta} to={`${base}/${i.ruta}`} end={i.ruta === 'meta-ads'}>
                   <Icon name={i.icono} />
                   {i.label}
                   <Contador n={numero(i)} alerta={i.alerta} tono={i.tono} />

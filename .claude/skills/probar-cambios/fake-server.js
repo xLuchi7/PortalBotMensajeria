@@ -97,6 +97,8 @@ const ejecutarFalso = async (proc, params = {}) => {
   return fn(p);
 };
 stub('src/services/db.js', { sql: require(path.resolve(root, 'node_modules/mssql')), getPool: async () => ({ request: requestFalso }), ejecutar: ejecutarFalso, conectada: async () => true });
+// Meta Ads (lanzador, creativos, gestor): procedures en memoria + Graph API falsa. Ver meta-stub.js.
+require('./meta-stub.js')({ spFalsos, vacio });
 
 // Perfil y Configuración: foto de cada usuario y logo de cada Cliente (imagenService real).
 const imagenesFalsas = { foto: new Map(), logo: new Map() };

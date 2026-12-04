@@ -63,6 +63,8 @@ const CSP = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
+  // Videos que se eligen para subir a Meta Ads: se miran (y se saca la portada) desde blob:.
+  "media-src 'self' blob:",
   "connect-src 'self' https://graph.facebook.com https://*.facebook.com",
   "frame-src https://www.facebook.com https://web.facebook.com https://*.facebook.com",
   "frame-ancestors 'none'",

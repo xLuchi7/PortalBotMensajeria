@@ -26,6 +26,9 @@ import Plantillas from './pages/Plantillas.jsx';
 import Formularios from './pages/Formularios.jsx';
 import Tiendas from './pages/Tiendas.jsx';
 import Campanias from './pages/Campanias.jsx';
+import MetaAdsCampanias from './pages/MetaAdsCampanias.jsx';
+import MetaAdsLanzador from './pages/MetaAdsLanzador.jsx';
+import MetaAdsCreativos from './pages/MetaAdsCreativos.jsx';
 import Logs from './pages/Logs.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Perfil from './pages/Perfil.jsx';
@@ -152,6 +155,9 @@ export default function App() {
         <Route path="formularios" element={negocio(<Formularios />)} />
         <Route path="tiendas" element={negocio(<Tiendas />)} />
         <Route path="campanias" element={negocio(<Campanias />)} />
+        <Route path="meta-ads" element={negocio(<MetaAdsCampanias />)} />
+        <Route path="meta-ads/lanzar" element={negocio(<MetaAdsLanzador />)} />
+        <Route path="meta-ads/creativos" element={negocio(<MetaAdsCreativos />)} />
 
         {/* Compatibilidad con los links de antes. */}
         <Route path="clientes" element={<RedirAdmin a="clientes" />} />

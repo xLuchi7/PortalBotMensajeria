@@ -14,10 +14,10 @@ const router = express.Router();
 
 // Las URLs del panel no llevan el Cliente (/dashboard): si vuelve un admin, ese
 // Cliente queda elegido en su sesión.
-function alDashboard(res, clienteId, extra = '') {
+function alDashboard(res, clienteId, extra = '', volver = '/dashboard') {
   const { session } = res.req;
   if (session.usuario?.rol === 'admin') session.clienteActivo = clienteId;
-  return res.redirect(`/dashboard${extra}`);
+  return res.redirect(`${volver}${extra}`);
 }
 
 // La sesión tiene que ser la misma persona que inició la conexión (el state lo ata).
@@ -42,32 +42,34 @@ function validar(req, res, proveedor) {
 router.get('/meta/callback', async (req, res) => {
   const datos = validar(req, res, 'meta');
   if (!datos) return;
-  const { clienteId } = datos;
+  const { clienteId, volver } = datos;
+  // Vuelve a la pantalla desde donde se tocó "Conectar" (Dashboard, Meta Ads o Integraciones).
+  const volverA = (extra = '') => alDashboard(res, clienteId, extra, volver);
   if (req.query.error || !req.query.code) {
     setFlash(req, 'warning', 'No Se Conectó Meta Ads');
-    return alDashboard(res, clienteId);
+    return volverA();
   }
   try {
     const { token, expiraSeg } = await metaAds.canjearCodigo({ code: String(req.query.code), redirectUri: `${oauthState.baseUrl(req)}/meta/callback` });
     const cuentas = await metaAds.cuentasDe(token);
     if (!cuentas.length) {
       setFlash(req, 'warning', 'Tu Usuario De Facebook No Tiene Cuentas Publicitarias');
-      return alDashboard(res, clienteId);
+      return volverA();
     }
     if (cuentas.length === 1) {
       const info = await metaAds.conectar(clienteId, { adAccountId: cuentas[0].id, token, expiraSeg });
       dashboard.sincronizarMeta(clienteId, new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10), { forzar: true })
         .catch(err => console.warn(`[dashboard] Primera sync de Meta Ads (cliente ${clienteId}):`, err.message));
       setFlash(req, info.activa ? 'success' : 'warning', info.activa ? 'Meta Ads Conectado' : 'Conectado, Pero La Cuenta Publicitaria No Está Activa');
-      return alDashboard(res, clienteId);
+      return volverA();
     }
-    // Varias cuentas: el Dashboard abre el selector (el token queda cifrado en la sesión).
+    // Varias cuentas: la pantalla de vuelta abre el selector (el token queda cifrado en la sesión).
     req.session.metaPendiente = { clienteId, tokenEnc: cifrar(token), expiraSeg, cuentas, t: Date.now() };
-    return alDashboard(res, clienteId, '?meta=elegir');
+    return volverA('?meta=elegir');
   } catch (err) {
     console.warn(`[meta-ads] Falló la conexión por OAuth (cliente ${clienteId}):`, err.message);
     setFlash(req, 'warning', 'No Se Pudo Conectar Con Meta, Probá De Nuevo');
-    return alDashboard(res, clienteId);
+    return volverA();
   }
 });
 

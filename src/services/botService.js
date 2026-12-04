@@ -10,6 +10,8 @@ const ERRORES = {
   formulario_error: 'WhatsApp Rechazó El Formulario: Revisá Que Esté Publicado',
   no_autorizado: 'El Portal No Está Autorizado Por El Bot (Revisá BOT_API_TOKEN)',
   sin_configurar: 'Falta Configurar PORTAL_API_TOKEN En El Bot',
+  formato_invalido: 'WhatsApp No Acepta Ese Formato De Archivo',
+  archivo_grande: 'El Archivo Pesa Demasiado Para WhatsApp',
 };
 
 function envioHabilitado() {
@@ -18,7 +20,7 @@ function envioHabilitado() {
 
 // POST al bot con timeout. Devuelve { ok } o { ok: false, error, mensaje }
 // (error = código del bot, ej. 'fuera_de_ventana'; mensaje = texto del toast).
-async function llamar(ruta, body, { silencioso = false } = {}) {
+async function llamar(ruta, body, { silencioso = false, timeout = 15000 } = {}) {
   if (!envioHabilitado()) return { ok: false, error: 'sin_configurar_portal', mensaje: 'Envío De Mensajes Sin Configurar' };
 
   let resp;
@@ -27,7 +29,7 @@ async function llamar(ruta, body, { silencioso = false } = {}) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.bot.apiToken}` },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(timeout),
     });
   } catch (err) {
     console.error('[bot] No se pudo contactar al bot:', err.message);
@@ -42,6 +44,13 @@ async function llamar(ruta, body, { silencioso = false } = {}) {
 
 function enviarMensaje({ clienteId, userId, texto, enviadoPor }) {
   return llamar('/portal/enviar', { clienteId, userId, texto, enviadoPor });
+}
+
+// Foto, video, audio, documento o sticker (endpoint /portal/adjunto del bot): el bot
+// lo sube a WhatsApp, lo manda y lo guarda en MensajeAdjuntos. Más tiempo: sube el archivo a Meta.
+// tipo: imagen | video | audio | documento | sticker. buffer: el archivo.
+function enviarAdjunto({ clienteId, userId, tipo, mime, nombre, buffer, texto, notaVoz, enviadoPor }) {
+  return llamar('/portal/adjunto', { clienteId, userId, tipo, mime, nombre, datos: buffer.toString('base64'), texto, notaVoz, enviadoPor }, { timeout: 120000 });
 }
 
 // Plantilla aprobada por Meta, para avisos fuera de la ventana de 24 h
@@ -74,4 +83,4 @@ function olvidarEmail(clienteId) {
   return llamar('/portal/email/olvidar', { clienteId });
 }
 
-module.exports = { envioHabilitado, enviarMensaje, enviarPlantilla, enviarFormulario, enviarEmail, probarEmail, olvidarEmail };
+module.exports = { envioHabilitado, enviarMensaje, enviarAdjunto,enviarPlantilla, enviarFormulario, enviarEmail, probarEmail, olvidarEmail };

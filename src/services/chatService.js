@@ -299,4 +299,25 @@ async function marcarVisto(clienteId, usuarioId, userId) {
   });
 }
 
-module.exports = { ESTADOS, ESTADOS_MANUALES, noLeidos, marcarVisto, listarChats, obtenerChat, setBotChat, setEstadoManual, setNombreChat, atenderRevision, setEstadoHumano, listarHumanoSolicitado, listarReclamosBandeja, huellaBandeja };
+// ── Adjuntos (fotos, audios, videos, documentos) ────────────────────────────
+// Los guarda el bot en MensajeAdjuntos (entrantes y los que se mandan desde acá).
+const MAX_ADJUNTO = 16 * 1024 * 1024;
+
+// Qué tipo de mensaje de WhatsApp sale según el archivo. Lo que WhatsApp no
+// muestra como foto/video/audio (ej. un .mov o un .webm) va como documento.
+function tipoAdjunto(mime) {
+  if (['image/jpeg', 'image/png'].includes(mime)) return 'imagen';
+  if (['video/mp4', 'video/3gpp'].includes(mime)) return 'video';
+  if (['audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/amr'].includes(mime)) return 'audio';
+  return 'documento';
+}
+
+async function obtenerAdjunto(clienteId, id) {
+  const r = await ejecutar('dbo.usp_Portal_MensajeAdjuntoObtener', {
+    clienteId: [sql.Int, clienteId],
+    id: [sql.BigInt, id],
+  });
+  return r.recordset[0] || null;
+}
+
+module.exports = { MAX_ADJUNTO, tipoAdjunto, obtenerAdjunto, ESTADOS, ESTADOS_MANUALES, noLeidos, marcarVisto, listarChats, obtenerChat,setBotChat, setEstadoManual, setNombreChat, atenderRevision, setEstadoHumano, listarHumanoSolicitado, listarReclamosBandeja, huellaBandeja };

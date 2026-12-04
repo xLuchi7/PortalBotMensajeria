@@ -173,6 +173,11 @@ export default {
   messageQuestion: wrap(duo('<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.1-5.9A8.5 8.5 0 1 1 21 11.5Z"/>') + '<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.1-5.9A8.5 8.5 0 1 1 21 11.5Z"/><path d="M10.3 9.6a2.3 2.3 0 1 1 3.4 2c-.8.4-1.2 1-1.2 1.6"/><circle cx="12.5" cy="15.8" r="0.95" fill="currentColor" stroke="none"/>'),
   store: wrap(duo('<path d="M3 9 5 3.5h14L21 9Z"/>') + '<path d="M3 9 5 3.5h14L21 9"/><path d="M3 9a2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0 2.25 2.25 0 0 0 4.5 0"/><path d="M4.5 12.5v7a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-7"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/>'),
   terminal: wrap(duo('<rect x="3" y="4" width="18" height="16" rx="2.5"/>') + '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7.5 9.5 3 2.5-3 2.5"/><path d="M13 15h4"/>'),
+  // Chat: adjuntar, nota de voz, descargar, archivo.
+  paperclip: wrap('<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>'),
+  mic: wrap('<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/><path d="M8 22h8"/>'),
+  download: wrap('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>'),
+  file: wrap('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>'),
   // Ventas del bot: etiqueta de precio + chispa de IA.
   tagSparkle: wrap(duo('<path d="M4.65 3h5.61q.88 0 1.54.66l8.14 8.14q1.1 1.1 0 2.2L14 19.94q-1.1 1.1-2.2 0L3.66 11.8Q3 11.14 3 10.26V4.65Q3 3 4.65 3Z"/>') + '<path d="M4.65 3h5.61q.88 0 1.54.66l8.14 8.14q1.1 1.1 0 2.2L14 19.94q-1.1 1.1-2.2 0L3.66 11.8Q3 11.14 3 10.26V4.65Q3 3 4.65 3Z"/><circle cx="7.6" cy="7.6" r="1.35" fill="currentColor" stroke="none"/><path d="M19 2Q19.35 4.4 21.75 4.75 19.35 5.1 19 7.5 18.65 5.1 16.25 4.75 18.65 4.4 19 2Z"/>'),
 };

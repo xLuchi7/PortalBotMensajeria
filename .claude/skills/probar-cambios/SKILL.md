@@ -15,6 +15,7 @@ En esta carpeta hay dos archivos listos:
 - `dash-stub.js`: datos del Dashboard (cliente 1 con Shopify + Meta, cliente 2 sin nada); copialo junto con `fake-server.js`.
 - `e2e.js` recorre todas las pantallas en Chrome headless (puppeteer-core + el Chrome instalado en `C:/Program Files/Google/Chrome/Application/chrome.exe`). Imprime `OK`/`FAIL` por paso, los errores de consola y los HTTP ≥ 400, y guarda capturas en `shots/`. Mirá las capturas con Read para revisar lo visual.
 
+- Adjuntos del chat: el chat `5491132101982` del Cliente 1 trae una foto PNG (adjunto 501), un PDF (502) y una nota de voz sin archivo; `botService.enviarAdjunto` los guarda en memoria y `GET /api/clientes/1/adjuntos/:id` los sirve.
 - `e2e-rutas.js` (Chrome) y `api-cuentas.js` (API): URLs sin Cliente (`/dashboard`, selector del admin, links viejos `/clientes/:id/*`), alta por invitación, activar cuenta, recuperar contraseña y `/bienvenida`. El fake-server guarda el último link de invitación en `GET :3198/ultimo-link`. Corrélos con el fake-server recién levantado (cambian datos).
 - `e2e-whatsapp.js` (Chrome, con un SDK de Facebook falso por request interception que simula el popup y el postMessage) y `api-whatsapp.js` (API): Conectar WhatsApp, plantillas del sistema, crear/validar/borrar plantillas. El fake-server tiene el Cliente 1 conectado "por Ryu" y el 2 sin WhatsApp.
 - `e2e-mail.js` (API + Chrome): tarjeta Mail, asistente "Usar mi Gmail" (la contraseña `abcdabcdabcdabcd` anda, cualquier otra la rechaza el bot falso) y volver al de Ryu.

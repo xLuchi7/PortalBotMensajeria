@@ -6,6 +6,8 @@ import { useShopifySync } from '../components/ShopifySync.jsx';
 import WhatsAppConexion from '../components/WhatsAppConexion.jsx';
 import EmailConexion from '../components/EmailConexion.jsx';
 import TiendasConexion from '../components/TiendasConexion.jsx';
+import { MetaAdsConexion } from '../components/MetaAds.jsx';
+import MercadoPagoConexion from '../components/MercadoPagoConexion.jsx';
 import { ErrorCarga, PageHead, useTitulo } from '../components/ui.jsx';
 import { useAvisar, useToast } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
@@ -13,6 +15,7 @@ import { useCliente } from '../components/Layout.jsx';
 import { useAuth, useClienteId } from '../lib/auth.jsx';
 import { api, useApi } from '../lib/api.js';
 import { plural } from '../lib/format.js';
+import { CONEXION_UN_CLICK, PROXIMAMENTE } from '../lib/integraciones.js';
 
 const ESTADO = {
   activa: ['Conectado', 'badge-activo'],
@@ -68,10 +71,11 @@ export default function Integraciones() {
   return (
     <>
       <PageHead icono="plug" titulo="Integraciones"
-                sub="Conectá las herramientas que ya usás, sin ayuda. Con WhatsApp conectado el bot atiende tu número; con Shopify, el bot vende con tu catálogo, precios y stock reales, y los pedidos que confirmás acá aparecen solos en tu tienda." />
+                sub="Conectá las herramientas que ya usás. Con Shopify, el bot vende con tu catálogo, precios y stock reales; con Meta Ads y Mercado Pago, el Dashboard muestra lo que gastás en anuncios y lo que de verdad te queda." />
 
-      <WhatsAppConexion clienteId={clienteId} />
-      <EmailConexion clienteId={clienteId} />
+      {/* Conexión en un click: apagada hasta tener las apps aprobadas (lib/integraciones.js). */}
+      {CONEXION_UN_CLICK && <WhatsAppConexion clienteId={clienteId} />}
+      {CONEXION_UN_CLICK && <EmailConexion clienteId={clienteId} />}
 
       <div className="negocio-layout">
         <div className="card integracion-card">
@@ -138,8 +142,6 @@ export default function Integraciones() {
         </div>
       </div>
 
-      <TiendasConexion clienteId={clienteId} />
-
       {data && conectado && data.linkCompra && (
         <VentaPorLink clienteId={clienteId} inicial={data.linkCompra.activo} />
       )}
@@ -147,6 +149,31 @@ export default function Integraciones() {
       {data && conectado && (
         <AvisosWhatsApp clienteId={clienteId} inicial={data.avisos} envioMensajes={data.envioMensajes} />
       )}
+
+      <div className="tiendas-grid integraciones-manuales">
+        <MetaAdsConexion clienteId={clienteId} />
+        <MercadoPagoConexion clienteId={clienteId} />
+      </div>
+
+      {CONEXION_UN_CLICK && <TiendasConexion clienteId={clienteId} />}
+
+      <section className="integraciones-proximas" aria-labelledby="integraciones-proximas-titulo">
+        <h2 id="integraciones-proximas-titulo">Próximamente</h2>
+        <p className="muted">Estamos sumando más conexiones. Apenas estén listas, las activás desde acá.</p>
+        <div className="integraciones-proximas-grid">
+          {PROXIMAMENTE.map(p => (
+            <div key={p.clave} id={p.clave} className="card integracion-proxima" aria-disabled="true">
+              <div className="integracion-proxima-head">
+                <div className="integracion-logo"><Icon name={p.icono} /></div>
+                <span className="badge badge-neutral">Próximamente</span>
+              </div>
+              <strong>{p.nombre}</strong>
+              <span className="integracion-proxima-texto">{p.texto}</span>
+              <button type="button" className="btn btn-outline" disabled><Icon name="plug" /> Conectar</button>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {sync.dialogo}
     </>
@@ -179,9 +206,11 @@ function AsistenteAdmin({ clienteId, cliente, data, onGuardado }) {
       {app && app.secretIlegible && (
         <div className="alert alert-warning">Las credenciales guardadas ya no se pueden leer (cambió la clave del servidor). Volvé a pegar el Client secret en el paso 5.</div>
       )}
-      <div className="alert alert-info">
-        <strong>Recomendado: app pública.</strong> Si cargás <code>SHOPIFY_CLIENT_ID</code> y <code>SHOPIFY_CLIENT_SECRET</code> de la app pública (distribución pública, sin listar) en las variables del servidor, todos los clientes conectan su tienda con un clic y este asistente no hace falta (tampoco la IP fija).
-      </div>
+      {CONEXION_UN_CLICK && (
+        <div className="alert alert-info">
+          <strong>Recomendado: app pública.</strong> Si cargás <code>SHOPIFY_CLIENT_ID</code> y <code>SHOPIFY_CLIENT_SECRET</code> de la app pública (distribución pública, sin listar) en las variables del servidor, todos los clientes conectan su tienda con un clic y este asistente no hace falta (tampoco la IP fija).
+        </div>
+      )}
       <p className="wizard-intro">Configurá una vez la app de Shopify para <strong>{nombre}</strong>. Después el cliente conecta su tienda solo, con un botón. Tarda unos 5 minutos.</p>
 
       {esLocal && (

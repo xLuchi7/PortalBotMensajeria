@@ -14,7 +14,7 @@
 const cache = require('./cacheCorto');
 
 // plantilla / formulario: Meta aprobó o rechazó algo (lo reenvía el bot); campania: avance de un envío masivo.
-const TIPOS = new Set(['mensaje', 'chat', 'revision', 'escalamiento', 'pedido', 'plantilla', 'formulario', 'campania', 'tienda', 'pregunta']);
+const TIPOS = new Set(['mensaje', 'chat', 'revision', 'escalamiento', 'pedido', 'plantilla', 'formulario', 'campania', 'tienda', 'pregunta', 'anuncios']);
 const PING_MS = 25 * 1000; // los proxies cortan conexiones que no mandan nada
 const MAX_POR_CLIENTE = 100;
 const MAX_POR_SESION = 15; // que un solo usuario no ocupe los lugares de sus compañeros

@@ -146,6 +146,17 @@ export default {
   list: wrap('<line x1="9" y1="6" x2="20" y2="6"/><line x1="9" y1="12" x2="20" y2="12"/><line x1="9" y1="18" x2="20" y2="18"/><circle cx="4.5" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1" fill="currentColor" stroke="none"/>'),
   barChart: wrap('<path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="1"/><rect x="12" y="8" width="3" height="10" rx="1"/><rect x="17" y="5" width="3" height="13" rx="1"/>'),
   sliders: wrap('<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="#fff"/><circle cx="15" cy="12" r="2" fill="#fff"/><circle cx="8" cy="18" r="2" fill="#fff"/>'),
+  // Meta Ads: gestor de campañas (diana) y lanzador (cohete).
+  target: wrap(
+    duo('<circle cx="12" cy="12" r="9"/>') +
+    '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.2"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="m15.5 8.5 4-4M17 4.5h2.5V7"/>'
+  ),
+
+  rocket: wrap(
+    duo('<path d="M12 2.5c3.3 2 5 5.4 5 9.2V16H7v-4.3c0-3.8 1.7-7.2 5-9.2Z"/>') +
+    '<path d="M12 2.5c3.3 2 5 5.4 5 9.2V16H7v-4.3c0-3.8 1.7-7.2 5-9.2Z"/><circle cx="12" cy="9.5" r="1.8"/><path d="M7 12.5 4.5 15v3.5L7 16M17 12.5l2.5 2.5v3.5L17 16"/><path d="M10 19.5c.4 1 1.1 2 2 2s1.6-1 2-2"/>'
+  ),
+
   megaphone: wrap('<path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1Z"/><path d="M16 8.5a5 5 0 0 1 0 7"/><path d="M19 5.5a9 9 0 0 1 0 13"/>'),
   calendar: wrap('<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><line x1="3" y1="9.5" x2="21" y2="9.5"/><line x1="8" y1="2.5" x2="8" y2="6.5"/><line x1="16" y1="2.5" x2="16" y2="6.5"/>'),
   phone: wrap('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/>'),

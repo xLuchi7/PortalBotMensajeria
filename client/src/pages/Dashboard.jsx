@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useClienteId } from '../lib/auth.jsx';
+import { useAuth, useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
 import Form from '../components/Form.jsx';
@@ -15,6 +15,7 @@ import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { api, useApi } from '../lib/api.js';
 import { TIPOS_EVENTO, useEnVivo } from '../lib/eventos.jsx';
+import { CONEXION_UN_CLICK } from '../lib/integraciones.js';
 
 // La pantalla de entrada del Cliente (Inicio y Dashboard en una sola), pensada
 // para un paneo rápido. Arriba, la cabecera: saludo, lo que pasó hoy, lo que
@@ -1962,7 +1963,10 @@ function FormMeta({ clienteId, data, elegir, desde, onClose, onGuardado }) {
   const avisar = useAvisar();
   const confirmar = useConfirm();
   const conectada = data?.meta;
-  const oauth = data?.oauth?.meta;
+  const oauth = CONEXION_UN_CLICK && data?.oauth?.meta;
+  // La conexión es de un click: el ID + token a mano queda solo para el admin (o si falta la app de Meta).
+  const { usuario } = useAuth();
+  const manual = !oauth || usuario?.rol === 'admin';
   const [cuenta, setCuenta] = useState(conectada ? `act_${conectada.adAccountId}` : '');
   const [token, setToken] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -2035,10 +2039,10 @@ function FormMeta({ clienteId, data, elegir, desde, onClose, onGuardado }) {
           <button type="button" className="btn btn-primary dash-oauth-boton" disabled={yendo} onClick={() => irAOauth(`/clientes/${clienteId}/meta-ads/oauth`, avisar, setYendo)}>
             <Icon name="megaphone" /> {yendo ? 'Abriendo Facebook…' : conectada ? 'Volver a conectar con Facebook' : 'Conectar con Facebook'}
           </button>
-          <span className="field-hint">Entrás con tu usuario de Facebook, aceptás el permiso para ver tus anuncios y listo.</span>
+          <span className="field-hint">Entrás con tu usuario de Facebook, aceptás los permisos y listo: sirve también para lanzar anuncios desde Meta Ads.</span>
         </div>
       )}
-      <details className="dash-ayuda-token" open={!oauth}>
+      {manual && <details className="dash-ayuda-token" open={!oauth}>
         <summary>{oauth ? 'Conectar a mano (ID de cuenta + token)' : 'Datos de la cuenta'}</summary>
         <label>
           ID de la cuenta publicitaria
@@ -2057,7 +2061,7 @@ function FormMeta({ clienteId, data, elegir, desde, onClose, onGuardado }) {
         <div className="modal-actions is-inline">
           <button type="submit" className="btn btn-outline" disabled={guardando || !cuenta.trim()}>{guardando ? 'Probando conexión…' : 'Conectar con estos datos'}</button>
         </div>
-      </details>
+      </details>}
       {detalle && <div className="alert alert-error">{detalle}</div>}
       <div className="modal-actions">
         {conectada && <button type="button" className="btn btn-danger-outline dash-desconectar" onClick={desconectar}>Desconectar</button>}
@@ -2071,7 +2075,7 @@ function FormMp({ clienteId, data, onClose, onGuardado }) {
   const avisar = useAvisar();
   const confirmar = useConfirm();
   const conectada = data?.mercadoPago;
-  const oauth = data?.oauth?.mercadoPago;
+  const oauth = CONEXION_UN_CLICK && data?.oauth?.mercadoPago;
   const [token, setToken] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [yendo, setYendo] = useState(false);

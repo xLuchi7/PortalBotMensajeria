@@ -1512,7 +1512,7 @@ function metaPendiente(req) {
 
 router.post('/clientes/:clienteId/meta-ads/oauth', resolveClienteAccess, h(async (req, res) => {
   if (!metaAds.oauthDisponible()) return falla(res, 409, 'Falta Configurar La App De Meta En El Servidor');
-  const state = oauthState.crear('meta', { clienteId: req.clienteId, usuarioId: req.session.usuario.id });
+  const state = oauthState.crear('meta', { clienteId: req.clienteId, usuarioId: req.session.usuario.id, volver: req.body?.volver });
   res.json({ ok: true, url: metaAds.urlAutorizacion({ state, redirectUri: `${oauthState.baseUrl(req)}/meta/callback` }) });
 }));
 
@@ -1550,7 +1550,15 @@ router.post('/clientes/:clienteId/meta-ads/desconectar', resolveClienteAccess, h
   ok(res, 'Meta Ads Desconectado');
 }));
 
+// Sección Meta Ads (lanzador, creativos, gestor de campañas): routes/metaAdsApi.js.
+router.use(require('./metaAdsApi'));
+
 // ── Mercado Pago (cobros y comisiones reales para el Dashboard) ─────────────
+
+// Tarjeta de Integraciones: la conexión sin tokens.
+router.get('/clientes/:clienteId/mercadopago', resolveClienteAccess, h(async (req, res) => {
+  res.json({ conexion: await mercadoPago.obtenerConexion(req.clienteId), oauth: mercadoPago.oauthDisponible() });
+}));
 
 router.post('/clientes/:clienteId/mercadopago/oauth', resolveClienteAccess, h(async (req, res) => {
   if (!mercadoPago.oauthDisponible()) return falla(res, 409, 'Falta Configurar La App De Mercado Pago En El Servidor');

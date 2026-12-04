@@ -46,10 +46,15 @@ async function listarApps() {
 // App pública por variables (SHOPIFY_CLIENT_ID / SHOPIFY_CLIENT_SECRET): queda como
 // la app general de la base, así cada conexión guarda su appId como siempre. Se
 // revisa una vez por proceso; si cambian las variables, se actualiza al reiniciar.
+//
+// APAGADO por ahora (APP_PUBLICA_ACTIVA): cada Cliente se conecta con su app
+// propia (asistente de admin en Integraciones). Se prende cuando esté aprobada la
+// app pública de Shopify Partners; con esto en false, SHOPIFY_CLIENT_ID no se usa.
+const APP_PUBLICA_ACTIVA = false;
 let generalRevisada = false;
 async function asegurarAppGeneral(apps) {
   const { clientId, clientSecret } = config.shopify;
-  if (generalRevisada || !clientId || !clientSecret) return false;
+  if (!APP_PUBLICA_ACTIVA || generalRevisada || !clientId || !clientSecret) return false;
   generalRevisada = true;
   const general = apps.find(a => a.clienteId == null);
   if (general && general.clientId === clientId && general.clientSecret === clientSecret) return false;
@@ -70,7 +75,7 @@ async function asegurarAppGeneral(apps) {
 }
 
 // Hay app pública configurada por variables: el admin no necesita el asistente.
-const appPorVariables = () => Boolean(config.shopify.clientId && config.shopify.clientSecret);
+const appPorVariables = () => APP_PUBLICA_ACTIVA && Boolean(config.shopify.clientId && config.shopify.clientSecret);
 
 async function obtenerApp(id) {
   if (!id) return null;

@@ -34,6 +34,8 @@ const linksCompra = require('../services/linkCompraService');
 const pedidosShopify = require('../services/pedidoShopifyService');
 const carritos = require('../services/carritoService');
 const seguimientos = require('../services/seguimientoService');
+const ventas = require('../services/ventasService');
+const dolares = require('../services/dolaresService');
 const dashboard = require('../services/dashboardService');
 const metaAds = require('../services/metaAdsService');
 const mercadoPago = require('../services/mercadoPagoService');
@@ -1287,14 +1289,24 @@ router.post('/clientes/:clienteId/pedidos/:id/shopify/reintentar', resolveClient
   aviso(res, 'Este Pedido No Se Puede Enviar A Shopify Todavía');
 }));
 
+// ── Reporte de Ventas (todas las fuentes conectadas, ventasService) ─────────
+
+router.get('/clientes/:clienteId/ventas', resolveClienteAccess, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await ventas.reporte(req.clienteId, { desde: req.query.desde, hasta: req.query.hasta }));
+}));
+
 // ── Pedidos Shopify (histórico de la tienda, copia de dashboardService) ─────
 
 router.get('/clientes/:clienteId/pedidos-shopify', resolveClienteAccess, h(async (req, res) => {
   const conexion = await shopify.obtenerConexionActiva(req.clienteId);
   const resultado = await pedidosShopify.listar(req.clienteId, {
     page: paginaDe(req), dias: req.query.dias, estado: String(req.query.estado || ''), buscar: req.query.q ? String(req.query.q) : null,
+    desde: req.query.desde, hasta: req.query.hasta,
   });
-  res.json({ ...resultado, shopDomain: conexion?.shopDomain || null, conectado: Boolean(conexion) });
+  // ?usd=1 (detalle del reporte de Ventas): cada pedido en dólares con la cotización de su día.
+  const moneda = req.query.usd === '1' ? await dolares.filasEnDolares(req.clienteId, resultado.rows, { campos: ['total', 'reembolsado'], dia: f => dolares.diaDe(f.fecha) }) : null;
+  res.json({ ...resultado, moneda, shopDomain: conexion?.shopDomain || null, conectado: Boolean(conexion) });
 }));
 
 // Trae lo nuevo ahora (en segundo plano): al terminar avisa 'pedido' por SSE y la página se recarga.
@@ -1309,7 +1321,7 @@ router.post('/clientes/:clienteId/pedidos-shopify/actualizar', resolveClienteAcc
 
 router.get('/clientes/:clienteId/links-compra', resolveClienteAccess, h(async (req, res) => {
   const [resultado, config, conexion] = await Promise.all([
-    linksCompra.listar(req.clienteId, { page: paginaDe(req), estado: req.query.estado, dias: req.query.dias, buscar: req.query.buscar }),
+    linksCompra.listar(req.clienteId, { page: paginaDe(req), estado: req.query.estado, dias: req.query.dias, desde: req.query.desde, hasta: req.query.hasta }),
     linksCompra.leerConfig(req.clienteId),
     shopify.obtenerConexionActiva(req.clienteId),
   ]);
@@ -1330,9 +1342,11 @@ router.get('/clientes/:clienteId/carritos', resolveClienteAccess, h(async (req, 
   const cfg = await carritos.leerConfig(req.clienteId);
   if (!cfg) return falla(res, 503, SIN_SQL_CARRITOS);
   carritos.refrescarSiHaceFalta(req.clienteId, cfg);
-  const resultado = await carritos.listar(req.clienteId, { page: paginaDe(req), estado: req.query.estado, dias: req.query.dias, buscar: req.query.buscar });
+  const resultado = await carritos.listar(req.clienteId, { page: paginaDe(req), estado: req.query.estado, dias: req.query.dias, buscar: req.query.buscar, desde: req.query.desde, hasta: req.query.hasta });
+  const moneda = req.query.usd === '1' ? await dolares.filasEnDolares(req.clienteId, resultado.rows, { campos: ['total', 'recuperadoTotal'], dia: f => dolares.diaDe(f.creadoEn) }) : null;
   res.json({
     ...resultado,
+    moneda,
     config: carritos.configPublica(cfg),
     sincronizando: carritos.sincronizando(req.clienteId),
     envioMensajes: bot.envioHabilitado(),
@@ -1414,8 +1428,10 @@ router.get('/clientes/:clienteId/envios', resolveClienteAccess, h(async (req, re
   const cfg = await seguimientos.leerConfig(req.clienteId);
   if (!cfg) return falla(res, 503, SIN_SQL_ENVIOS);
   const resultado = await seguimientos.listar(req.clienteId, { page: paginaDe(req), estado: req.query.estado, buscar: req.query.buscar });
+  const moneda = req.query.usd === '1' ? await dolares.filasEnDolares(req.clienteId, resultado.rows, { campos: ['total'], dia: f => dolares.diaDe(f.fechaPago) }) : null;
   res.json({
     ...resultado,
+    moneda,
     config: seguimientos.configPublica(cfg),
     revisando: seguimientos.revisando(req.clienteId),
     envioMensajes: bot.envioHabilitado(),
@@ -1937,10 +1953,14 @@ router.put('/clientes/:clienteId/tiendas/:plataforma/catalogo', resolveClienteAc
 
 router.get('/clientes/:clienteId/tiendas/pedidos', resolveClienteAccess, h(async (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json(await tiendas.listarPedidos(req.clienteId, {
+  const resultado = await tiendas.listarPedidos(req.clienteId, {
     plataforma: req.query.plataforma ? String(req.query.plataforma) : null,
     pagina: parseInt(req.query.pagina, 10) || 1,
-  }));
+    desde: req.query.desde, hasta: req.query.hasta,
+  });
+  // ?usd=1 (detalle del reporte de Ventas): cada venta en dólares con la cotización de su día.
+  if (req.query.usd === '1') await dolares.filasEnDolares(req.clienteId, resultado.pedidos, { campos: ['total'], dia: f => dolares.diaDe(f.fecha), moneda: f => f.moneda || 'ARS' });
+  res.json(resultado);
 }));
 
 router.get('/clientes/:clienteId/mercadolibre/preguntas', resolveClienteAccess, h(async (req, res) => {

@@ -1,4 +1,5 @@
 const { ejecutar, sql } = require('./db');
+const { rangoDe, ejecutarConRango } = require('./rangoFechas');
 const { cifrar, descifrar } = require('./cryptoService');
 const eventos = require('./eventosService');
 
@@ -212,15 +213,16 @@ async function guardarPedido(clienteId, plataforma, p) {
   });
 }
 
-async function listarPedidos(clienteId, { plataforma = null, pagina = 1, porPagina = 25, dias = 30 } = {}) {
+// `desde`/`hasta` (AAAA-MM-DD): rango del reporte de Ventas (página, total y resumen de ese rango).
+async function listarPedidos(clienteId, { plataforma = null, pagina = 1, porPagina = 25, dias = 30, desde = null, hasta = null } = {}) {
   if (sinTablas) return { pedidos: [], total: 0, resumen: [] };
-  const r = await ejecutar('dbo.usp_Portal_TiendaPedidosListar', {
+  const r = await ejecutarConRango('dbo.usp_Portal_TiendaPedidosListar', {
     clienteId: [sql.Int, clienteId],
     plataforma: [sql.NVarChar(20), PLATAFORMAS.includes(plataforma) ? plataforma : null],
     pagina: [sql.Int, Math.max(1, pagina)],
     porPagina: [sql.Int, porPagina],
     dias: [sql.Int, dias],
-  });
+  }, rangoDe(desde, hasta));
   const [filas, total, resumen] = r.recordsets;
   return {
     pedidos: filas.map(f => {

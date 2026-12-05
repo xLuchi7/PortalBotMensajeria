@@ -1,4 +1,5 @@
 const { ejecutar, sql } = require('./db');
+const { rangoDe, ejecutarConRango } = require('./rangoFechas');
 const tareas = require('./tareaService');
 const shopify = require('./shopifyClient');
 const bot = require('./botService');
@@ -677,15 +678,17 @@ function filtroDias(v) {
   return PERIODOS.includes(n) ? n : null;
 }
 
-async function listar(clienteId, { page = 1, estado = null, dias = null, buscar = null } = {}) {
-  const r = await ejecutar('dbo.usp_Portal_CarritosListar', {
+// `desde`/`hasta` (AAAA-MM-DD): rango del reporte de Ventas; manda sobre `dias`.
+async function listar(clienteId, { page = 1, estado = null, dias = null, buscar = null, desde = null, hasta = null, pageSize = PAGE_SIZE } = {}) {
+  const rango = rangoDe(desde, hasta);
+  const r = await ejecutarConRango('dbo.usp_Portal_CarritosListar', {
     clienteId: [sql.Int, clienteId],
     page: [sql.Int, page],
-    pageSize: [sql.Int, PAGE_SIZE],
+    pageSize: [sql.Int, pageSize],
     estado: [sql.NVarChar(20), filtroEstado(estado)],
-    dias: [sql.Int, filtroDias(dias)],
+    dias: [sql.Int, rango ? null : filtroDias(dias)],
     buscar: [sql.NVarChar(100), typeof buscar === 'string' && buscar.trim() ? buscar.trim().slice(0, 100) : null],
-  });
+  }, rango);
   const resumen = r.recordsets[0][0];
   const rows = r.recordsets[1].map((f) => {
     let items = [];
@@ -696,9 +699,9 @@ async function listar(clienteId, { page = 1, estado = null, dias = null, buscar 
     resumen,
     rows,
     page,
-    pageSize: PAGE_SIZE,
+    pageSize,
     total: resumen.filtrados,
-    totalPages: Math.max(1, Math.ceil(resumen.filtrados / PAGE_SIZE)),
+    totalPages: Math.max(1, Math.ceil(resumen.filtrados / pageSize)),
   };
 }
 

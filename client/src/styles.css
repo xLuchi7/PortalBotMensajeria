@@ -82,20 +82,59 @@ a:hover { color: var(--primary-dark); }
   --celeste: #7dd3fc;
   --verde: #86efac; /* verde del tema noche (Compró, Atendido, Resuelto) */
   --rosado: #ff8a70;
+  --azul: #8ab4ff; /* Tiendanube en el reporte de Ventas */
+  --magenta: #f0a6d4; /* Mercado Libre en el reporte de Ventas */
+  /* Laca y metales: acentos que acompañan al oro (misma luz y saturación pareja en
+     OKLCH, todos apagados y cálidos para que nada grite al lado del oro):
+     jade celadón = el asistente y lo ya cobrado/entregado; oro rosa = lo recuperado;
+     plata = lo que falta (por cobrar, por despachar, en espera); bermellón = problemas.
+     Hoy se aplican en Ventas (ver "Ventas: paleta"); el resto del sistema los va a usar. */
+  --jade: #92cdaf;
+  --jade-claro: #c5e8d4;
+  --jade-hondo: #4a9073;
+  --oro-rosa: #f8bdb4;
+  --oro-rosa-claro: #ffe0da;
+  --oro-rosa-hondo: #c8847e;
+  --plata: #dfe1e4;
+  --plata-clara: #f7f8fa;
+  --plata-honda: #9b9fa3;
+  /* Canales del gráfico "Ventas por día" (Ventas.jsx): paleta validada para la noche
+     (banda de luz, daltonismo y contraste), en este orden de apilado. */
+  --canal-bot: #2eae6b;
+  --canal-tiendanube: #2f8fd0;
+  --canal-shopify: #c08c2a;
+  --canal-mercadolibre: #c45f9a;
   --f-display: 'Sora', 'Manrope', system-ui, sans-serif;
   --f-kanji: 'Noto Serif JP', 'Yu Mincho', 'Hiragino Mincho ProN', serif;
   --barra-sup-alto: 64px;
-  --menu-ancho: 248px;
+  --menu-ancho: 260px;
   --menu-compacto: 72px;
+  /* Fijar o soltar el menú: la columna del menú, el contenido, la barra de arriba y
+     la sombra se mueven juntos, con el mismo tiempo y la misma curva.
+     Arranca en el mismo cuadro del clic (sin entrada lenta) y aterriza suave. */
+  --menu-mover: 0.4s;
+  --menu-mover-curva: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Abrir al pasar el mouse: espera corta (cruzar el menú no lo abre), arranca
+     enseguida y aterriza largo. Cerrar: gracia corta (rozar el borde al salir no lo
+     cierra) y el mismo tiempo y la misma curva que abrir. */
+  --menu-espera: 0.1s;
+  --menu-abrir: 0.3s;
+  --menu-abrir-curva: cubic-bezier(0.16, 1, 0.3, 1);
+  --menu-gracia: 0.15s;
+  --menu-cerrar: 0.3s;
+  --menu-cerrar-curva: cubic-bezier(0.16, 1, 0.3, 1);
   --barra-pad: 2.75rem;
+  /* Escala del portal en pantallas grandes (la pone lib/escala.js en <html>).
+     El zoom también agranda vh/vw: dividilos por esto adentro del portal. */
+  --zoom: 1;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .app-shell {
   display: grid;
   grid-template-columns: var(--menu-ancho) minmax(0, 1fr);
-  min-height: 100vh;
-  transition: grid-template-columns 0.28s var(--ease-out);
+  min-height: calc(100vh / var(--zoom));
+  transition: grid-template-columns var(--menu-mover) var(--menu-mover-curva);
 }
 .app-columna { min-width: 0; display: flex; flex-direction: column; }
 
@@ -104,7 +143,7 @@ a:hover { color: var(--primary-dark); }
   top: var(--barra-sup-alto);
   z-index: 20;
   width: var(--menu-ancho);
-  height: calc(100vh - var(--barra-sup-alto));
+  height: calc(100vh / var(--zoom) - var(--barra-sup-alto));
   margin-top: var(--barra-sup-alto);
   overflow-x: hidden;
   overflow-y: auto;
@@ -118,6 +157,7 @@ a:hover { color: var(--primary-dark); }
     var(--laca);
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 236, 200, 0.12) transparent;
+  transition: box-shadow var(--menu-mover) ease;
 }
 .sidebar ::selection { background: rgba(232, 195, 106, 0.35); }
 
@@ -136,9 +176,19 @@ a:hover { color: var(--primary-dark); }
   height: var(--barra-sup-alto);
   padding: 0 1.1rem 0 1.2rem;
   color: var(--laca-sub);
-  background: radial-gradient(240px 90px at 0% 0%, rgba(232, 195, 106, 0.07), transparent 70%), var(--laca);
+  background: var(--laca);
+  isolation: isolate;
 }
-.is-compacto .marco-marca { background: var(--laca); }
+.marco-marca::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(240px 90px at 0% 0%, rgba(232, 195, 106, 0.07), transparent 70%);
+  pointer-events: none;
+  transition: opacity var(--menu-mover) ease;
+}
+.is-compacto .marco-marca::before { opacity: 0; }
 .marco-marca:hover { color: var(--laca-sub); }
 .marco-marca:focus-visible { outline: 2px solid var(--oro); outline-offset: -4px; border-radius: 10px; }
 /* La marca está viva, siempre (como el Login, también con las animaciones del
@@ -293,9 +343,16 @@ a:hover { color: var(--primary-dark); }
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--laca-muted);
+  cursor: pointer;
 }
-.sidebar-negocio-salir .icon { width: 14px; height: 14px; }
+.sidebar-negocio-salir .icon { width: 14px; height: 14px; transition: transform 0.2s var(--ease-out); }
+.sidebar-negocio-salir[aria-expanded="true"] { background: rgba(255, 236, 200, 0.07); color: var(--oro); }
+.sidebar-negocio-salir[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.sidebar-negocio-salir:focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
 .sidebar-negocio-salir:hover { background: rgba(255, 236, 200, 0.07); color: var(--laca-texto); }
 
 /* Selector de Cliente del admin: botón al lado del nombre y un menú flotante con buscador. */
@@ -380,7 +437,234 @@ a:hover { color: var(--primary-dark); }
   padding: 0 0.8rem 0.5rem 15px;
   transition: color 0.15s ease;
 }
-.sidebar-grupo, .sidebar-admin { display: contents; }
+.sidebar-grupo { display: contents; }
+
+/* Grupos plegables (GrupoMenu en Layout.jsx): el título es un botón con una flechita
+   que mira a la derecha cerrado y abajo abierto. Cerrado y con pendientes, muestra
+   la suma de los contadores. */
+button.sidebar-section {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  gap: 0.5rem;
+}
+/* Con ícono a la izquierda (el mismo del menú contraído, quieto en la misma columna
+   que los íconos de las páginas): el título queda a la altura de una página, centrado,
+   y el texto arranca donde arrancan los nombres de las páginas. */
+.sidebar-section.is-plegable {
+  height: 40px;
+  margin-top: 2px;
+  align-items: center;
+  padding: 0 0.8rem 0 calc(15px + 18px + 0.75rem);
+}
+button.sidebar-section:hover { color: var(--oro); }
+button.sidebar-section:focus-visible { outline: 2px solid var(--oro); outline-offset: -2px; border-radius: 8px; }
+.sidebar-section-texto { margin-right: auto; }
+.sidebar-section-cola { display: flex; align-items: center; gap: 0.5rem; }
+.sidebar-section-flecha {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  opacity: 0.7;
+  transform: rotate(-90deg);
+  /* Gira con un pequeño rebote, como los íconos del menú al pasar el mouse. */
+  transition: transform 0.38s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.15s ease;
+}
+button.sidebar-section:hover .sidebar-section-flecha { opacity: 1; }
+.sidebar-section[aria-expanded="true"] .sidebar-section-flecha { transform: none; opacity: 1; }
+/* El título del grupo abierto se enciende en oro. */
+button.sidebar-section[aria-expanded="true"] { color: var(--oro); }
+.sidebar .sidebar-section-contador {
+  margin-left: 0;
+  min-width: 20px;
+  height: 18px;
+  font-size: 0.66rem;
+  letter-spacing: 0;
+}
+/* El cuerpo se pliega animando la fila de 0fr a 1fr. El margen negativo con el
+   mismo padding deja lugar al foco y al filo del activo, que si no se recortarían.
+   Tiempos: --menu-item lo que tarda cada ítem, --menu-paso la distancia entre uno y
+   el siguiente; --n (cantidad de ítems) y --i (posición) los pone GrupoMenu. */
+/* Sin encogerse: con todo abierto el menú scrollea en vez de aplastar los títulos. */
+.sidebar-section, .sidebar-grupo-cuerpo { flex-shrink: 0; }
+.sidebar-grupo-cuerpo {
+  --menu-item: 0.5s;
+  --menu-paso: 70ms;
+  --menu-plegado: 0.55s;
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--menu-plegado) cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Al cerrar, lo mismo al revés: los ítems se van del último al primero y el grupo se
+   pliega mientras se van los de abajo, terminando junto con el último. */
+/* Plegado se recorta: si no, por el margen negativo de la lista asomaban 4px de la
+   primera página (con el menú contraído se veía el filo de la activa bajo el padre). */
+.sidebar-grupo:not(.is-abierto) > .sidebar-grupo-cuerpo {
+  grid-template-rows: 0fr;
+  overflow: hidden;
+  transition-timing-function: cubic-bezier(0.64, 0, 0.78, 0);
+  transition-delay: calc((var(--n, 1) - 1) * var(--menu-paso) + var(--menu-item) - var(--menu-plegado));
+}
+.sidebar-grupo-cuerpo > .sidebar-nav {
+  min-height: 0;
+  overflow: hidden;
+  margin: -4px;
+  padding: 4px;
+}
+/* Las páginas de un grupo cuelgan del padre como un árbol: un hilo baja desde el
+   centro del ícono del padre (15px + 9px del borde) y cada página se engancha con
+   una curva. Los recuadros (activo, hover) arrancan del otro lado del hilo, así
+   nunca lo tapan. El camino desde el padre hasta la página activa se enciende en oro
+   y termina en un nodo que brilla sobre el borde del recuadro.
+   En la lista, todo corre 4px por su margen negativo y los ítems van cada 2px (gap).
+   Arriba la lista se mete --menu-arriba en el título para que el hilo nazca pegado al
+   ícono; esa franja no toma clics (pointer-events), así el título se sigue tocando. */
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav {
+  --menu-hilo: 24px;
+  --menu-sangria: 34px;
+  --menu-curva: 8px;
+  --menu-rama: calc(var(--menu-hilo) - var(--menu-sangria));
+  --menu-hilo-color: var(--laca-borde-fuerte);
+  --menu-luz: color-mix(in srgb, var(--oro) 80%, transparent);
+  --menu-brillo: color-mix(in srgb, var(--oro) 55%, transparent);
+  --menu-luz-ancho: 1.5px;
+  --menu-resplandor: drop-shadow(0 0 1px var(--menu-brillo)) drop-shadow(0 0 4px var(--menu-brillo));
+  --menu-arriba: 10px;
+  margin-top: calc(0px - var(--menu-arriba));
+  padding-top: var(--menu-arriba);
+  padding-left: calc(4px + var(--menu-sangria));
+  pointer-events: none;
+  /* El hilo apagado termina donde empieza la curva de la última página. */
+  background: linear-gradient(var(--menu-hilo-color), var(--menu-hilo-color)) no-repeat;
+  background-size: 1px calc(100% - 4px - 20px - var(--menu-curva));
+  background-position: calc(4px + var(--menu-hilo)) 0;
+}
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav a { padding-left: 8px; padding-right: 8px; gap: 0.65rem; pointer-events: auto; }
+/* Los contadores van todos contra el mismo borde: el nombre ocupa el resto y, si un
+   día no entra, se corta con "…" en vez de correr su contador. */
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav a .label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav a .sidebar-contador { flex-shrink: 0; margin-left: -0.25rem; }
+/* Rama: curva del hilo al recuadro. */
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav a::before {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  top: calc(50% - var(--menu-curva));
+  left: var(--menu-rama);
+  width: calc(0px - var(--menu-rama));
+  height: calc(var(--menu-curva) + 1px);
+  border: solid var(--menu-hilo-color);
+  border-width: 0 0 1px 1px;
+  border-bottom-left-radius: var(--menu-curva);
+  pointer-events: none;
+  transition: border-color 0.25s ease;
+}
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav a:hover:not(.active)::before {
+  border-color: color-mix(in srgb, var(--oro) 40%, transparent);
+}
+/* Camino encendido: el tramo de hilo de cada página que está antes de la activa.
+   El tramo y la rama activa se dibujan igual (borde + el mismo resplandor), así el
+   camino tiene el mismo grosor de punta a punta. */
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav a::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  bottom: 0;
+  left: var(--menu-rama);
+  width: 0;
+  border-left: var(--menu-luz-ancho) solid var(--menu-luz);
+  filter: var(--menu-resplandor);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav a:first-child::after { top: calc(0px - var(--menu-arriba)); }
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav a:has(~ a.active)::after { opacity: 1; }
+/* La activa: su rama baja desde arriba (sigue el camino) y dobla en oro hacia su nodo. */
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav a.active::before {
+  top: -2px;
+  height: calc(50% + 3px);
+  border-color: var(--menu-luz);
+  border-width: 0 0 var(--menu-luz-ancho) var(--menu-luz-ancho);
+  filter: var(--menu-resplandor);
+}
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav a.active:first-child::before { top: calc(0px - var(--menu-arriba)); height: calc(50% + var(--menu-arriba) + 1px); }
+/* Nodo: cada página tiene el suyo sobre el borde del recuadro; apagado, se aviva con
+   el hover y en la activa se prende en oro. */
+.sidebar-nodo { display: none; }
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav a .sidebar-nodo {
+  display: block;
+  position: absolute;
+  top: calc(50% - 2.5px);
+  left: -2.5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--laca-borde-fuerte);
+  pointer-events: none;
+  transition: background-color 0.25s ease, box-shadow 0.35s ease;
+}
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav a:hover:not(.active) .sidebar-nodo { background: color-mix(in srgb, var(--oro) 50%, transparent); }
+.sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo > .sidebar-nav a.active .sidebar-nodo {
+  background: var(--oro-claro);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--oro) 18%, transparent), 0 0 8px var(--menu-brillo);
+}
+/* Al abrir, los ítems entran en cascada: se funden y se deslizan desde la izquierda,
+   uno detrás del otro. Solo `backwards`: al terminar la animación no queda pisando
+   el transform del :active. */
+.sidebar-grupo.is-abierto > .sidebar-grupo-cuerpo .sidebar-nav a {
+  animation: menu-item-in var(--menu-item) var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * var(--menu-paso) + 60ms);
+}
+.sidebar-grupo:not(.is-abierto) > .sidebar-grupo-cuerpo .sidebar-nav a {
+  /* Curva pareja (no la inversa exacta, que arranca tan lenta que parece que el clic no anduvo). */
+  animation: menu-item-out var(--menu-item) cubic-bezier(0.37, 0, 0.63, 1) forwards;
+  animation-delay: calc((var(--n, 1) - 1 - var(--i, 0)) * var(--menu-paso));
+}
+@keyframes menu-item-in {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes menu-item-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateX(-10px); }
+}
+/* Cambio de un grupo a otro (`menu-cambiando`, useGrupoAbierto): primero se cierra
+   rápido el anterior (los ítems se apagan juntos, sin cascada) y recién después se
+   abre el nuevo. Así el título que tocaste sube una sola vez, suave, y no queda
+   saltando cuando lo nuevo ya se está desplegando. */
+.sidebar.menu-cambiando .sidebar-grupo:not(.is-abierto) > .sidebar-grupo-cuerpo {
+  transition: grid-template-rows 0.32s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.sidebar.menu-cambiando .sidebar-grupo:not(.is-abierto) > .sidebar-grupo-cuerpo .sidebar-nav a {
+  animation-duration: 0.2s;
+  animation-delay: 0s;
+}
+.sidebar.menu-cambiando .sidebar-grupo.is-abierto > .sidebar-grupo-cuerpo { transition-delay: 0.28s; }
+.sidebar.menu-cambiando .sidebar-grupo.is-abierto > .sidebar-grupo-cuerpo .sidebar-nav a {
+  animation-delay: calc(var(--i, 0) * var(--menu-paso) + 0.34s);
+}
+/* Con "reducir movimiento" (Windows con las animaciones apagadas lo activa) no se
+   desliza ni se pliega de a poco: los ítems solo se funden en cascada, y al cerrar el
+   grupo se pliega de una vez cuando terminó de irse el último. */
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-section-flecha { transition: none; }
+  .sidebar-grupo-cuerpo { transition: none; }
+  .sidebar-grupo:not(.is-abierto) > .sidebar-grupo-cuerpo {
+    transition: grid-template-rows 0s linear calc((var(--n, 1) - 1) * var(--menu-paso) + var(--menu-item));
+  }
+  .sidebar-grupo.is-abierto > .sidebar-grupo-cuerpo .sidebar-nav a { animation-name: menu-item-fundido; }
+  .sidebar-grupo:not(.is-abierto) > .sidebar-grupo-cuerpo .sidebar-nav a { animation-name: menu-item-fundido-out; }
+  /* Al cambiar de grupo: el anterior se funde y, cuando terminó, los dos cambian de una vez. */
+  .sidebar.menu-cambiando .sidebar-grupo:not(.is-abierto) > .sidebar-grupo-cuerpo,
+  .sidebar.menu-cambiando .sidebar-grupo.is-abierto > .sidebar-grupo-cuerpo { transition: grid-template-rows 0s linear 0.2s; }
+}
+@keyframes menu-item-fundido { from { opacity: 0; } to { opacity: 1; } }
+@keyframes menu-item-fundido-out { from { opacity: 1; } to { opacity: 0; } }
 
 .sidebar-nav { display: flex; flex-direction: column; gap: 2px; }
 .sidebar-nav a {
@@ -412,8 +696,11 @@ a:hover { color: var(--primary-dark); }
 .sidebar-nav a:hover .icon .duo { opacity: 0.24; }
 .sidebar-nav a.active .icon .duo, .tabbar .active .icon .duo, .hoja-grilla a.active .icon .duo { opacity: 0.32; }
 .sidebar-nav a:focus-visible { outline: 2px solid var(--oro); outline-offset: 1px; }
-/* Activo: luz de oro que nace del ícono, con filo fino alrededor (sin barrita lateral). */
-.sidebar-nav a.active {
+/* Activo: luz de oro que nace del ícono, con filo fino alrededor (sin barrita lateral).
+   El padre de la pantalla actual, con el menú contraído, lleva la misma píldora (en
+   .sidebar-section-icono::before). */
+.sidebar-nav a.active,
+.sidebar-section-icono::before {
   background:
     radial-gradient(90px 44px at 22px 50%, rgba(232, 195, 106, 0.2), transparent 75%),
     linear-gradient(90deg, rgba(232, 195, 106, 0.1), rgba(232, 195, 106, 0.025));
@@ -421,7 +708,8 @@ a:hover { color: var(--primary-dark); }
   color: var(--oro-claro);
   font-weight: 600;
 }
-.sidebar-nav a.active .icon { opacity: 1; color: var(--oro); filter: drop-shadow(0 2px 6px rgba(232, 195, 106, 0.45)); }
+.sidebar-nav a.active .icon,
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-section.is-actual .sidebar-section-icono .icon { opacity: 1; color: var(--oro); filter: drop-shadow(0 2px 6px rgba(232, 195, 106, 0.45)); }
 
 .sidebar-icono { position: relative; display: inline-flex; flex-shrink: 0; }
 .sidebar-punto {
@@ -508,10 +796,11 @@ a:hover { color: var(--primary-dark); }
   border-radius: 9px;
   background: rgba(255, 236, 200, 0.04);
   box-shadow: inset 0 0 0 1px var(--laca-borde);
-  transition: background 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
+  transition: background 0.2s ease, box-shadow 0.2s ease, color 0.2s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
+.sidebar-colapsar:active .sidebar-colapsar-icono { transform: scale(0.9); transition-duration: 0.2s, 0.2s, 0.2s, 0.08s; }
 .sidebar-colapsar .icon { width: 17px; height: 17px; stroke-width: 1.75; }
-.sidebar-colapsar .flecha { transform-box: fill-box; transform-origin: center; transition: transform 0.3s var(--ease-out); }
+.sidebar-colapsar .flecha { transform-box: fill-box; transform-origin: center; transition: transform var(--menu-mover) var(--menu-mover-curva); }
 .is-compacto .sidebar-colapsar .flecha { transform: rotate(180deg); }
 .sidebar-colapsar:hover .sidebar-colapsar-icono { background: rgba(255, 236, 200, 0.08); box-shadow: inset 0 0 0 1px var(--laca-borde-fuerte); }
 .sidebar-colapsar[aria-pressed='true'] .sidebar-colapsar-icono {
@@ -521,7 +810,11 @@ a:hover { color: var(--primary-dark); }
 }
 .sidebar-colapsar[aria-pressed='true'] .icon .duo { opacity: 0.32; }
 .sidebar-colapsar-texto { flex: 1; text-align: left; }
+/* El switch responde antes que todo: la bolita se estira a mitad de camino (el
+   borde de adelante sale primero y el de atrás lo alcanza) y el oro se llena desde
+   el lado al que va. Al soltarlo, lo mismo al revés. */
 .sidebar-colapsar-switch {
+  --switch-curva: cubic-bezier(0.2, 0.8, 0.2, 1);
   position: relative;
   width: 28px;
   height: 16px;
@@ -529,58 +822,86 @@ a:hover { color: var(--primary-dark); }
   border-radius: 999px;
   background: rgba(255, 236, 200, 0.1);
   box-shadow: inset 0 0 0 1px var(--laca-borde);
-  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+.sidebar-colapsar-switch::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--oro) 30%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oro) 45%, transparent);
+  clip-path: inset(0 100% 0 0 round 999px);
+  transition: clip-path 0.26s var(--switch-curva);
 }
 .sidebar-colapsar-switch::after {
   content: '';
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 10px;
+  right: 15px;
   height: 10px;
-  border-radius: 50%;
+  border-radius: 999px;
   background: var(--laca-muted);
-  transition: transform 0.25s var(--ease-out), background 0.2s ease;
+  transition: left 0.2s var(--switch-curva), right 0.2s var(--switch-curva) 0.06s, background 0.2s ease;
 }
-.sidebar-colapsar[aria-pressed='true'] .sidebar-colapsar-switch { background: rgba(232, 195, 106, 0.3); box-shadow: inset 0 0 0 1px rgba(232, 195, 106, 0.45); }
-.sidebar-colapsar[aria-pressed='true'] .sidebar-colapsar-switch::after { transform: translateX(12px); background: var(--oro-claro); }
+.sidebar-colapsar[aria-pressed='true'] .sidebar-colapsar-switch::before { clip-path: inset(0 0 0 0 round 999px); }
+.sidebar-colapsar[aria-pressed='true'] .sidebar-colapsar-switch::after {
+  left: 15px;
+  right: 3px;
+  background: var(--oro-claro);
+  transition: right 0.2s var(--switch-curva), left 0.2s var(--switch-curva) 0.06s, background 0.2s ease;
+}
 
 /* Contraído (por defecto): solo íconos. Al pasar el mouse (o al llegar con el
-   teclado) se despliega encima del contenido sin empujarlo. Para que se vea
-   limpio nada se mueve ni se reacomoda: los íconos tienen el mismo relleno en los
-   dos estados, la tarjeta del negocio y los títulos tienen ancho fijo (el menú los
-   va destapando), y los textos solo se funden: al cerrar se van enseguida, al
-   abrir aparecen cuando el menú ya casi terminó de abrirse. Abre con una pausa
-   corta para que cruzar el menú con el mouse no lo dispare. */
+   teclado) se despliega encima del contenido sin empujarlo, como un biombo: el
+   menú mide siempre lo mismo que abierto y está recortado a la columna de íconos;
+   lo que se anima es el recorte, que va destapando el menú ya armado. Nada se
+   estira ni se reacomoda en cada cuadro (antes se animaba el ancho y se veía una
+   caja vacía que se llenaba después) y lo recortado tampoco toma el mouse. Los
+   íconos tienen el mismo relleno en los dos estados y los textos se funden justo
+   detrás del borde, con una cascada mínima de arriba abajo (`--fila`, la pone
+   Layout.jsx). Abre con una pausa corta (cruzar el menú no lo dispara) y cierra con
+   una gracia corta: rozar el borde al salir no lo cierra de golpe. El borde que se
+   mueve lleva su sombra y su filo de oro en `.sidebar-filo`, porque el recorte se
+   come cualquier sombra propia del menú. */
 .app-shell.is-compacto { grid-template-columns: var(--menu-compacto) minmax(0, 1fr); }
 .is-compacto .sidebar {
-  width: var(--menu-compacto);
-  transition: width 0.2s cubic-bezier(0.4, 0, 0.2, 1) 0.05s, box-shadow 0.2s ease 0.05s;
-}
-.is-compacto .sidebar:is(:hover, :has(:focus-visible), :has(.selector-cliente-menu)) {
   width: var(--menu-ancho);
-  box-shadow: 18px 0 40px -18px rgba(0, 0, 0, 0.7);
-  transition: width 0.26s cubic-bezier(0.22, 1, 0.36, 1) 0.1s, box-shadow 0.26s ease 0.1s;
+  clip-path: inset(0 calc(var(--menu-ancho) - var(--menu-compacto)) 0 0);
+  transition: clip-path var(--menu-cerrar) var(--menu-cerrar-curva) var(--menu-gracia);
+}
+.is-compacto .sidebar:is(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) {
+  clip-path: inset(0);
+  transition: clip-path var(--menu-abrir) var(--menu-abrir-curva) var(--menu-espera);
 }
 .sidebar-section { min-width: calc(var(--menu-ancho) - 1.5rem); }
 .sidebar .label,
 .sidebar-contador,
 .sidebar-negocio-texto,
 .sidebar-negocio-salir,
-.sidebar-colapsar-texto { transition: opacity 0.18s ease; }
-.sidebar-colapsar-switch { transition: opacity 0.18s ease, background 0.2s ease, box-shadow 0.2s ease; }
-.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu)) :is(.label, .sidebar-contador, .sidebar-negocio-texto, .sidebar-negocio-salir, .sidebar-colapsar-texto, .sidebar-colapsar-switch) {
+.sidebar-colapsar-texto,
+.sidebar-colapsar-switch,
+.sidebar-section-texto,
+.sidebar-section-cola { transition: opacity 0.16s var(--ease-out), translate 0.3s var(--menu-abrir-curva); }
+/* Al cerrar los tapa el borde: se funden mientras les pasa por encima (el borde arranca
+   rápido, así que van casi juntos; si se iban antes quedaba una caja vacía). */
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) :is(.label, .sidebar-contador, .sidebar-negocio-texto, .sidebar-negocio-salir, .sidebar-colapsar-texto, .sidebar-colapsar-switch, .sidebar-section-texto, .sidebar-section-cola) {
   opacity: 0;
+  translate: -6px 0;
   pointer-events: none;
-  transition: opacity 0.08s ease;
+  transition: opacity 0.12s ease calc(var(--menu-gracia) + 0.02s), translate var(--menu-cerrar) var(--menu-cerrar-curva) var(--menu-gracia);
 }
-.is-compacto .sidebar:is(:hover, :has(:focus-visible), :has(.selector-cliente-menu)) :is(.label, .sidebar-contador, .sidebar-negocio-texto, .sidebar-negocio-salir, .sidebar-colapsar-texto, .sidebar-colapsar-switch),
-.is-compacto .sidebar:is(:hover, :has(:focus-visible), :has(.selector-cliente-menu)) .sidebar-section,
-.is-compacto .sidebar:is(:hover, :has(:focus-visible), :has(.selector-cliente-menu)) .sidebar-negocio::before { transition-delay: 0.2s; }
+/* Los títulos plegables no llevan el retardo en el botón (si no, el hover se encendía
+   tarde): lo llevan su texto y su cola, que se funden aparte. */
+.is-compacto .sidebar:is(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) :is(.label, .sidebar-contador, .sidebar-negocio-texto, .sidebar-negocio-salir, .sidebar-colapsar-texto, .sidebar-colapsar-switch, .sidebar-section-texto, .sidebar-section-cola),
+.is-compacto .sidebar:is(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-section:not(.is-plegable),
+.is-compacto .sidebar:is(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-negocio::before {
+  transition-delay: calc(var(--menu-espera) + min(var(--fila, 0) * 6ms, 40ms));
+}
 /* Contraído, el negocio es solo su avatar y cada grupo un puntito de oro. */
-.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu)) .sidebar-negocio { border-color: transparent; transition-duration: 0.08s; }
-.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu)) .sidebar-negocio::before { opacity: 0; transition-duration: 0.08s; }
-.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu)) .sidebar-section { color: transparent; transition-duration: 0.08s; }
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-negocio { border-color: transparent; transition-duration: 0.08s; transition-delay: var(--menu-gracia); }
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-negocio::before { opacity: 0; transition-duration: 0.08s; transition-delay: var(--menu-gracia); }
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-section:not(.is-plegable) { color: transparent; transition-duration: 0.08s; transition-delay: var(--menu-gracia); }
 .sidebar-section::before {
   content: '';
   position: absolute;
@@ -593,11 +914,188 @@ a:hover { color: var(--primary-dark); }
   opacity: 0;
   transition: opacity 0.1s ease;
 }
-.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu)) .sidebar-section::before { opacity: 1; transition-delay: 0.12s; }
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-section::before { opacity: 1; transition-delay: calc(var(--menu-gracia) + var(--menu-cerrar)); }
+/* Contraído se ven solo los padres: los grupos con título se pliegan aunque estén
+   abiertos (sus páginas aparecen al desplegarse el menú) y cada título es su ícono,
+   del mismo tamaño y en la misma columna que el de una página. El padre de la
+   pantalla actual brilla como la página activa (comparte la regla de
+   `.sidebar-nav a.active`); con pendientes lleva el puntito, como las páginas. El
+   ícono queda también con el menú desplegado (al lado del título); el brillo de
+   "actual" es solo contraído, desplegado brilla la página. */
+.sidebar-section.is-plegable::before { display: none; }
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-grupo.con-titulo > .sidebar-grupo-cuerpo {
+  grid-template-rows: 0fr;
+  overflow: hidden;
+  transition: grid-template-rows var(--menu-cerrar) var(--menu-cerrar-curva) var(--menu-gracia);
+}
+/* Al pasar el mouse el menú se destapa con todos los padres cerrados, como se ven en la
+   columna de íconos, y recién cuando el borde aterrizó el grupo abierto (el de la
+   pantalla actual) se despliega con su animación de siempre: el cuerpo baja y las
+   páginas entran en cascada. Dos tiempos claros, en vez de desplegarse mientras el
+   borde todavía se movía (las páginas asomaban a medias y lo de abajo se corría). La
+   animación de las páginas vuelve a correr en cada apertura porque contraído se
+   cambia por un fundido de salida (y así, al cerrar, se van antes que el borde).
+   Cruzar el menú de pasada no mueve nada. Va también con "reducir movimiento" (ahí las
+   páginas solo se funden). No al cambiar de grupo con el menú abierto
+   (`menu-cambiando` tiene sus tiempos). */
+.app-shell { --menu-aterriza: calc(var(--menu-espera) + var(--menu-abrir) * 0.7); }
+.is-compacto .sidebar:not(.menu-cambiando):is(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-grupo.con-titulo.is-abierto > .sidebar-grupo-cuerpo {
+  transition: grid-template-rows var(--menu-plegado) cubic-bezier(0.22, 1, 0.36, 1) var(--menu-aterriza);
+}
+.is-compacto .sidebar:not(.menu-cambiando):is(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-grupo.con-titulo.is-abierto > .sidebar-grupo-cuerpo .sidebar-nav a {
+  animation-delay: calc(var(--menu-aterriza) + var(--i, 0) * var(--menu-paso) + 60ms);
+}
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-grupo.con-titulo.is-abierto > .sidebar-grupo-cuerpo .sidebar-nav a {
+  animation: menu-item-fundido-out 0.14s ease var(--menu-gracia) forwards;
+}
+.sidebar-section-icono {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--menu-compacto) - 1.5rem);
+  height: 40px;
+  display: flex;
+  align-items: center;
+  padding-left: 15px;
+  border-radius: 11px;
+  color: var(--laca-sub);
+  pointer-events: none;
+  isolation: isolate;
+  transition: color 0.15s ease;
+}
+/* Contraído, el padre de la pantalla actual se pinta igual que una página activa: la
+   píldora mide toda la fila y la corta el borde del menú, como la de Dashboard (antes
+   era un cuadradito aparte). Se apaga cuando el borde arranca a abrir (ahí se enciende
+   la página activa) y vuelve mientras el menú se cierra. */
+.sidebar-section-icono::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: calc(var(--menu-ancho) - 1.5rem);
+  border-radius: 11px;
+  opacity: 0;
+  transition: opacity 0.16s ease var(--menu-espera);
+}
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-section.is-actual .sidebar-section-icono::before {
+  opacity: 1;
+  transition: opacity 0.2s ease calc(var(--menu-gracia) + 0.06s);
+}
+.sidebar-section-icono .icon { width: 18px; height: 18px; opacity: 0.8; transition: opacity 0.15s ease; }
+/* Desplegado, el ícono acompaña al título: se enciende en oro al pasar el mouse y en el grupo abierto. */
+button.sidebar-section:is(:hover, [aria-expanded="true"]) .sidebar-section-icono { color: var(--oro); }
+button.sidebar-section:is(:hover, [aria-expanded="true"]) .sidebar-section-icono .icon { opacity: 1; }
+/* Contraído, solo brilla el padre de la pantalla actual; el resto, como una página más. */
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-section:not(.is-actual) .sidebar-section-icono { color: var(--laca-sub); }
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-section:not(.is-actual) .sidebar-section-icono .icon { opacity: 0.8; }
+/* Contraído no se ve la barra de scroll: corría los íconos hacia la izquierda. */
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) { scrollbar-width: none; }
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *)::-webkit-scrollbar { display: none; }
 .sidebar-punto { transition: opacity 0.1s ease; }
-.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu)) .sidebar-punto { display: block; }
+/* Contraído, el puntito de pendientes reemplaza al número. Se va cuando el borde arranca
+   a abrir y vuelve con un pop chico cuando el menú terminó de cerrarse (antes aparecía
+   y desaparecía de golpe al entrar o salir el mouse, con el menú todavía quieto). */
+.is-compacto .sidebar .sidebar-punto {
+  display: block;
+  opacity: 0;
+  scale: 0.4;
+  transition: opacity 0.12s ease var(--menu-espera), scale 0.12s ease var(--menu-espera);
+}
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-punto {
+  opacity: 1;
+  scale: 1;
+  transition: opacity 0.18s ease calc(var(--menu-gracia) + var(--menu-cerrar)), scale 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) calc(var(--menu-gracia) + var(--menu-cerrar));
+}
+/* Las páginas de los grupos con título no se ven contraído (las tapa el padre): su
+   puntito no se enciende, si no asomaba un instante al abrir. */
+.is-compacto .sidebar .sidebar-grupo.con-titulo .sidebar-nav .sidebar-punto { opacity: 0; transition: none; }
+/* Los números llegan al final de la apertura (cuando el borde ya aterrizó) y al cerrar
+   se van primero. */
+.is-compacto .sidebar:is(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-contador {
+  transition: opacity 0.2s var(--ease-out) calc(var(--menu-espera) + 0.2s), translate 0.3s var(--menu-abrir-curva) calc(var(--menu-espera) + 0.2s);
+}
+.is-compacto .sidebar:not(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) .sidebar-contador {
+  transition: opacity 0.08s ease var(--menu-gracia), translate 0.08s ease var(--menu-gracia);
+}
 /* En la barra de arriba el buscador arranca después de la firma, igual que con el menú abierto. */
 .is-compacto .barra-sup { padding-left: calc(var(--menu-ancho) - var(--menu-compacto) + var(--barra-pad)); }
+
+/* El filo del menú cuando flota: sombra hacia el contenido y un hilo de oro en el
+   borde. Va aparte (hermano del menú) porque el recorte del menú se come su propia
+   sombra. Acompaña al borde con el mismo tiempo y la misma curva que el recorte.
+   Fijo, el menú es parte del marco en L y no lleva filo; suelto y abierto, flota
+   sobre la página y lo lleva. El hilo queda quieto y tenue (un brillo al terminar de
+   abrir se leía como un destello raro). También tiene foto propia en la View Transition: al soltar el menú el filo
+   aparece mientras el contenido se desliza por debajo, y al fijarlo se apaga. */
+.sidebar-filo {
+  position: fixed;
+  top: var(--barra-sup-alto);
+  left: 0;
+  z-index: 19;
+  width: 64px;
+  height: calc(100vh / var(--zoom) - var(--barra-sup-alto));
+  pointer-events: none;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--laca) 70%, transparent), color-mix(in srgb, var(--laca) 28%, transparent) 38%, transparent);
+  opacity: 0;
+  transform: translateX(var(--menu-ancho));
+  view-transition-name: filo;
+}
+.sidebar-filo::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--oro) 80%, transparent) 12%, color-mix(in srgb, var(--oro-claro) 70%, transparent) 42%, color-mix(in srgb, var(--oro) 28%, transparent) 85%, transparent);
+  opacity: 0.35;
+}
+.is-compacto .sidebar-filo {
+  transform: translateX(var(--menu-compacto));
+  transition: transform var(--menu-cerrar) var(--menu-cerrar-curva) var(--menu-gracia), opacity var(--menu-cerrar) ease var(--menu-gracia);
+}
+.is-compacto .sidebar:is(:hover, :has(:focus-visible), :has(.selector-cliente-menu), .menu-moviendo *) + .sidebar-filo {
+  opacity: 1;
+  transform: translateX(var(--menu-ancho));
+  transition: transform var(--menu-abrir) var(--menu-abrir-curva) var(--menu-espera), opacity 0.16s ease var(--menu-espera);
+}
+
+/* Fijar o soltar el menú con View Transition (useCompacto en Layout.jsx). El layout
+   cambia de una vez y lo que se mueve es una foto de la pantalla nueva: sin
+   reacomodarse en cada cuadro y sin mezclarse con la vieja (el fundido entre las
+   dos dejaba todo doble y oscuro). El menú cuenta el cambio con su filo (ver
+   .sidebar-filo) y el contenido llega con un corrimiento corto. Menú, marca y
+   barra tienen foto propia para quedar arriba del contenido (como en la página).
+   La barra se ve igual en los dos estados (su relleno compensa), así que pasa
+   directo sin moverse. Mientras dura, nada de transiciones de CSS en el grid ni en
+   la barra. */
+.app-shell .sidebar { view-transition-name: menu; }
+.app-shell .marco-marca { view-transition-name: marca; }
+.app-shell .barra-sup { view-transition-name: barra; }
+.app-shell .main { view-transition-name: contenido; }
+.app-shell.menu-moviendo, .menu-moviendo .barra-sup { transition: none; }
+::view-transition-group(*) {
+  animation-duration: var(--menu-mover);
+  animation-timing-function: var(--menu-mover-curva);
+}
+/* El contenido no viaja con la caja: su borde derecho es el mismo en los dos estados y
+   el izquierdo cambia escondido bajo el menú, que en ese momento está abierto. Si la
+   foto viajara desde la caja vieja, el borde derecho se retiraba de golpe al arrancar
+   y volvía (o se salía de la pantalla al soltar). La foto queda en su lugar nuevo, en
+   tamaño natural, y solo llega con un corrimiento corto en la dirección del cambio:
+   al fijar viene desde el menú, al soltar se mete hacia él (`data-menu-mueve`, lo
+   pone useCompacto). */
+::view-transition-group(contenido) { animation: none; }
+::view-transition-new(contenido) {
+  inline-size: auto;
+  block-size: auto;
+  animation: contenido-fijar var(--menu-mover) var(--menu-mover-curva) both;
+}
+[data-menu-mueve='soltar']::view-transition-new(contenido) { animation-name: contenido-soltar; }
+@keyframes contenido-fijar { from { transform: translateX(-32px); } }
+@keyframes contenido-soltar { from { transform: translateX(32px); } }
+::view-transition-old(contenido) { display: none; }
+::view-transition-group(barra) { animation: none; }
+::view-transition-old(barra) { display: none; }
+::view-transition-new(barra) { animation: none; }
 
 /* ── Barra de arriba ───────────────────────────────────────────────── */
 
@@ -616,7 +1114,7 @@ a:hover { color: var(--primary-dark); }
   background: var(--laca);
   color: var(--laca-texto);
   color-scheme: dark;
-  transition: box-shadow 0.3s ease;
+  transition: box-shadow 0.3s ease, padding-left var(--menu-mover) var(--menu-mover-curva);
 }
 /* El contenido es una hoja metida en el marco de laca: su esquina de arriba a la
    izquierda es redonda (la esquina viaja con la barra al scrollear). */
@@ -893,7 +1391,7 @@ a:hover { color: var(--primary-dark); }
 }
 .barra-panel-total.is-alerta { background: rgba(240, 88, 60, 0.13); color: var(--rosado); }
 
-.barra-panel-pendientes { width: 372px; max-height: calc(100vh - var(--barra-sup-alto) - 1.5rem); overflow-y: auto; overscroll-behavior: contain; }
+.barra-panel-pendientes { width: 372px; max-height: calc(100vh / var(--zoom) - var(--barra-sup-alto) - 1.5rem); overflow-y: auto; overscroll-behavior: contain; }
 .pendientes-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .pendientes-titulo { padding: 0.55rem 0.65rem 0.35rem; font-size: 0.7rem; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase; color: var(--laca-muted); }
 .pendientes-titulo:first-of-type { padding-top: 0.1rem; }
@@ -1081,7 +1579,7 @@ button.pendiente { width: 100%; border: none; font: inherit; text-align: left; c
   left: 0;
   z-index: 40;
   width: max(100%, 620px);
-  max-width: calc(100vw - 2rem);
+  max-width: calc(100vw / var(--zoom) - 2rem);
   display: flex;
   flex-direction: column;
   border-radius: 18px;
@@ -1094,7 +1592,7 @@ button.pendiente { width: 100%; border: none; font: inherit; text-align: left; c
   animation: panel-in 0.2s var(--ease-out);
 }
 .busca-lista {
-  max-height: min(62vh, 480px);
+  max-height: min(62vh / var(--zoom), 480px);
   overflow-y: auto;
   padding: 0.4rem;
   scrollbar-width: thin;
@@ -1390,7 +1888,8 @@ button.pendiente { width: 100%; border: none; font: inherit; text-align: left; c
 @keyframes hoja-fondo-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .sidebar-contador, .tabbar-contador, .barra-boton-numero, .hoja, .hoja-fondo, .barra-panel, .busca-panel, .barra-asistente-icono::after { animation: none !important; }
-  .app-shell { transition: none; }
+  /* Sin View Transitions: el menú cambia de una vez, y la barra con él (si no, el buscador se deslizaba solo). */
+  .app-shell, .barra-sup { transition: none; }
 }
 
 .avatar {
@@ -1413,8 +1912,11 @@ button.pendiente { width: 100%; border: none; font: inherit; text-align: left; c
 
 .main {
   padding: 1.75rem 2.75rem 3rem;
-  max-width: 1480px;
+  max-width: var(--main-max, 1480px);
   width: 100%;
+  /* Centrado: si en una pantalla grande sobra algo después de escalar
+     (lib/escala.js), queda repartido a los dos lados y no todo a la derecha. */
+  margin-inline: auto;
   /* Sin esto, un grid item no se achica por debajo del ancho mínimo de su
      contenido (ej: una tabla ancha) -- empuja todo el layout más ancho que la
      pantalla y el overflow-x: auto de .table-wrap nunca llega a activarse. */
@@ -1460,6 +1962,37 @@ button.pendiente { width: 100%; border: none; font: inherit; text-align: left; c
 }
 .page-sello .icon { width: 21px; height: 21px; }
 .page-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+/* Bajada + botón de ayuda (PageHead `ayuda`): el botón abre un modal chico. */
+.page-sub-fila { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem 0.75rem; margin-top: 0.3rem; }
+.page-sub-fila .page-sub { margin: 0; }
+.ayuda-boton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: none;
+  padding: 0.28rem 0.75rem 0.28rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--oro) 26%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--oro) 12%, transparent);
+  color: var(--oro-claro);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.ayuda-boton .icon { width: 15px; height: 15px; }
+.ayuda-boton:hover { background: color-mix(in srgb, var(--oro) 22%, transparent); border-color: color-mix(in srgb, var(--oro) 50%, transparent); color: var(--laca-texto); }
+.ayuda-boton:focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
+.modal.modal-ayuda { width: calc(100vw / var(--zoom) - 2rem); max-width: 520px; padding: 1.3rem 1.4rem 1.2rem; }
+.modal-ayuda-head { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.9rem; }
+.modal .modal-ayuda-head h3 { flex: 1; margin: 0; font-family: var(--f-display); font-size: 1.12rem; }
+.modal-ayuda-icono { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: color-mix(in srgb, var(--oro) 16%, transparent); color: var(--oro); }
+.modal-ayuda-icono .icon { width: 18px; height: 18px; }
+.modal-ayuda-cuerpo { font-size: 0.9rem; line-height: 1.55; color: var(--laca-sub); }
+.modal-ayuda-cuerpo p { margin: 0 0 0.7rem; }
+.modal-ayuda-cuerpo p:last-child { margin: 0; }
+.modal-ayuda-cuerpo strong { color: var(--laca-texto); }
 
 .page-help { margin: -0.4rem 0 1.25rem; }
 .page-help summary {
@@ -3630,7 +4163,8 @@ img.guardian-capa { display: block; width: 100%; height: 100%; }
   }
   .sidebar::-webkit-scrollbar { display: none; }
   .marco-marca, .sidebar-section, .sidebar-colapsar { display: none; }
-  .sidebar, .is-compacto .sidebar { width: auto !important; margin-top: 0; box-shadow: none !important; }
+  .sidebar, .is-compacto .sidebar { width: auto !important; margin-top: 0; box-shadow: none !important; clip-path: none !important; }
+  .sidebar-filo { display: none; }
   .is-compacto .sidebar :is(.label, .sidebar-contador, .sidebar-negocio-texto) { opacity: 1 !important; pointer-events: auto !important; }
   .sidebar-nav { flex-direction: row; gap: 0.1rem; }
   .sidebar-nav a { padding: 0.5rem 0.65rem; min-height: 0; }
@@ -3738,7 +4272,7 @@ tr.row-saving td { opacity: 0.55; transition: opacity 0.15s ease; }
 }
 .spinner-sm { width: 15px; height: 15px; border-width: 2px; border-color: rgba(255, 255, 255, 0.4); border-top-color: #fff; }
 @keyframes girar { to { transform: rotate(360deg); } }
-.pantalla-carga { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--laca); }
+.pantalla-carga { min-height: calc(100vh / var(--zoom)); display: flex; align-items: center; justify-content: center; background: var(--laca); }
 
 /* ── Carga Ryu (el loader de la marca) ──
    El dragón queda en sombra y una luz de oro lo recorre de la cola a la cabeza,
@@ -4726,30 +5260,6 @@ button.log-evento:hover { text-decoration: underline; }
 .log-consumo small { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .log-consumo strong { color: #166534; font-variant-numeric: tabular-nums; }
 
-/* ── Estado del chat (elegido a mano) ── */
-.estado-opciones { display: grid; gap: 0.5rem; }
-.estado-opcion {
-  --c: var(--primary); --c-soft: var(--primary-soft);
-  position: relative; display: flex; align-items: center; gap: 0.75rem;
-  padding: 0.65rem 0.8rem; border: 1.5px solid var(--border); border-radius: 10px;
-  cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease;
-}
-.estado-opcion:hover { border-color: var(--c); }
-.estado-opcion.is-on { border-color: var(--c); background: var(--c-soft); }
-.estado-opcion:has(input:focus-visible) { box-shadow: 0 0 0 3px var(--primary-soft); }
-.estado-opcion input { position: absolute; opacity: 0; pointer-events: none; }
-.estado-opcion.estado-reclamo { --c: var(--danger); --c-soft: var(--danger-soft); }
-.estado-opcion.estado-pedido { --c: var(--success); --c-soft: var(--success-soft); }
-.estado-opcion.estado-intencion { --c: var(--info); --c-soft: var(--info-soft); }
-.estado-opcion.estado-consulta { --c: #64748b; --c-soft: #f1f5f9; }
-.estado-punto { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
-.estado-auto .estado-punto { width: 22px; height: 22px; display: grid; place-items: center; background: var(--c-soft); color: var(--c); }
-.estado-auto .estado-punto .icon { width: 13px; height: 13px; }
-.estado-texto { display: flex; flex-direction: column; min-width: 0; }
-.estado-texto strong { font-size: 0.9rem; }
-.estado-texto small { font-size: 0.78rem; color: var(--text-muted); }
-.estado-nota { display: flex; align-items: center; gap: 0.4rem; margin: 0.9rem 0 0; font-size: 0.8rem; color: #a8301a; }
-.estado-nota .icon { width: 15px; height: 15px; flex: none; }
 
 /* ── Aprendizajes ── */
 .aprendizajes-tabla td { vertical-align: top; }
@@ -4966,7 +5476,7 @@ button.log-evento:hover { text-decoration: underline; }
 .dash-canales li.is-whatsapp .dash-cascada-fila span { color: var(--text); font-weight: 600; }
 .dash-canales .icon { width: 14px; height: 14px; color: var(--serie-3); }
 /* Modal de detalle de cada tarjeta */
-.modal.dash-detalle-modal { max-width: 1100px; width: calc(100vw - 2rem); padding: 1.3rem 1.4rem 1.2rem; }
+.modal.dash-detalle-modal { max-width: 1100px; width: calc(100vw / var(--zoom) - 2rem); padding: 1.3rem 1.4rem 1.2rem; }
 .dash-detalle-head { display: flex; align-items: center; gap: 1rem; }
 .dash-detalle-head > div { flex: 1; min-width: 0; }
 .dash-detalle-head small { display: block; color: var(--text-soft); font-size: 0.76rem; text-transform: capitalize; }
@@ -5019,7 +5529,7 @@ button.log-evento:hover { text-decoration: underline; }
 .dash-detalle-resumen input { width: 220px; max-width: 100%; padding: 0.4rem 0.65rem; font-size: 0.84rem; }
 /* Sin scroll horizontal: celdas compactas y la columna de texto (.dash-detalle-flex) se
    queda con lo que sobra y corta con "…" (truco max-width: 0 + width: 100%). */
-.dash-detalle-tabla { max-height: min(56vh, 600px); overflow-y: auto; overflow-x: hidden; border: 1px solid var(--border); border-radius: 12px; }
+.dash-detalle-tabla { max-height: min(56vh / var(--zoom), 600px); overflow-y: auto; overflow-x: hidden; border: 1px solid var(--border); border-radius: 12px; }
 .dash-detalle-tabla table { font-size: 0.86rem; }
 .dash-detalle-tabla thead th { position: sticky; top: 0; z-index: 1; background: var(--card); padding: 0.65rem 0.75rem; }
 .dash-detalle-tabla tbody td { padding: 0.6rem 0.75rem; }
@@ -5200,8 +5710,6 @@ button.log-evento:hover { text-decoration: underline; }
 /* ── Estados del chat: tonos del modal y del link enviado ── */
 
 .badge-link { background: var(--primary-soft); color: var(--primary-dark); }
-.estado-opcion.estado-compro { --c: var(--success); --c-soft: var(--success-soft); }
-.estado-opcion.estado-pedido { --c: var(--primary); --c-soft: var(--primary-soft); }
 
 /* ── Inicio: barras del embudo (también las usa Carritos) ─────────── */
 .embudo-paso { --c: var(--primary); --c-soft: var(--primary-soft); display: flex; flex-direction: column; gap: 0.35rem; }
@@ -6959,7 +7467,7 @@ a.cab-vivo:hover { color: #fff; }
 .fuente-off p { margin: 0 0 0.75rem; font-size: 0.84rem; line-height: 1.45; color: var(--laca-muted); }
 .fuente-card.is-off .fuente-icono { color: var(--laca-muted); background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(255, 236, 200, 0.1); }
 
-.modal.fuente-modal { max-width: 1100px; width: calc(100vw - 2rem); }
+.modal.fuente-modal { max-width: 1100px; width: calc(100vw / var(--zoom) - 2rem); }
 .fuente-detalle-head { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.1rem; }
 .fuente-detalle-head > div { flex: 1; min-width: 0; }
 .fuente-detalle-head h3 { margin: 0; font-size: 1.15rem; }
@@ -7008,10 +7516,14 @@ a.cab-vivo:hover { color: #fff; }
 }
 .tema-noche .ryu-dash .pulso .pulso-bot .kpi-valor .skeleton { -webkit-text-fill-color: initial; }
 
-/* "Ver detalle" no pisa el nombre: en una tarjeta angosta queda solo la flecha. */
+/* "Ver detalle" no pisa el nombre: en una tarjeta angosta queda "Ver →" y, si ni eso entra, solo la flecha. */
 .tema-noche .ryu-dash .pulso .pulso-tile { container-type: inline-size; }
 .pulso-label { min-width: 0; }
+.pulso-ver-largo { white-space: pre; }
 @container (max-width: 250px) {
+  .pulso-ver-largo { display: none; }
+}
+@container (max-width: 170px) {
   .pulso-ver-texto { display: none; }
 }
 
@@ -7099,9 +7611,7 @@ body:has(.app-shell.tema-noche) { background: #121013; }
 .vista-laca .chip:hover { border-color: rgba(232, 195, 106, 0.55); color: var(--oro-claro); }
 .vista-laca .chip.active { background: rgba(232, 195, 106, 0.16); border-color: rgba(232, 195, 106, 0.6); color: var(--oro-claro); }
 .vista-laca .chip.active span { color: var(--oro-claro); }
-.vista-laca .estado-opcion.estado-consulta { --c: #b9b0a1; --c-soft: rgba(255, 255, 255, 0.07); }
 
-.vista-laca .estado-nota { color: #ff8a70; }
 
 /* Artículos: galería del detalle */
 .vista-laca .galeria-flecha { background: rgba(31, 28, 34, 0.92); color: var(--laca-texto); }
@@ -7521,7 +8031,7 @@ body:has(.app-shell.tema-noche) { background: #121013; }
   --verde: #86efac;
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 250px - var(--barra-sup-alto));
+  height: calc(100vh / var(--zoom) - 250px - var(--barra-sup-alto));
   min-height: 540px;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0) 120px), var(--laca-panel);
   border: 1px solid var(--laca-borde);
@@ -7985,6 +8495,15 @@ body:has(.app-shell.tema-noche) { background: #121013; }
 .selector-estado-op[aria-checked="true"] { background: color-mix(in srgb, var(--t) 8%, transparent); }
 .selector-estado-op[aria-checked="true"] .selector-estado-op-texto strong { color: var(--t); }
 .selector-estado-op[aria-checked="true"] .selector-estado-op-check { opacity: 1; }
+:is(.selector-estado, .selector-estado-op).tono-gris { --t: var(--laca-sub); }
+.selector-estado:disabled { opacity: 0.6; cursor: progress; }
+.selector-estado-menu.is-izq { transform-origin: top left; }
+.selector-estado-menu.is-izq.is-arriba { transform-origin: bottom left; }
+.selector-estado-sep { height: 1px; margin: 0.3rem 0.5rem; background: var(--laca-borde); }
+.selector-estado-pie { margin: 0.3rem 0.35rem 0.15rem; padding: 0.55rem 0.3rem 0.1rem; border-top: 1px solid var(--laca-borde); font-size: 0.72rem; line-height: 1.4; color: var(--laca-muted); }
+/* Más chica, para ir en una línea de texto (el estado arriba del chat). */
+.selector-estado-chico { height: 24px; gap: 0.3rem; padding: 0 0.4rem 0 0.55rem; font-size: 0.72rem; }
+.selector-estado-chico > .icon { width: 12px; height: 12px; }
 
 /* ── Conversación ── */
 .conv { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -7999,19 +8518,68 @@ body:has(.app-shell.tema-noche) { background: #121013; }
 .conv-volver { display: none; }
 .conv-head > .chat-avatar { width: 44px; height: 44px; font-size: 0.92rem; }
 .conv-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; }
-.conv-nombre { display: flex; align-items: center; gap: 0.2rem; min-width: 0; }
-.conv-nombre strong { font-family: var(--f-display); font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; overflow-wrap: anywhere; }
-.conv-nombre .icon-btn { opacity: 0; transition: opacity 0.15s ease; }
-.conv-head:hover .conv-nombre .icon-btn, .conv-nombre .icon-btn:focus-visible { opacity: 1; }
-.conv-nombre-form { display: flex; align-items: center; gap: 0.25rem; margin: 0; }
-.bandeja .conv-nombre-form input { width: 240px; margin: 0; padding: 0.35rem 0.6rem; font-size: 0.92rem; font-weight: 600; }
+/* Nombre del contacto: el nombre mismo es el botón para cambiarlo (subrayado de
+   oro y lápiz al pasar), y se edita en el lugar con la misma letra del título. */
+.conv-nombre { display: flex; align-items: center; min-width: 0; }
+.conv-nombre-btn {
+  display: inline-flex; align-items: center; gap: 0.45rem; min-width: 0; max-width: 100%;
+  margin: -0.15rem -0.4rem; padding: 0.15rem 0.4rem; border: 0; border-radius: 8px;
+  background: none; color: var(--laca-texto); font: inherit; text-align: left; cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.conv-nombre-btn strong {
+  font-family: var(--f-display); font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-decoration: underline dashed transparent; text-decoration-thickness: 1px; text-underline-offset: 5px;
+  transition: text-decoration-color 0.15s ease;
+}
+.conv-nombre-lapiz {
+  flex-shrink: 0; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px;
+  color: var(--laca-muted); box-shadow: inset 0 0 0 1px var(--laca-borde);
+  transition: color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.conv-nombre-lapiz .icon { width: 13px; height: 13px; }
+.conv-nombre-btn:hover strong { text-decoration-color: color-mix(in srgb, var(--oro) 60%, transparent); }
+.conv-nombre-btn:hover .conv-nombre-lapiz, .conv-nombre-btn:focus-visible .conv-nombre-lapiz {
+  color: var(--oro-claro); background: color-mix(in srgb, var(--oro) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oro) 40%, transparent);
+}
+.conv-nombre-btn:focus-visible { outline: 2px solid var(--oro); outline-offset: 1px; }
+
+.conv-nombre-form { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; margin: 0; min-width: 0; }
+.conv-nombre-campo { display: flex; align-items: center; gap: 0.35rem; min-width: 0; max-width: 100%; }
+.bandeja .conv-nombre-campo input:not([type="checkbox"]):not([type="radio"]) {
+  width: auto; min-width: 0; max-width: 100%; margin: 0 0.25rem 0 0; padding: 0.05rem 0.1rem 0.15rem;
+  border: 0; border-bottom: 2px solid var(--oro); border-radius: 0;
+  background: transparent; box-shadow: none; color: var(--laca-texto);
+  font-family: var(--f-display); font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25;
+}
+.bandeja .conv-nombre-campo input:not([type="checkbox"]):not([type="radio"]):focus { outline: none; }
+.bandeja .conv-nombre-campo input::placeholder { color: var(--laca-muted); font-weight: 500; }
+.conv-nombre-campo input::selection { background: color-mix(in srgb, var(--oro) 30%, transparent); color: var(--laca-texto); }
+/* Guardar y Cancelar: dos botoncitos redondos pegados al nombre. */
+.conv-nombre-ok, .conv-nombre-no {
+  flex-shrink: 0; width: 28px; height: 28px; display: grid; place-items: center;
+  padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.15s var(--ease-out);
+}
+.conv-nombre-ok .icon, .conv-nombre-no .icon { width: 15px; height: 15px; }
+.conv-nombre-ok {
+  background: linear-gradient(180deg, var(--oro), color-mix(in srgb, var(--oro) 70%, #000));
+  color: var(--oro-tinta); box-shadow: 0 6px 16px -8px var(--oro);
+}
+.conv-nombre-ok:hover { transform: translateY(-1px); box-shadow: 0 8px 18px -8px var(--oro); }
+.conv-nombre-ok .spinner-sm { width: 13px; height: 13px; border-color: color-mix(in srgb, var(--oro-tinta) 25%, transparent); border-top-color: var(--oro-tinta); }
+.conv-nombre-no { background: transparent; color: var(--laca-muted); box-shadow: inset 0 0 0 1px var(--laca-borde-fuerte); }
+.conv-nombre-no:hover { color: var(--laca-texto); background: color-mix(in srgb, var(--laca-texto) 7%, transparent); }
+:is(.conv-nombre-ok, .conv-nombre-no):focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
+:is(.conv-nombre-ok, .conv-nombre-no):disabled { opacity: 0.6; cursor: progress; transform: none; }
+.conv-nombre-perfil { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; color: var(--oro-claro); font-size: 0.72rem; font-weight: 600; }
+.conv-nombre-perfil:hover { text-decoration: underline; text-underline-offset: 3px; }
 .conv-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 0.15rem 0; font-size: 0.78rem; color: var(--laca-muted); }
 .conv-sub > span:not(:last-child)::after { content: '·'; margin: 0 0.45rem; color: rgba(255, 236, 200, 0.25); }
 .conv-tel { font-variant-numeric: tabular-nums; }
 .conv-estado { display: inline-flex; align-items: center; gap: 0.15rem; }
-.conv-estado .chat-estado-editar { width: 24px; height: 24px; order: 2; }
-.conv-estado .chat-estado-editar .icon { width: 13px; height: 13px; }
-.conv-estado .tag { padding: 0.14rem 0.55rem; font-size: 0.7rem; }
 
 /* Interruptor compacto: píldora con estado + switch, en el tono de quien responde. */
 .bandeja .bot-switch-compacto {
@@ -8072,6 +8640,7 @@ body:has(.app-shell.tema-noche) { background: #121013; }
 .conv-nota-fecha { color: var(--laca-muted); font-variant-numeric: tabular-nums; }
 .conv-nota .btn { flex-shrink: 0; }
 .conv-nota .badge-select { flex-shrink: 0; }
+.conv-nota-acciones { flex-shrink: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.4rem; }
 
 /* El hilo: laca más honda, como el pozo de un cuenco. */
 .conv-hilo-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -8236,7 +8805,7 @@ body:has(.app-shell.tema-noche) { background: #121013; }
 .adj-sticker img { max-width: 160px; max-height: 160px; object-fit: contain; }
 .adj-video { display: block; max-width: min(340px, 100%); max-height: 360px; border-radius: 10px; background: var(--laca); }
 .adj-audio { display: flex; align-items: center; gap: 0.5rem; padding: 0.2rem 0.3rem; }
-.adj-audio audio { width: min(280px, 60vw); height: 40px; }
+.adj-audio audio { width: min(280px, 60vw / var(--zoom)); height: 40px; }
 .adj-audio-icono {
   display: grid;
   place-items: center;
@@ -8345,7 +8914,7 @@ body:has(.app-shell.tema-noche) { background: #121013; }
   animation: main-in 0.15s ease;
 }
 .adj-previo img, .adj-previo video { flex: none; width: 56px; height: 56px; border-radius: 8px; object-fit: cover; background: var(--laca); }
-.adj-previo audio { flex: none; width: min(240px, 45vw); height: 36px; }
+.adj-previo audio { flex: none; width: min(240px, 45vw / var(--zoom)); height: 36px; }
 .adj-previo-info { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .adj-previo-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; color: var(--laca-texto); }
 .adj-previo-info small { font-size: 0.72rem; color: var(--laca-muted); }
@@ -8511,8 +9080,8 @@ body:has(.app-shell.tema-noche) { background: #121013; }
   .main:has(.bandeja.has-chat) .bot-banner { display: none; }
   .conv-volver { display: inline-flex; margin-left: -0.35rem; }
   .conv-head { flex-wrap: wrap; padding: 0.7rem 0.85rem; gap: 0.6rem; }
-  .conv-nombre .icon-btn { opacity: 1; }
-  .bandeja .conv-nombre-form input { width: 100%; }
+  .conv-nombre-form, .conv-nombre-campo { width: 100%; }
+  .bandeja .conv-nombre-campo input:not([type="checkbox"]):not([type="radio"]) { flex: 1; }
   .bandeja .bot-switch-compacto { order: 5; width: 100%; justify-content: space-between; border-radius: 12px; }
   .bot-switch-compacto .bot-switch-body { text-align: left; }
   .bot-switch-compacto .bot-switch-title { justify-content: flex-start; }
@@ -8533,7 +9102,9 @@ body:has(.app-shell.tema-noche) { background: #121013; }
   .bandeja-estado { flex-shrink: 0; }
   .bandeja-limpiar { margin-left: 0; }
   .conv-nota { flex-wrap: wrap; }
-  .conv-nota .btn, .conv-nota .badge-select { margin-left: calc(32px + 0.75rem); }
+  .conv-nota .btn, .conv-nota .badge-select, .conv-nota-acciones { margin-left: calc(32px + 0.75rem); }
+  .conv-nota-acciones { justify-content: flex-start; }
+  .conv-nota-acciones .btn { margin-left: 0; }
   .page-actions .bandeja-vivo { font-size: 0.78rem; }
 }
 
@@ -9074,3 +9645,1482 @@ body:has(.app-shell.tema-noche) { background: #121013; }
 .integracion-proxima-texto { flex: 1; font-size: 0.85rem; color: var(--text-muted); line-height: 1.5; }
 .integracion-proxima .btn { align-self: flex-start; margin-top: 0.35rem; }
 .integracion-proxima .btn:disabled { cursor: not-allowed; }
+
+/* ── Ventas (reporte) ── (pages/Ventas.jsx + components/VentasDetalle.jsx)
+   Cada fuente tiene su tono (--vr-c): verde el bot, celeste los carritos y los
+   envíos, oro Shopify, azul Tiendanube, magenta Mercado Libre. El tono va en los
+   íconos, las curvas, las barras y el brillo del hover; los números quedan en la
+   tinta del texto, con un degradé hacia el tono. */
+.ventas-reporte { --vr-c: var(--oro); }
+:is(.ventas-reporte, .vr-modal) .is-verde, .vr-modal.is-verde { --vr-c: var(--verde); }
+:is(.ventas-reporte, .vr-modal) .is-celeste, .vr-modal.is-celeste { --vr-c: var(--celeste); }
+:is(.ventas-reporte, .vr-modal) .is-oro, .vr-modal.is-oro { --vr-c: var(--oro); }
+:is(.ventas-reporte, .vr-modal) .is-azul, .vr-modal.is-azul { --vr-c: var(--azul); }
+:is(.ventas-reporte, .vr-modal) .is-magenta, .vr-modal.is-magenta { --vr-c: var(--magenta); }
+:is(.ventas-reporte, .vr-modal) .is-rojo, .vr-modal.is-rojo { --vr-c: var(--rosado); }
+.canal-bot { --canal-c: var(--canal-bot); }
+.canal-tiendanube { --canal-c: var(--canal-tiendanube); }
+.canal-shopify { --canal-c: var(--canal-shopify); }
+.canal-mercadolibre { --canal-c: var(--canal-mercadolibre); }
+
+.vr-control {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.7rem 1rem;
+  margin: -0.3rem 0 1.3rem;
+}
+.vr-cuerpo { display: grid; gap: 1.6rem; transition: opacity 0.2s ease; }
+.vr-cuerpo.is-recargando { opacity: 0.72; }
+.ventas-reporte > .alert { margin-bottom: 1.2rem; }
+
+/* El pulso de Ventas (como el del Dashboard): Facturación en oro lleno, más ancha;
+   el resto con rótulo, número en oro, variación + contexto y la curva al pie. */
+.vr-kpis { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(var(--n), minmax(0, 1fr)); gap: 0.75rem; }
+.vr-kpi {
+  --vr-c: var(--oro);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.95rem 1.1rem 0;
+  border-radius: 16px;
+  border: 1px solid var(--laca-borde);
+  background:
+    radial-gradient(240px 140px at 100% 0%, color-mix(in srgb, var(--vr-c) 9%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--laca-texto) 4%, transparent), transparent 80px),
+    var(--laca-panel);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--laca-texto) 5%, transparent), 0 18px 40px -26px var(--laca);
+  color: var(--laca-texto);
+  font: inherit;
+  text-align: left;
+  animation: vr-entra 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, translate 0.18s ease;
+}
+.vr-kpi.is-verde { --vr-c: var(--verde); }
+.vr-kpi.is-celeste { --vr-c: var(--celeste); }
+.vr-kpi.is-click { cursor: pointer; }
+.vr-kpi.is-click:hover {
+  translate: 0 -2px;
+  border-color: color-mix(in srgb, var(--vr-c) 45%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--laca-texto) 7%, transparent), 0 22px 44px -24px color-mix(in srgb, var(--vr-c) 55%, transparent);
+}
+.vr-kpi:not(.is-click):not(.is-hero):hover {
+  border-color: color-mix(in srgb, var(--vr-c) 38%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--laca-texto) 7%, transparent), 0 22px 44px -26px color-mix(in srgb, var(--vr-c) 50%, transparent);
+}
+.vr-kpi:hover .vr-kpi-curva-linea { stroke: var(--vr-c); }
+.vr-kpi:hover .vr-kpi-curva-area { fill: color-mix(in srgb, var(--vr-c) 18%, transparent); }
+.vr-kpi .vr-kpi-curva-linea, .vr-kpi .vr-kpi-curva-area { transition: stroke 0.2s ease, fill 0.2s ease; }
+/* Facturación (oro lleno): al pasar, una luz que cruza la lámina y el oro se enciende. */
+.vr-kpi.is-hero::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, #fff 38%, transparent) 50%, transparent 65%);
+  translate: -120% 0;
+  pointer-events: none;
+}
+.vr-kpi.is-hero:hover::after { translate: 120% 0; transition: translate 0.9s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.vr-kpi.is-hero:hover { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--laca-texto) 70%, transparent), 0 28px 56px -22px color-mix(in srgb, var(--oro) 85%, transparent); }
+.vr-kpi.is-hero.is-click:hover { border-color: transparent; }
+.vr-kpi:focus-visible { outline: 2px solid var(--vr-c); outline-offset: 2px; }
+.vr-kpi-label { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; min-width: 0; font-size: 0.8rem; font-weight: 600; color: var(--laca-sub); white-space: nowrap; }
+.vr-kpi-ver { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 0.72rem; font-weight: 700; color: var(--vr-c); opacity: 0; translate: -4px 0; transition: opacity 0.18s ease, translate 0.18s ease; }
+.vr-kpi-ver .icon { width: 12px; height: 12px; }
+.vr-kpi.is-click:hover .vr-kpi-ver, .vr-kpi.is-click:focus-visible .vr-kpi-ver { opacity: 1; translate: 0 0; }
+/* El número es lo que importa: oro macizo (verde lo del bot, celeste lo recuperado). */
+.vr-kpi-valor {
+  margin-top: 0.5rem;
+  font-family: var(--f-display);
+  font-size: clamp(1.45rem, 1.7vw, 1.85rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--oro-claro);
+}
+.vr-kpi.is-verde .vr-kpi-valor { color: var(--verde); }
+.vr-kpi.is-celeste .vr-kpi-valor { color: var(--celeste); }
+.vr-kpi-sub { display: flex; align-items: baseline; gap: 0.15rem 0.5rem; flex-wrap: wrap; margin-top: 0.35rem; min-width: 0; min-height: 1.15rem; }
+.vr-kpi-contexto { min-width: 0; font-size: 0.74rem; color: var(--laca-muted); }
+.vr-kpi-curva { display: block; flex-shrink: 0; width: calc(100% + 2.2rem); height: 34px; margin: auto -1.1rem 0; padding-top: 0.55rem; box-sizing: content-box; }
+.vr-kpi-curva.is-vacia { height: 0.9rem; padding: 0; }
+.vr-kpi-curva-area { fill: color-mix(in srgb, var(--vr-c) 12%, transparent); }
+.vr-kpi-curva-linea { fill: none; stroke: color-mix(in srgb, var(--vr-c) 80%, transparent); stroke-width: 1.6; }
+/* Marca de agua del bot y del carrito (como en el pulso del Dashboard). */
+.vr-kpi-marca {
+  position: absolute;
+  z-index: -1;
+  right: -14px;
+  bottom: -16px;
+  width: 98px;
+  height: 98px;
+  color: var(--vr-c);
+  opacity: 0.1;
+  stroke-width: 1.4;
+  rotate: -12deg;
+  pointer-events: none;
+  transition: opacity 0.2s ease, rotate 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vr-kpi.is-click:hover .vr-kpi-marca { opacity: 0.16; rotate: -6deg; }
+/* Facturación: oro lleno con tinta, la del Dashboard (Ganancia). */
+.vr-kpi.is-hero {
+  border-color: transparent;
+  color: var(--oro-tinta);
+  background:
+    radial-gradient(260px 160px at 100% 0%, color-mix(in srgb, var(--laca-texto) 55%, transparent), transparent 65%),
+    linear-gradient(140deg, var(--oro-claro) 0%, var(--oro) 48%, color-mix(in srgb, var(--oro) 70%, var(--oro-tinta)) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--laca-texto) 60%, transparent), 0 24px 50px -24px color-mix(in srgb, var(--oro) 70%, transparent);
+}
+.vr-kpi.is-hero .vr-kpi-label { color: color-mix(in srgb, var(--oro-tinta) 75%, transparent); }
+.vr-kpi.is-hero .vr-kpi-valor { color: var(--oro-tinta); font-size: clamp(1.75rem, 2.2vw, 2.3rem); }
+.vr-kpi.is-hero .vr-kpi-contexto { color: color-mix(in srgb, var(--oro-tinta) 70%, transparent); }
+.vr-kpi.is-hero .vr-delta.is-plano { color: var(--oro-tinta); }
+.vr-kpi.is-hero .vr-delta.is-plano.is-mal { color: color-mix(in srgb, var(--bermellon) 70%, var(--oro-tinta)); }
+.vr-kpi.is-hero .vr-delta.is-plano.is-bien { color: color-mix(in srgb, var(--verde) 35%, var(--oro-tinta)); }
+.vr-kpi.is-hero .vr-kpi-curva-area { fill: color-mix(in srgb, var(--oro-tinta) 10%, transparent); }
+.vr-kpi.is-hero .vr-kpi-curva-linea { stroke: color-mix(in srgb, var(--oro-tinta) 55%, transparent); }
+.vr-kpi.is-hero .skeleton { background: color-mix(in srgb, var(--oro-tinta) 12%, transparent); }
+.vr-kpi .skeleton-num { width: 60%; height: 1.7rem; margin-top: 0.5rem; }
+
+/* Variación contra el período anterior */
+.vr-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+.vr-delta .icon { width: 12px; height: 12px; stroke-width: 2.6; }
+.vr-delta.is-baja .icon { transform: rotate(180deg); }
+.vr-delta.is-bien { color: var(--verde); background: color-mix(in srgb, var(--verde) 14%, transparent); }
+.vr-delta.is-mal { color: var(--rosado); background: color-mix(in srgb, var(--danger) 16%, transparent); }
+.vr-delta.is-igual { color: var(--laca-muted); background: color-mix(in srgb, var(--laca-texto) 6%, transparent); }
+.vr-delta.is-chico { font-size: 0.7rem; padding: 0.1rem 0.4rem; }
+.vr-delta.is-plano { padding: 0; background: none; gap: 0.2rem; font-size: 0.76rem; }
+.vr-delta.is-plano .icon { width: 13px; height: 13px; stroke-width: 2.5; }
+.vr-delta.is-plano.is-baja .icon { transform: scaleY(-1); }
+.vr-delta.is-chico .icon { width: 10px; height: 10px; }
+
+/* Curva del período con el valor de cada día */
+.vr-tendencia { position: relative; height: var(--alto, 64px); cursor: crosshair; }
+.vr-tendencia svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.vr-tendencia-stop-a { stop-color: var(--vr-c); stop-opacity: 0.34; }
+.vr-tendencia-stop-b { stop-color: var(--vr-c); stop-opacity: 0; }
+.vr-tendencia-linea { fill: none; stroke: var(--vr-c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.vr-tendencia-cursor { position: absolute; top: 0; bottom: 0; width: 1px; translate: -50% 0; background: color-mix(in srgb, var(--vr-c) 55%, transparent); pointer-events: none; }
+.vr-tendencia-punto {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: var(--vr-c);
+  box-shadow: 0 0 0 2px var(--laca-panel), 0 0 14px color-mix(in srgb, var(--vr-c) 70%, transparent);
+  pointer-events: none;
+}
+.vr-tendencia-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  translate: -50% 0;
+  display: grid;
+  gap: 0.05rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 9px;
+  border: 1px solid var(--laca-borde-fuerte);
+  background: var(--laca);
+  box-shadow: 0 12px 28px -12px var(--laca);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 3;
+}
+.vr-tendencia-tip b { font-size: 0.85rem; color: var(--laca-texto); font-variant-numeric: tabular-nums; }
+.vr-tendencia-tip small { font-size: 0.7rem; color: var(--laca-muted); }
+
+/* Facturación por día (barras apiladas por canal, en dólares, + línea del bot) */
+.ventas-reporte .card.vr-grafico { min-width: 0; display: flex; flex-direction: column; padding: 1.2rem 1.35rem 1.1rem; animation: vr-entra 0.5s 0.15s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.vr-grafico-head { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 0.8rem 1.5rem; }
+.vr-grafico-head h3 { margin: 0 0 0.2rem; font-family: var(--f-display); font-size: 1.02rem; color: var(--laca-texto); }
+.vr-grafico-head p { margin: 0; font-size: 0.85rem; color: var(--laca-sub); }
+.vr-grafico-total { font-family: var(--f-display); font-size: 1.5rem; color: var(--laca-texto); letter-spacing: -0.02em; margin-right: 0.15rem; }
+.vr-grafico-mejor { color: var(--laca-muted); }
+.vr-grafico-leyenda { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.vr-grafico-leyenda li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--laca-borde);
+  background: color-mix(in srgb, var(--canal-c) 9%, transparent);
+  font-size: 0.8rem;
+  color: var(--laca-sub);
+}
+.vr-grafico-leyenda i { width: 10px; height: 10px; border-radius: 3px; background: var(--canal-c); }
+.vr-grafico-leyenda strong { color: var(--laca-texto); font-variant-numeric: tabular-nums; }
+.vr-grafico-leyenda li.is-linea { border-style: dashed; }
+:is(.vr-grafico-leyenda, .vr-grafico-tip) .is-linea i { height: 3px; border-radius: 2px; }
+.vr-grafico-cuerpo { flex: 1 1 auto; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem; min-height: 250px; margin-top: 1.1rem; padding-bottom: 1.4rem; }
+.vr-grafico-eje { position: relative; min-width: 2rem; }
+.vr-grafico-eje span { position: absolute; right: 0; translate: 0 50%; font-size: 0.68rem; color: var(--laca-muted); font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
+.vr-grafico-plot {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  align-items: end;
+  border-bottom: 1px solid var(--laca-borde-fuerte);
+}
+.vr-grafico-raya { position: absolute; left: 0; right: 0; height: 1px; background: var(--laca-borde); pointer-events: none; }
+.vr-grafico-col { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding-inline: 14%; }
+.vr-grafico-col::before { content: ''; position: absolute; inset: 0 1px; border-radius: 6px 6px 0 0; background: transparent; transition: background 0.15s ease; }
+.vr-grafico-col.is-hover::before { background: color-mix(in srgb, var(--laca-texto) 6%, transparent); }
+.vr-grafico-pila {
+  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  min-height: 0;
+  transform-origin: bottom;
+  animation: vr-sube 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(min(var(--i, 0), 40) * 12ms);
+  transition: height 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease, filter 0.15s ease;
+}
+.vr-grafico-pila span { flex-basis: 0; min-height: 2px; border-radius: 2px; background: linear-gradient(180deg, color-mix(in srgb, var(--canal-c) 80%, var(--laca-texto)), var(--canal-c) 70%); }
+.vr-grafico-mejor-marca {
+  position: absolute;
+  left: 50%;
+  translate: -50% -0.55rem;
+  z-index: 2;
+  padding-bottom: 0.7rem;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--oro);
+  pointer-events: none;
+}
+.vr-grafico-mejor-marca::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 6px; height: 6px; translate: -50% 0; border-radius: 50%; background: var(--oro); box-shadow: 0 2px 8px color-mix(in srgb, var(--oro) 70%, transparent); }
+.vr-grafico-mejor-marca.is-inicio { left: 0; translate: 0 -0.55rem; }
+.vr-grafico-mejor-marca.is-inicio::after { left: 0.5rem; }
+.vr-grafico-mejor-marca.is-fin { left: auto; right: 0; translate: 0 -0.55rem; }
+.vr-grafico-mejor-marca.is-fin::after { left: auto; right: 0.5rem; translate: 50% 0; }
+.vr-grafico-pila span:last-child { border-radius: 4px 4px 2px 2px; }
+.vr-grafico-col.is-atenuada .vr-grafico-pila { opacity: 0.4; }
+.vr-grafico-col.is-hover .vr-grafico-pila { filter: brightness(1.18) saturate(1.1); }
+.vr-grafico-x { position: absolute; top: 100%; left: 50%; translate: -50% 0; margin-top: 0.4rem; font-size: 0.66rem; color: var(--laca-muted); white-space: nowrap; }
+.vr-grafico-bot { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.vr-grafico-bot path {
+  fill: none;
+  stroke: var(--canal-bot);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--canal-bot) 70%, transparent));
+  animation: vr-aparece 0.8s ease 0.35s both;
+}
+.vr-grafico-punto {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  translate: -50% 50%;
+  border-radius: 50%;
+  background: var(--canal-bot);
+  box-shadow: 0 0 0 2px var(--laca-panel), 0 0 12px var(--canal-bot);
+  pointer-events: none;
+  z-index: 2;
+}
+.vr-grafico-tip {
+  position: absolute;
+  top: 0;
+  translate: 8px 0;
+  display: grid;
+  gap: 0.25rem;
+  min-width: 190px;
+  padding: 0.55rem 0.7rem;
+  border-radius: 11px;
+  border: 1px solid var(--laca-borde-fuerte);
+  background: var(--laca);
+  box-shadow: 0 16px 34px -14px var(--laca);
+  font-size: 0.76rem;
+  color: var(--laca-sub);
+  pointer-events: none;
+  z-index: 4;
+}
+.vr-grafico-tip.is-izq { translate: calc(-100% - 8px) 0; }
+.vr-grafico-tip b { color: var(--laca-texto); font-size: 0.8rem; margin-bottom: 0.1rem; }
+.vr-grafico-tip span { display: flex; align-items: center; gap: 0.45rem; }
+.vr-grafico-tip i { width: 8px; height: 8px; border-radius: 2px; background: var(--canal-c); flex: none; }
+.vr-grafico-tip strong { margin-left: auto; padding-left: 0.8rem; color: var(--laca-texto); font-variant-numeric: tabular-nums; }
+.vr-grafico-tip-total { padding-top: 0.3rem; margin-top: 0.1rem; border-top: 1px solid var(--laca-borde); font-weight: 600; color: var(--laca-texto); }
+
+/* Secciones y tarjetas */
+.vr-seccion { display: grid; gap: 1rem; animation: vr-entra 0.5s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.vr-seccion-head { display: flex; align-items: center; gap: 0.85rem; }
+.vr-seccion-sello {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--oro) 26%, transparent), color-mix(in srgb, var(--oro) 8%, transparent));
+  color: var(--oro);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oro) 32%, transparent), 0 10px 24px -14px var(--oro);
+}
+.vr-seccion-sello .icon { width: 20px; height: 20px; }
+.vr-seccion-titulo { min-width: 0; }
+.vr-seccion-titulo h2 { margin: 0; font-family: var(--f-display); font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; color: var(--laca-texto); }
+.vr-seccion-titulo p { margin: 0.12rem 0 0; font-size: 0.85rem; color: var(--laca-sub); }
+.vr-seccion-titulo strong { color: var(--laca-texto); font-weight: 600; }
+.vr-fila { display: grid; gap: 1rem; align-items: stretch; }
+.vr-fila-dos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vr-fila-grafico { grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr); }
+.vr-fila-tiendas { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+
+.ventas-reporte .card.vr-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1.25rem 1.35rem;
+  border: 1px solid color-mix(in srgb, var(--vr-c) 16%, var(--laca-borde));
+  background:
+    radial-gradient(560px 220px at 0% 0%, color-mix(in srgb, var(--vr-c) 11%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--laca-texto) 4%, transparent), transparent 120px),
+    var(--laca-panel);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.ventas-reporte .card.vr-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, var(--vr-c), color-mix(in srgb, var(--vr-c) 30%, transparent) 55%, transparent);
+  opacity: 0.85;
+}
+.ventas-reporte .card.vr-card:hover {
+  border-color: color-mix(in srgb, var(--vr-c) 38%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--laca-texto) 6%, transparent), 0 26px 56px -34px color-mix(in srgb, var(--vr-c) 60%, transparent);
+}
+.ventas-reporte .card.vr-hero.is-vende {
+  background:
+    radial-gradient(520px 260px at 100% 0%, color-mix(in srgb, var(--vr-c) 16%, transparent), transparent 70%),
+    radial-gradient(560px 220px at 0% 0%, color-mix(in srgb, var(--vr-c) 9%, transparent), transparent 70%),
+    var(--laca-panel);
+}
+.vr-card-head { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+.vr-card-icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--vr-c) 15%, transparent);
+  color: var(--vr-c);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vr-c) 26%, transparent);
+}
+.vr-card-icono .icon { width: 20px; height: 20px; }
+.vr-card-titulo { flex: 1; min-width: 0; }
+.vr-card-titulo h3 { margin: 0; font-size: 1.02rem; font-weight: 700; color: var(--laca-texto); }
+.vr-card-titulo small { display: block; font-size: 0.78rem; color: var(--laca-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ventas-reporte .vr-ver { flex: none; gap: 0.35rem; }
+.ventas-reporte .vr-ver .icon { width: 14px; height: 14px; transition: transform 0.2s ease; }
+.ventas-reporte .vr-ver:hover { border-color: color-mix(in srgb, var(--vr-c) 60%, transparent); background: color-mix(in srgb, var(--vr-c) 14%, transparent); color: var(--laca-texto); }
+.ventas-reporte .vr-ver:hover .icon { transform: translateX(3px); }
+
+/* El número que importa */
+.vr-destacado { display: grid; gap: 0.3rem; }
+.vr-etiqueta { font-size: 0.84rem; font-weight: 600; color: var(--laca-sub); }
+.vr-monto-fila { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem 0.7rem; }
+.vr-monto {
+  font-family: var(--f-display);
+  font-size: 2.7rem;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+  color: var(--oro-claro);
+}
+.vr-card.is-verde .vr-monto { color: var(--verde); }
+.vr-card.is-celeste .vr-monto { color: var(--celeste); }
+.vr-destacado.is-chico .vr-monto { font-size: 2.1rem; }
+.vr-bajada { margin: 0; font-size: 0.87rem; color: var(--laca-sub); }
+.vr-bajada strong { color: var(--laca-texto); font-weight: 600; }
+
+/* Estados (vr-t-*): en proceso siempre celeste, cancelado en bermellón. */
+.vr-t-verde { --canal-c: var(--verde); }
+.vr-t-celeste { --canal-c: var(--celeste); }
+.vr-t-azul { --canal-c: var(--azul); }
+.vr-t-rojo { --canal-c: var(--bermellon); }
+.vr-t-oro { --canal-c: var(--oro); }
+
+.vr-vacio { margin: 0; padding: 1.5rem 0; font-size: 0.86rem; color: var(--laca-muted); text-align: center; }
+
+/* Notas (lo que conviene mirar) */
+.vr-notas { display: grid; gap: 0.45rem; }
+.vr-notas:empty { display: none; }
+.ventas-reporte .vr-nota {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 11px;
+  border: 1px solid var(--laca-borde);
+  background: color-mix(in srgb, var(--laca-texto) 3%, transparent);
+  color: var(--laca-sub);
+  font: inherit;
+  font-size: 0.84rem;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.vr-nota > .icon:first-child { flex: none; width: 16px; height: 16px; color: var(--vr-c); }
+.vr-nota > span { flex: 1; min-width: 0; }
+.vr-nota-flecha { flex: none; width: 15px; height: 15px; opacity: 0.45; transition: transform 0.2s ease, opacity 0.2s ease; }
+.ventas-reporte .vr-nota:hover { border-color: color-mix(in srgb, var(--vr-c) 45%, transparent); background: color-mix(in srgb, var(--vr-c) 9%, transparent); color: var(--laca-texto); }
+.vr-nota:hover .vr-nota-flecha { opacity: 1; transform: translateX(3px); }
+.ventas-reporte .vr-nota.is-aviso { --vr-c: var(--oro); border-color: color-mix(in srgb, var(--oro) 28%, transparent); background: var(--oro-velo); }
+.ventas-reporte .vr-nota.is-error { --vr-c: var(--rosado); border-color: color-mix(in srgb, var(--danger) 38%, transparent); background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--laca-texto); }
+
+/* Tiendas */
+.ventas-reporte .card.vr-tienda { gap: 0.85rem; }
+
+/* Primera carga */
+.vr-cargando { display: grid; gap: 0.75rem; align-content: start; }
+.ventas-reporte .card.vr-cargando { padding: 1.25rem 1.35rem; }
+.vr-cargando .skeleton-num { width: 45%; height: 2.4rem; }
+.vr-skeleton-grafico { height: 240px; border-radius: 12px; }
+.vr-skeleton-banda { height: 210px; border-radius: 12px; }
+@keyframes vr-aparece { from { opacity: 0; } to { opacity: 1; } }
+@keyframes vr-sube { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+@keyframes vr-entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes vr-barra { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Modal de detalle */
+.modal.vr-modal {
+  width: calc(100vw / var(--zoom) - 2rem);
+  max-width: 1240px;
+  max-height: calc(100vh / var(--zoom) - 2.5rem);
+  padding: 1.3rem 1.4rem 1.1rem;
+  border-color: color-mix(in srgb, var(--vr-c) 26%, transparent);
+  background:
+    radial-gradient(560px 240px at 0% 0%, color-mix(in srgb, var(--vr-c) 15%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--laca-texto) 4%, transparent), transparent 140px),
+    var(--laca-panel);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--laca-texto) 6%, transparent), 0 40px 90px -30px var(--laca), 0 0 70px -24px color-mix(in srgb, var(--vr-c) 45%, transparent);
+}
+.modal.vr-modal[open] { display: flex; flex-direction: column; }
+.vr-det-head { display: flex; align-items: center; gap: 0.85rem; margin-bottom: 1rem; }
+.vr-det-icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--vr-c) 16%, transparent);
+  color: var(--vr-c);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vr-c) 30%, transparent), 0 10px 26px -14px var(--vr-c);
+}
+.vr-det-icono .icon { width: 22px; height: 22px; }
+.vr-det-titulo { flex: 1; min-width: 0; }
+.modal .vr-det-titulo h3 { margin: 0; font-family: var(--f-display); font-size: 1.25rem; }
+.vr-det-titulo small { font-size: 0.8rem; color: var(--laca-muted); }
+.vr-det-titulo strong { color: var(--laca-texto); font-weight: 600; }
+.vr-det-cerrar { flex: none; }
+.vr-det-resumen { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.6rem; }
+.vr-det-resumen li {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+  padding: 0.7rem 0.9rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--vr-c) 22%, transparent);
+  background: color-mix(in srgb, var(--vr-c) 7%, transparent);
+}
+.vr-det-resumen strong { font-family: var(--f-display); font-size: 1.3rem; line-height: 1.15; color: var(--laca-texto); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vr-det-resumen span { font-size: 0.76rem; color: var(--laca-muted); }
+.vr-det-barra { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6rem 1rem; margin-bottom: 0.8rem; }
+.vr-det-filtros { flex: 1 1 auto; min-width: 0; }
+.modal.vr-modal .chip { background: color-mix(in srgb, var(--laca-texto) 4%, transparent); border-color: var(--laca-borde-fuerte); color: var(--laca-sub); }
+.modal.vr-modal .chip:hover { border-color: color-mix(in srgb, var(--vr-c) 55%, transparent); color: var(--laca-texto); }
+.modal.vr-modal .chip.active { background: color-mix(in srgb, var(--vr-c) 22%, transparent); border-color: color-mix(in srgb, var(--vr-c) 65%, transparent); color: var(--laca-texto); }
+.modal.vr-modal .chip span { color: var(--laca-muted); }
+.modal.vr-modal .chip.active span { color: var(--laca-texto); }
+.vr-det-buscar { flex: 0 1 280px; min-width: 200px; }
+.vr-det-tabla {
+  flex: 1 1 auto;
+  min-height: 240px;
+  overflow: hidden auto;
+  border: 1px solid var(--laca-borde);
+  border-radius: 13px;
+  transition: opacity 0.2s ease;
+}
+.vr-det-tabla.is-loading { opacity: 0.6; }
+/* Columnas de ancho fijo (anchos de cada fuente): lo largo se corta con "…" o baja de renglón. */
+.vr-det-grilla { width: 100%; table-layout: fixed; }
+.vr-det-grilla th, .vr-det-grilla td { overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; }
+.vr-det-grilla th { white-space: nowrap; }
+.vr-det-grilla td > * { max-width: 100%; }
+.vr-det-grilla .links-items, .vr-det-grilla .contacto-texto { min-width: 0; }
+.vr-det-grilla .badge { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.modal .vr-det-tabla thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: color-mix(in srgb, var(--laca-texto) 4%, var(--laca-panel));
+  box-shadow: 0 1px 0 var(--laca-borde);
+}
+.modal .vr-det-tabla tbody tr { transition: background 0.12s ease; }
+.modal .vr-det-tabla tbody tr:hover { background: color-mix(in srgb, var(--vr-c) 7%, transparent); }
+.vr-det-tabla .empty-state { padding-block: 2.5rem; }
+.vr-det-pie { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6rem 1rem; margin-top: 0.9rem; }
+.modal.vr-modal .vr-det-pie-link { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.84rem; color: var(--laca-sub); text-decoration: none; transition: color 0.15s ease; }
+.vr-det-pie-link .icon { width: 15px; height: 15px; color: var(--vr-c); }
+.modal.vr-modal .vr-det-pie-link:hover { color: var(--laca-texto); }
+.vr-det-paginas { display: flex; align-items: center; gap: 0.4rem; margin-left: auto; font-size: 0.82rem; color: var(--laca-muted); }
+.vr-det-paginas strong { color: var(--laca-texto); }
+.modal.vr-modal .vr-det-link { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--laca-texto); text-decoration: none; }
+.modal.vr-modal .vr-det-link:hover { color: var(--vr-c); }
+.vr-det-link .icon { width: 12px; height: 12px; opacity: 0.7; }
+.vr-det-origen { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; }
+
+@media (max-width: 1280px) {
+  .vr-kpis { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+  .vr-kpi.is-hero { grid-column: 1 / -1; }
+  .vr-fila-tiendas { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+}
+@media (max-width: 1100px) {
+  .vr-fila-grafico { grid-template-columns: minmax(0, 1fr); }
+  .vr-monto { font-size: 2.35rem; }
+}
+@media (max-width: 980px) {
+  .vr-fila-dos { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .vr-control { margin-bottom: 1rem; }
+  .vr-cuerpo { gap: 1.3rem; }
+  .vr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .vr-kpi { padding: 0.8rem 0.9rem 0; border-radius: 14px; }
+  .vr-kpi-curva { width: calc(100% + 1.8rem); margin-inline: -0.9rem; }
+  .vr-kpi-valor { font-size: 1.3rem; }
+  .vr-kpi.is-hero .vr-kpi-valor { font-size: 2rem; }
+  .ventas-reporte .card.vr-card, .ventas-reporte .card.vr-grafico { padding: 1rem; }
+  .vr-card-titulo small { display: none; }
+  .ventas-reporte .vr-ver { padding-inline: 0.6rem; font-size: 0.78rem; }
+  .vr-monto { font-size: 2rem; }
+  .vr-destacado.is-chico .vr-monto { font-size: 1.75rem; }
+  .vr-fila-tiendas { grid-template-columns: minmax(0, 1fr); }
+  .vr-grafico-cuerpo { min-height: 190px; }
+  .vr-grafico-leyenda li { padding: 0.25rem 0.55rem; font-size: 0.75rem; }
+  .vr-seccion-titulo h2 { font-size: 1.08rem; }
+  .modal.vr-modal { width: calc(100vw / var(--zoom) - 1rem); max-height: calc(100vh / var(--zoom) - 1rem); padding: 1rem; }
+  .vr-det-resumen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vr-det-buscar { flex: 1 1 100%; }
+  /* En el celular, cada fila es una tarjeta: "Columna: valor". */
+  .vr-det-tabla { border: 0; }
+  .vr-det-grilla, .vr-det-grilla tbody, .vr-det-grilla tr, .vr-det-grilla td { display: block; width: 100%; }
+  .vr-det-grilla colgroup, .vr-det-grilla thead { display: none; }
+  .vr-det-grilla tr { padding: 0.65rem 0.8rem; margin-bottom: 0.6rem; border: 1px solid var(--laca-borde); border-radius: 12px; }
+  .vr-det-grilla td { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: 0.6rem; padding: 0.3rem 0; border: 0; }
+  .vr-det-grilla td::before { content: attr(data-label); font-size: 0.72rem; font-weight: 600; color: var(--laca-muted); }
+  .vr-det-grilla td:not([data-label])::before { content: ''; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vr-kpi, .vr-seccion, .ventas-reporte .card.vr-grafico, .vr-grafico-pila, .vr-grafico-bot path, .vr-grafico-anterior path, .vr-reparto-barra span, .vr-producto-barra i, .vr-barra-h i { animation: none; }
+  .vr-kpi, .vr-kpi-marca { transition: none; }
+  .vr-grafico-pila { transition: none; }
+}
+
+/* ── Ventas: tablero (components/VentasTablero.jsx + VentasModales.jsx) ──
+   La banda del bot (lo que vendió, mientras dormías, el camino de la charla al
+   pago y tres datos), sus clientes, los productos, el mapa de calor de horarios,
+   la plata por cobrar, el reparto por canal y el recorrido de los envíos. Todo con
+   el tono de cada tarjeta (--vr-c) y sin colores fijos. */
+.vr-columna { display: grid; grid-template-rows: auto 1fr; gap: 1rem; min-width: 0; }
+.vr-fila-productos { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.vr-grafico > .vr-grafico-leyenda { margin-top: 0.85rem; }
+
+/* La proyección del mes, en el oro lleno de Facturación */
+.vr-kpi-proy { display: flex; align-items: flex-start; gap: 0.4rem; margin-top: 0.5rem; font-size: 0.76rem; line-height: 1.35; color: color-mix(in srgb, var(--oro-tinta) 78%, transparent); }
+.vr-kpi-proy > .icon { flex: none; width: 14px; height: 14px; margin-top: 0.08rem; }
+.vr-kpi-proy b { font-weight: 800; color: var(--oro-tinta); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vr-kpi-proy .vr-delta { margin-left: 0.3rem; }
+.vr-kpi.is-hero .vr-delta.is-chico { color: var(--oro-tinta); background: color-mix(in srgb, var(--oro-tinta) 12%, transparent); }
+.vr-kpi.is-hero .vr-delta.is-chico.is-mal { color: color-mix(in srgb, var(--bermellon) 75%, var(--oro-tinta)); }
+
+/* Período anterior en el gráfico: línea punteada apagada, detrás de todo */
+.vr-grafico-anterior { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.vr-grafico-anterior path { fill: none; stroke: color-mix(in srgb, var(--laca-texto) 42%, transparent); stroke-width: 1.6; stroke-dasharray: 5 5; stroke-linecap: round; animation: vr-aparece 0.8s ease 0.5s both; }
+:is(.vr-grafico-leyenda, .vr-grafico-tip) .is-anterior i { width: 14px; height: 0; border-radius: 0; background: none; border-top: 2px dashed color-mix(in srgb, var(--laca-texto) 50%, transparent); }
+.vr-grafico-leyenda li.is-anterior { background: color-mix(in srgb, var(--laca-texto) 4%, transparent); border-style: dashed; }
+
+/* Reparto en una barra partida (canales y estados) */
+.vr-reparto { display: grid; gap: 0.7rem; }
+.vr-reparto-barra { display: flex; gap: 3px; height: 14px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--laca-texto) 5%, transparent); }
+.vr-reparto-barra span {
+  min-width: 4px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--canal-c) 72%, var(--laca-texto)), var(--canal-c));
+  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--canal-c) 70%, transparent);
+  transform-origin: left;
+  animation: vr-barra 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(0.15s + var(--i, 0) * 0.1s);
+}
+.vr-reparto-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
+.vr-reparto-lista button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto 2.6rem;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0.55rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--laca-sub);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.vr-reparto-lista button:hover:not(:disabled) { background: color-mix(in srgb, var(--canal-c) 10%, transparent); color: var(--laca-texto); }
+.vr-reparto-lista button:disabled { cursor: default; }
+.vr-reparto-lista button:focus-visible { outline: 2px solid var(--canal-c); outline-offset: -2px; }
+.vr-reparto-lista i { justify-self: center; width: 10px; height: 10px; border-radius: 3px; background: var(--canal-c); }
+.vr-reparto-icono { width: 17px; height: 17px; color: var(--canal-c); }
+.vr-reparto-nombre { display: grid; min-width: 0; }
+.vr-reparto-nombre small { font-size: 0.72rem; color: var(--laca-muted); }
+.vr-reparto-lista strong { color: var(--laca-texto); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vr-reparto-pct { text-align: right; font-size: 0.78rem; font-weight: 700; color: var(--canal-c); font-variant-numeric: tabular-nums; }
+.vr-reparto-lista .canal-bot button { color: var(--laca-texto); }
+
+/* Plata por cobrar */
+.ventas-reporte .card.vr-cobrar { gap: 0.8rem; }
+.vr-cobrar-total { margin: 0; font-size: 0.85rem; color: var(--laca-sub); }
+.vr-cobrar-total strong { display: block; margin-bottom: 0.1rem; font-family: var(--f-display); font-size: 1.9rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; color: var(--celeste); font-variant-numeric: tabular-nums; }
+.vr-cobrar-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
+.vr-cobrar-lista button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1fr) auto 15px;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.55rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--laca-sub);
+  font: inherit;
+  font-size: 0.83rem;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.vr-cobrar-lista button:hover { background: color-mix(in srgb, var(--vr-c) 9%, transparent); color: var(--laca-texto); }
+.vr-cobrar-lista button:hover .vr-nota-flecha { opacity: 1; transform: translateX(3px); }
+.vr-cobrar-lista button:focus-visible { outline: 2px solid var(--vr-c); outline-offset: -2px; }
+.vr-cobrar-icono { width: 16px; height: 16px; color: var(--vr-c); }
+.vr-cobrar-lista strong { color: var(--laca-texto); font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vr-cobrar-ok { display: flex; align-items: center; gap: 0.55rem; margin: 0; padding: 0.9rem 0; font-size: 0.86rem; color: var(--laca-sub); }
+.vr-cobrar-ok .icon { width: 18px; height: 18px; color: var(--verde); }
+
+/* La banda del bot */
+.ventas-reporte .card.vr-banda { gap: 1.2rem; padding: 1.35rem 1.5rem; border-radius: 16px; }
+.ventas-reporte .card.vr-banda.is-vende {
+  background:
+    radial-gradient(700px 300px at 0% 0%, color-mix(in srgb, var(--vr-c) 15%, transparent), transparent 70%),
+    radial-gradient(520px 260px at 100% 100%, color-mix(in srgb, var(--vr-c) 7%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--laca-texto) 4%, transparent), transparent 120px),
+    var(--laca-panel);
+}
+.vr-banda-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(250px, 1fr) minmax(0, 1.8fr) minmax(220px, 0.95fr);
+  grid-template-areas: 'monto camino datos';
+  align-items: stretch;
+}
+.vr-banda-monto { grid-area: monto; display: grid; align-content: start; gap: 1rem; padding-right: 1.6rem; }
+.vr-banda .vr-monto { font-size: 3.1rem; }
+.vr-camino { grid-area: camino; display: grid; align-content: center; gap: 1rem; padding-inline: 1.6rem; }
+.vr-banda-datos { grid-area: datos; padding-left: 1.6rem; }
+/* Filetes que se apagan arriba y abajo, en vez de líneas plenas. */
+.vr-camino, .vr-banda-datos { position: relative; }
+.vr-camino::before, .vr-banda-datos::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, var(--laca-borde-fuerte) 25%, var(--laca-borde-fuerte) 75%, transparent);
+}
+.vr-camino.is-vacio { align-content: center; }
+
+.vr-dormias {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--vr-c) 24%, transparent);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--vr-c) 11%, transparent), color-mix(in srgb, var(--vr-c) 3%, transparent));
+}
+.vr-dormias-icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--vr-c) 16%, transparent);
+  color: var(--vr-c);
+  box-shadow: 0 0 20px -6px color-mix(in srgb, var(--vr-c) 70%, transparent);
+}
+.vr-dormias-icono .icon { width: 18px; height: 18px; }
+.vr-dormias > span:last-child { display: grid; gap: 0.1rem; min-width: 0; }
+.vr-dormias strong { font-family: var(--f-display); font-size: 1rem; font-weight: 700; color: var(--laca-texto); font-variant-numeric: tabular-nums; }
+.vr-dormias small { font-size: 0.76rem; color: var(--laca-sub); }
+
+.vr-camino-resumen { margin: 0; font-size: 0.86rem; color: var(--laca-sub); }
+.vr-camino-resumen strong { color: var(--laca-texto); font-weight: 650; }
+
+.vr-banda-datos { list-style: none; margin: 0; display: grid; align-content: center; gap: 1rem; }
+.vr-banda-datos li { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: start; gap: 0.7rem; }
+.vr-banda-dato-icono { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--vr-c) 12%, transparent); color: var(--vr-c); }
+.vr-banda-dato-icono .icon { width: 17px; height: 17px; }
+.vr-banda-dato-texto { display: grid; gap: 0.05rem; min-width: 0; }
+.vr-banda-dato-texto small { font-size: 0.74rem; font-weight: 600; color: var(--laca-muted); }
+.vr-banda-dato-texto strong { font-family: var(--f-display); font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; color: var(--laca-texto); font-variant-numeric: tabular-nums; }
+.vr-banda-dato-texto > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; font-size: 0.78rem; color: var(--laca-sub); }
+
+/* Tus clientes de WhatsApp */
+.vr-mini-datos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.vr-mini-datos li { display: grid; gap: 0.05rem; padding-inline: 0.9rem; }
+.vr-mini-datos li:first-child { padding-left: 0; }
+.vr-mini-datos li + li { box-shadow: inset 1px 0 0 var(--laca-borde); }
+.vr-mini-datos strong { font-family: var(--f-display); font-size: 1.6rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; color: var(--laca-texto); font-variant-numeric: tabular-nums; }
+.vr-mini-datos li.is-verde strong { color: var(--verde); }
+.vr-mini-datos span { font-size: 0.77rem; color: var(--laca-sub); }
+.vr-clientes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
+.ventas-reporte .vr-cliente {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.45rem 0.55rem;
+  margin-inline: -0.55rem;
+  border-radius: 11px;
+  color: var(--laca-sub);
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+.ventas-reporte .vr-cliente:hover { background: color-mix(in srgb, var(--vr-c) 8%, transparent); }
+.vr-cliente:focus-visible { outline: 2px solid var(--vr-c); outline-offset: -2px; }
+.vr-avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-size: 0.76rem; font-weight: 700; }
+.vr-avatar .icon { width: 16px; height: 16px; }
+.vr-avatar.tono-0 { background: color-mix(in srgb, var(--verde) 16%, transparent); color: var(--verde); }
+.vr-avatar.tono-1 { background: color-mix(in srgb, var(--oro) 16%, transparent); color: var(--oro-claro); }
+.vr-avatar.tono-2 { background: color-mix(in srgb, var(--oro-rosa) 16%, transparent); color: var(--oro-rosa-claro); }
+.vr-cliente-texto { display: grid; min-width: 0; }
+.vr-cliente-texto strong { font-size: 0.87rem; font-weight: 600; color: var(--laca-texto); overflow-wrap: anywhere; }
+.vr-cliente-texto small { font-size: 0.74rem; color: var(--laca-muted); }
+.vr-cliente-monto { font-family: var(--f-display); font-size: 0.95rem; font-weight: 700; color: var(--laca-texto); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vr-chip { display: inline-flex; align-items: center; padding: 0.14rem 0.5rem; border-radius: 999px; font-size: 0.7rem; font-weight: 700; white-space: nowrap; color: var(--laca-sub); background: color-mix(in srgb, var(--laca-texto) 7%, transparent); }
+.vr-chip.is-verde { color: var(--verde); background: color-mix(in srgb, var(--verde) 14%, transparent); }
+
+/* Lo que más vendiste */
+.vr-productos { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
+.vr-productos li { animation: vr-entra 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(0.15s + var(--i, 0) * 0.05s); }
+.vr-producto {
+  width: calc(100% + 1.1rem);
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  align-items: start;
+  gap: 0.6rem;
+  margin-inline: -0.55rem;
+  padding: 0.5rem 0.55rem;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--laca-sub);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.vr-producto:hover { background: color-mix(in srgb, var(--vr-c) 7%, transparent); }
+.vr-producto:focus-visible { outline: 2px solid var(--vr-c); outline-offset: -2px; }
+.vr-producto-rank { padding-top: 0.05rem; font-family: var(--f-display); font-size: 0.95rem; font-weight: 700; color: var(--laca-muted); font-variant-numeric: tabular-nums; }
+.vr-productos li:first-child .vr-producto-rank { color: var(--oro); }
+.vr-producto-cuerpo { display: grid; gap: 0.35rem; min-width: 0; }
+.vr-producto-top { display: flex; align-items: baseline; justify-content: space-between; gap: 0.8rem; }
+.vr-producto-nombre { min-width: 0; font-size: 0.86rem; font-weight: 600; line-height: 1.3; color: var(--laca-texto); }
+.vr-producto-top strong { flex: none; font-family: var(--f-display); font-size: 0.95rem; font-weight: 700; color: var(--laca-texto); font-variant-numeric: tabular-nums; }
+.vr-producto-barra { display: block; height: 7px; border-radius: 999px; background: color-mix(in srgb, var(--laca-texto) 5%, transparent); }
+.vr-producto-barra i {
+  position: relative;
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--oro) 45%, transparent), var(--oro));
+  box-shadow: 0 0 12px -3px color-mix(in srgb, var(--oro) 60%, transparent);
+  transform-origin: left;
+  animation: vr-barra 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(0.2s + var(--i, 0) * 0.05s);
+}
+/* Lo que vendió el bot de ese producto, en verde desde el arranque de la barra. */
+.vr-producto-barra b { position: absolute; inset: 0 auto 0 0; background: var(--verde); }
+.vr-producto-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.6rem; font-size: 0.74rem; color: var(--laca-muted); font-variant-numeric: tabular-nums; }
+.vr-producto-bot { display: inline-flex; align-items: center; gap: 0.25rem; font-weight: 700; color: var(--verde); }
+.vr-producto-bot .icon { width: 12px; height: 12px; }
+
+/* Cuándo te compran: mapa de calor día × hora */
+.vr-seg { display: inline-flex; align-self: flex-start; gap: 2px; padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--laca-texto) 5%, transparent); box-shadow: inset 0 0 0 1px var(--laca-borde); }
+.vr-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.34rem 0.75rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--laca-sub);
+  font: inherit;
+  font-size: 0.79rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.vr-seg button .icon { width: 13px; height: 13px; }
+.vr-seg button:hover:not(.is-activo) { color: var(--laca-texto); }
+.vr-seg button:focus-visible { outline: 2px solid var(--oro); outline-offset: 1px; }
+.vr-seg button.is-activo { background: color-mix(in srgb, var(--oro) 18%, transparent); color: var(--oro-claro); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oro) 38%, transparent); }
+.vr-seg button.is-activo.is-verde { background: color-mix(in srgb, var(--verde) 16%, transparent); color: var(--verde); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--verde) 38%, transparent); }
+.ventas-reporte .card.vr-horarios { gap: 0.9rem; }
+.vr-calor { display: grid; gap: 0.6rem; }
+.vr-calor-grilla { display: grid; grid-template-columns: 1.1rem repeat(24, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.vr-calor.is-grande .vr-calor-grilla { grid-template-columns: 2.2rem repeat(24, minmax(0, 1fr)); gap: 4px; }
+.vr-calor-dia { font-size: 0.68rem; font-weight: 700; color: var(--laca-muted); }
+.vr-calor-grilla i {
+  aspect-ratio: 1;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--vr-c) calc(14% + var(--v) * 86%), var(--laca-panel));
+  transition: outline-color 0.12s ease, filter 0.12s ease;
+  outline: 1.5px solid transparent;
+  outline-offset: 1px;
+}
+.vr-calor-grilla i.is-cero { background: color-mix(in srgb, var(--laca-texto) 4%, transparent); }
+.vr-calor-grilla i.is-alto { box-shadow: 0 0 12px -2px color-mix(in srgb, var(--vr-c) 75%, transparent); }
+.vr-calor-grilla i.is-hover { outline-color: var(--laca-texto); filter: brightness(1.15); }
+.vr-calor-hora { font-size: 0.62rem; color: var(--laca-muted); font-variant-numeric: tabular-nums; }
+.vr-calor-pie { margin: 0; min-height: 1.3em; font-size: 0.82rem; color: var(--laca-sub); }
+.vr-calor-pie strong { color: var(--laca-texto); font-weight: 650; }
+/* Por día de la semana, debajo del mapa */
+.vr-semana { display: grid; gap: 0.55rem; margin-top: auto; padding-top: 0.9rem; border-top: 1px solid var(--laca-borde); }
+.vr-semana-titulo { font-size: 0.78rem; font-weight: 600; color: var(--laca-sub); }
+.vr-semana-dias { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.5rem; }
+.vr-semana-dias li { display: grid; justify-items: center; gap: 0.2rem; min-width: 0; }
+.vr-semana-barra { display: flex; align-items: flex-end; width: 100%; max-width: 46px; height: 64px; border-radius: 8px; background: color-mix(in srgb, var(--laca-texto) 4%, transparent); overflow: hidden; }
+.vr-semana-barra i { width: 100%; border-radius: 8px 8px 0 0; background: linear-gradient(180deg, color-mix(in srgb, var(--vr-c) 70%, transparent), color-mix(in srgb, var(--vr-c) 30%, transparent)); transform-origin: bottom; animation: vr-sube 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.vr-semana-dias li.is-top .vr-semana-barra i { background: linear-gradient(180deg, var(--vr-c), color-mix(in srgb, var(--vr-c) 55%, transparent)); box-shadow: 0 0 16px -4px color-mix(in srgb, var(--vr-c) 80%, transparent); }
+.vr-semana-dias strong { font-size: 0.78rem; font-weight: 700; color: var(--laca-texto); font-variant-numeric: tabular-nums; }
+.vr-semana-dias li.is-top strong { color: var(--vr-c); }
+.vr-semana-dias small { font-size: 0.68rem; color: var(--laca-muted); }
+
+/* Modales nuevos (productos, horarios, clientes, día por día) */
+.vr-det-orden { margin-bottom: 0.8rem; }
+.vr-det-rank { font-family: var(--f-display); font-weight: 700; color: var(--laca-muted); font-variant-numeric: tabular-nums; }
+.vr-det-grilla tbody tr:first-child .vr-det-rank { color: var(--oro); }
+.vr-det-grilla .vr-det-producto { display: block; font-weight: 600; color: var(--laca-texto); white-space: normal; }
+.vr-det-bot { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 650; color: var(--verde); white-space: nowrap; }
+.vr-det-bot .icon { width: 13px; height: 13px; }
+.vr-det-mejor { color: var(--laca-texto); font-weight: 600; }
+.vr-det-mejor small { margin-left: 0.4rem; padding: 0.08rem 0.42rem; border-radius: 999px; font-size: 0.66rem; font-weight: 800; color: var(--oro-claro); background: var(--oro-velo); }
+.vr-det-numeros td { font-variant-numeric: tabular-nums; }
+.vr-det-grilla.vr-det-numeros th { white-space: normal; }
+.modal .vr-det-tabla tfoot td {
+  padding: 0.85rem 1.3rem;
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  font-weight: 700;
+  color: var(--laca-texto);
+  background: color-mix(in srgb, var(--laca-texto) 5%, var(--laca-panel));
+  box-shadow: 0 -1px 0 var(--laca-borde-fuerte);
+}
+.vr-horarios-modal { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 1.6rem; margin-top: 1rem; overflow: auto; }
+.vr-horarios-modal.is-verde { --vr-c: var(--verde); }
+.vr-horarios-modal.is-oro { --vr-c: var(--oro); }
+.vr-horarios-modal h4 { margin: 0 0 0.7rem; font-size: 0.86rem; font-weight: 700; color: var(--laca-texto); }
+.vr-horarios-sumas { display: grid; align-content: start; gap: 1.4rem; min-width: 0; }
+.vr-barras-dias { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
+.vr-barras-dias li { display: grid; grid-template-columns: 5.4rem minmax(0, 1fr) 2.6rem 2.6rem; align-items: center; gap: 0.6rem; font-size: 0.8rem; color: var(--laca-sub); }
+.vr-barras-dias strong { text-align: right; color: var(--laca-texto); font-variant-numeric: tabular-nums; }
+.vr-barras-dias small { text-align: right; font-weight: 700; color: var(--vr-c); font-variant-numeric: tabular-nums; }
+.vr-barra-h { display: block; height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--laca-texto) 5%, transparent); overflow: hidden; }
+.vr-barra-h i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--vr-c) 45%, transparent), var(--vr-c)); transform-origin: left; animation: vr-barra 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.vr-barras-horas { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; height: 96px; align-items: end; }
+.vr-barras-horas span { display: flex; align-items: flex-end; height: 100%; }
+.vr-barras-horas i { width: 100%; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--vr-c) 45%, transparent); }
+.vr-barras-horas span.is-pico i { background: var(--vr-c); box-shadow: 0 0 12px -2px color-mix(in srgb, var(--vr-c) 80%, transparent); }
+.vr-barras-horas-eje { display: flex; justify-content: space-between; margin-top: 0.3rem; font-size: 0.66rem; color: var(--laca-muted); }
+.vr-horarios-claves { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 0.55rem; font-size: 0.83rem; line-height: 1.45; color: var(--laca-sub); }
+.vr-horarios-claves li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 0.55rem; }
+.vr-horarios-claves .icon { width: 16px; height: 16px; margin-top: 0.1rem; color: var(--vr-c); }
+.vr-horarios-claves strong { color: var(--laca-texto); font-weight: 650; }
+
+/* ── Ventas: paleta (jade y nácar en vez de verde y celeste) ── */
+/* El bot y lo ya cobrado o entregado van en jade; lo que está a mitad de camino
+   (por cobrar, recuperado, por despachar) en nácar. El oro sigue siendo la plata y
+   el bermellón, los problemas. Solo dentro de Ventas y sus modales. */
+:is(.ventas-reporte, .vr-modal) { --verde: var(--jade); --celeste: var(--plata); --canal-bot: var(--jade); }
+:is(.ventas-reporte, .vr-modal) .is-rosa, .vr-modal.is-rosa { --vr-c: var(--oro-rosa); }
+.vr-kpi.is-rosa { --vr-c: var(--oro-rosa); }
+.vr-kpi.is-rosa .vr-kpi-valor, .vr-card.is-rosa .vr-monto { color: var(--oro-rosa); }
+.vr-t-rosa { --canal-c: var(--oro-rosa); }
+.vr-chip.is-rosa { color: var(--oro-rosa-claro); background: color-mix(in srgb, var(--oro-rosa) 16%, transparent); }
+/* Los montos grandes en metal: un brillo suave de arriba a abajo. */
+.vr-kpi.is-verde .vr-kpi-valor, .vr-card.is-verde .vr-monto { background: linear-gradient(180deg, var(--jade-claro), var(--jade) 70%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.vr-kpi.is-rosa .vr-kpi-valor, .vr-card.is-rosa .vr-monto { background: linear-gradient(180deg, var(--oro-rosa-claro), var(--oro-rosa) 70%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.vr-card.is-celeste .vr-monto {
+  background:
+    linear-gradient(105deg, transparent 40%, color-mix(in srgb, #fff 85%, transparent) 50%, transparent 60%) -150% 0 / 250% 100% no-repeat,
+    linear-gradient(180deg, var(--plata-clara) 0%, var(--plata) 45%, var(--plata-honda) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--plata) 22%, transparent));
+  animation: vr-plata-brillo 6s ease-in-out 1.2s infinite;
+}
+@keyframes vr-plata-brillo { 0%, 60% { background-position: -150% 0, 0 0; } 85%, 100% { background-position: 250% 0, 0 0; } }
+@media (prefers-reduced-motion: reduce) { .vr-card.is-celeste .vr-monto { animation: none; } }
+
+/* El flujo del bot: una cinta que se angosta de la charla al pago */
+.vr-flujo {
+  --alto-cinta: 70px;
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+}
+.vr-flujo-cinta {
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: var(--alto-cinta);
+  overflow: visible;
+  filter: drop-shadow(0 12px 22px color-mix(in srgb, var(--oro) 16%, transparent));
+  clip-path: inset(-20px 100% -20px 0);
+  animation: vr-flujo-abre 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s forwards;
+}
+@keyframes vr-flujo-abre { to { clip-path: inset(-20px 0 -20px 0); } }
+.vr-flujo li {
+  --c: color-mix(in oklab, var(--jade) calc(var(--p, 0) * 100%), var(--oro));
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  animation: vr-entra 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(0.15s + var(--i, 0) * 0.12s);
+}
+/* Cada paso es su columna entera, cinta incluida: se ilumina al pasar el mouse. */
+.ventas-reporte .vr-flujo-paso {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
+  padding: 0.35rem 0.95rem calc(var(--alto-cinta) + 0.6rem);
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--laca-sub);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.ventas-reporte .vr-flujo-paso:disabled { cursor: default; }
+.ventas-reporte .vr-flujo-paso:not(:disabled):hover { background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 13%, transparent), transparent); }
+.vr-flujo-valor, .vr-flujo-label { transition: color 0.2s ease, text-shadow 0.2s ease, translate 0.2s ease; }
+.vr-flujo-paso:not(:disabled):hover .vr-flujo-valor { translate: 0 -2px; color: color-mix(in oklab, var(--c) 85%, #fff); text-shadow: 0 0 20px color-mix(in srgb, var(--c) 55%, transparent); }
+.vr-flujo-paso:not(:disabled):hover .vr-flujo-label { color: var(--laca-texto); }
+.vr-flujo-paso:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+.vr-flujo-valor {
+  font-family: var(--f-display);
+  font-size: 2.1rem;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+  color: color-mix(in oklab, var(--c) 55%, var(--laca-texto));
+  font-variant-numeric: tabular-nums;
+}
+.vr-flujo-label { font-size: 0.82rem; font-weight: 600; line-height: 1.3; }
+.vr-flujo li.is-final .vr-flujo-valor { color: var(--jade); text-shadow: 0 0 22px color-mix(in srgb, var(--jade) 45%, transparent); }
+.vr-flujo li.is-final .vr-flujo-label { color: var(--laca-texto); }
+/* Lo que pasa de un paso al otro, montado sobre la curva de la cinta. */
+.vr-flujo-tasa {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  bottom: calc(var(--alto-cinta) / 2);
+  translate: -50% 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.2rem 0.55rem 0.2rem 0.35rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+  background: color-mix(in srgb, var(--c) 14%, var(--laca));
+  box-shadow: 0 6px 16px -6px var(--laca), 0 0 0 3px color-mix(in srgb, var(--laca) 55%, transparent);
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--laca-texto);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.vr-flujo-tasa .icon { width: 13px; height: 13px; color: var(--c); }
+
+/* Tiendas: números, curva y de dónde vinieron */
+.vr-tienda-cuerpo { display: grid; gap: 1.3rem; }
+.vr-tienda-cuerpo > * { min-width: 0; }
+.vr-tienda-rotulo { display: block; margin-bottom: 0.55rem; font-size: 0.74rem; font-weight: 650; letter-spacing: 0.01em; color: var(--laca-muted); }
+.vr-tienda-numeros { display: grid; align-content: start; gap: 1.2rem; }
+.vr-tienda-estrellas ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
+.vr-tienda-estrellas button {
+  width: calc(100% + 1rem);
+  margin: 0 -0.5rem;
+  display: grid;
+  grid-template-columns: 1.3rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.38rem 0.5rem;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--laca-sub);
+  font: inherit;
+  font-size: 0.83rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.vr-tienda-estrellas button:hover { background: color-mix(in srgb, var(--vr-c) 8%, transparent); }
+.vr-tienda-estrellas button:focus-visible { outline: 2px solid var(--vr-c); outline-offset: 1px; }
+.vr-tienda-puesto { font-family: var(--f-display); font-weight: 700; color: var(--laca-muted); }
+.vr-tienda-estrellas li:first-child .vr-tienda-puesto { color: var(--oro); }
+.vr-tienda-producto { color: var(--laca-texto); font-weight: 600; overflow-wrap: anywhere; }
+.vr-tienda-estrellas strong { font-family: var(--f-display); font-size: 0.85rem; font-weight: 700; color: var(--laca-texto); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vr-tienda-origen { display: grid; align-content: start; }
+.vr-tienda-frase {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 0.55rem;
+  margin: 1rem 0 0;
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--jade) 10%, transparent), color-mix(in srgb, var(--jade) 2%, transparent));
+  border: 1px solid color-mix(in srgb, var(--jade) 22%, transparent);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--laca-sub);
+}
+.vr-tienda-frase .icon { width: 16px; height: 16px; margin-top: 0.1rem; color: var(--jade); }
+.vr-tienda-frase strong { color: var(--laca-texto); font-weight: 650; }
+.vr-tienda-curva { display: grid; align-content: space-between; gap: 1.3rem; }
+.vr-tienda-estados ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; }
+.vr-tienda-estados li.is-rojo { --vr-c: var(--rosado); }
+.vr-tienda-estados button {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--vr-c) 22%, transparent);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--vr-c) 10%, transparent), transparent 80%);
+  color: var(--laca-sub);
+  font: inherit;
+  font-size: 0.78rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, translate 0.18s ease;
+}
+.vr-tienda-estados button:hover:not(:disabled) { translate: 0 -2px; border-color: color-mix(in srgb, var(--vr-c) 50%, transparent); }
+.vr-tienda-estados button:disabled { cursor: default; opacity: 0.55; }
+.vr-tienda-estados button:focus-visible { outline: 2px solid var(--vr-c); outline-offset: 2px; }
+.vr-tienda-estados strong { font-family: var(--f-display); font-size: 1.45rem; font-weight: 700; line-height: 1.1; color: var(--vr-c); font-variant-numeric: tabular-nums; }
+.vr-tienda-estados small { font-size: 0.72rem; font-weight: 700; color: var(--laca-muted); font-variant-numeric: tabular-nums; }
+/* Una sola tienda: las tres zonas lado a lado, con filetes que se apagan. */
+.vr-fila-tiendas.is-una .vr-tienda-cuerpo {
+  grid-template-columns: minmax(250px, 0.85fr);
+  grid-auto-columns: minmax(0, 1.25fr);
+  grid-auto-flow: column;
+  gap: 0;
+}
+.vr-fila-tiendas.is-una .vr-tienda-cuerpo > * + *,
+.vr-envios-ultimos {
+  position: relative;
+  margin-left: 1.6rem;
+  padding-left: 1.6rem;
+}
+.vr-fila-tiendas.is-una .vr-tienda-cuerpo > * + *::before,
+.vr-envios-ultimos::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, var(--laca-borde-fuerte) 20%, var(--laca-borde-fuerte) 80%, transparent);
+}
+
+/* Envíos: el riel y los últimos movimientos */
+.vr-envios-cuerpo { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr); }
+.vr-envios-cuerpo.is-solo { grid-template-columns: minmax(0, 1fr); }
+.vr-envios-riel-caja { display: grid; align-content: center; gap: 1.6rem; min-width: 0; }
+.vr-envios-frase { margin: 0; font-size: 0.95rem; color: var(--laca-sub); }
+.vr-envios-frase strong { font-family: var(--f-display); font-weight: 700; color: var(--laca-texto); }
+.vr-riel { --hasta: 0; position: relative; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* La vía (apagada) y el tramo ya recorrido, que se enciende hasta la última parada con envíos. */
+.vr-riel::before,
+.vr-riel::after {
+  content: '';
+  position: absolute;
+  top: 27px;
+  left: calc(100% / 6);
+  height: 4px;
+  border-radius: 999px;
+}
+.vr-riel::before { right: calc(100% / 6); background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--laca-texto) 14%, transparent) 0 8px, transparent 8px 14px); }
+.vr-riel::after {
+  width: calc((100% - 100% / 3) * var(--hasta));
+  background: linear-gradient(90deg, var(--plata), var(--oro) 55%, var(--jade));
+  box-shadow: 0 0 14px -2px color-mix(in srgb, var(--oro) 60%, transparent);
+  transform-origin: left;
+  animation: vr-barra 1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both;
+}
+.vr-riel li { position: relative; z-index: 1; min-width: 0; }
+.vr-riel button {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 0.2rem;
+  padding: 0 0.4rem 0.5rem;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--laca-sub);
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: center;
+  cursor: pointer;
+}
+.vr-riel button:disabled { cursor: default; }
+.vr-riel button:focus-visible { outline: 2px solid var(--vr-c); outline-offset: 2px; }
+.vr-riel-nodo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  margin-bottom: 0.45rem;
+  border-radius: 50%;
+  border: 1px solid var(--laca-borde-fuerte);
+  background: var(--laca-panel);
+  color: var(--laca-muted);
+  transition: translate 0.2s ease, box-shadow 0.2s ease;
+}
+.vr-riel-nodo .icon { width: 22px; height: 22px; }
+.vr-riel li.is-con .vr-riel-nodo {
+  border-color: color-mix(in srgb, var(--vr-c) 55%, transparent);
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--vr-c) 30%, var(--laca-panel)), var(--laca-panel) 75%);
+  color: var(--vr-c);
+  box-shadow: 0 0 0 5px var(--laca-panel), 0 10px 26px -8px color-mix(in srgb, var(--vr-c) 70%, transparent);
+}
+/* Donde hay paquetes, un pulso suave alrededor de la parada. */
+.vr-riel li.is-con:not(.is-verde) .vr-riel-nodo::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 1px solid var(--vr-c);
+  animation: vr-riel-pulso 2.4s ease-out infinite;
+}
+@keyframes vr-riel-pulso { from { opacity: 0.7; scale: 1; } to { opacity: 0; scale: 1.45; } }
+.vr-riel button:hover:not(:disabled) .vr-riel-nodo { translate: 0 -2px; }
+.vr-riel strong { font-family: var(--f-display); font-size: 1.75rem; font-weight: 700; line-height: 1.05; color: var(--laca-texto); font-variant-numeric: tabular-nums; }
+.vr-riel li:not(.is-con) strong { color: var(--laca-muted); }
+.vr-envios-ultimos { min-width: 0; }
+.vr-envios-ultimos ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.vr-envios-ultimos li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 0.7rem; padding: 0.6rem 0; }
+.vr-envios-ultimos li + li { border-top: 1px solid var(--laca-borde); }
+.vr-envio-texto { display: grid; min-width: 0; }
+.vr-envio-texto strong { font-size: 0.87rem; font-weight: 600; color: var(--laca-texto); overflow-wrap: anywhere; }
+.vr-envio-texto small { font-size: 0.74rem; color: var(--laca-muted); overflow-wrap: anywhere; }
+.vr-envio-estado { display: grid; justify-items: end; gap: 0.2rem; }
+.vr-envio-estado small { font-size: 0.7rem; color: var(--laca-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vr-chip.is-celeste { color: var(--celeste); background: color-mix(in srgb, var(--celeste) 14%, transparent); }
+.vr-chip.is-oro { color: var(--oro-claro); background: var(--oro-velo); }
+.vr-chip.is-rojo { color: var(--rosado); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-flujo-cinta { animation: none; clip-path: none; }
+  .vr-flujo li, .vr-riel::after, .vr-riel li .vr-riel-nodo::after { animation: none; }
+}
+
+/* Carritos: cada carrito es un punto (los recuperados brillan en oro rosa) */
+.vr-rescate { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: center; gap: 1.6rem; }
+.vr-rescate-dona { position: relative; width: 190px; height: 190px; }
+.vr-rescate-dona svg { width: 100%; height: 100%; overflow: visible; }
+.vr-dona-pista { fill: none; stroke: color-mix(in srgb, var(--laca-texto) 4%, transparent); stroke-width: 30; }
+.vr-dona-arco {
+  fill: none;
+  stroke-width: 20;
+  stroke-linecap: butt;
+  cursor: pointer;
+  transition: stroke-width 0.2s ease, opacity 0.2s ease, filter 0.2s ease;
+  animation: vr-dona-dibuja 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(0.15s + var(--i, 0) * 0.18s);
+}
+@keyframes vr-dona-dibuja { from { stroke-dasharray: 0 100; } }
+.vr-dona-arco.is-rec { stroke: url(#vr-rosa-metal); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--oro-rosa) 55%, transparent)); }
+.vr-dona-arco.is-link { stroke: color-mix(in srgb, var(--plata) 62%, var(--laca-panel)); }
+.vr-dona-arco.is-sin { stroke: color-mix(in srgb, var(--laca-texto) 16%, var(--laca-panel)); }
+.vr-rescate-dona.con-activa .vr-dona-arco:not(.is-activa) { opacity: 0.35; }
+.vr-dona-arco.is-activa { stroke-width: 24; }
+.vr-rescate-centro { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.05rem; text-align: center; pointer-events: none; }
+.vr-rescate-centro strong { font-family: var(--f-display); font-size: 2.1rem; font-weight: 700; line-height: 1; letter-spacing: -0.03em; color: var(--laca-texto); font-variant-numeric: tabular-nums; }
+.vr-rescate-centro strong.is-rec { background: linear-gradient(180deg, var(--oro-rosa-claro), var(--oro-rosa) 75%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.vr-rescate-centro span { font-size: 0.78rem; font-weight: 600; color: var(--laca-sub); max-width: 120px; line-height: 1.3; }
+.vr-rescate-centro small { font-size: 0.7rem; color: var(--laca-muted); }
+.vr-rescate-leyenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.1rem; }
+.vr-rescate-leyenda button {
+  width: calc(100% + 1rem);
+  margin: 0 -0.5rem;
+  display: grid;
+  grid-template-columns: 11px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.42rem 0.5rem;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--laca-sub);
+  font: inherit;
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.vr-rescate-leyenda li.is-activa button, .vr-rescate-leyenda button:hover:not(:disabled) { background: color-mix(in srgb, var(--oro-rosa) 8%, transparent); }
+.vr-rescate-leyenda button:disabled { cursor: default; opacity: 0.55; }
+.vr-rescate-leyenda button:focus-visible { outline: 2px solid var(--oro-rosa); outline-offset: 1px; }
+.vr-rescate-leyenda i { width: 11px; height: 11px; border-radius: 50%; background: color-mix(in srgb, var(--laca-texto) 12%, transparent); }
+.vr-rescate-leyenda .is-link i { background: color-mix(in srgb, var(--plata) 62%, var(--laca-panel)); }
+.vr-rescate-leyenda .is-rec i { background: var(--oro-rosa); box-shadow: 0 0 8px color-mix(in srgb, var(--oro-rosa) 70%, transparent); }
+.vr-rescate-leyenda strong { font-family: var(--f-display); font-weight: 700; color: var(--laca-texto); font-variant-numeric: tabular-nums; }
+.vr-rescate-leyenda .is-rec strong { color: var(--oro-rosa); }
+.vr-rescate-leyenda b { font-family: var(--f-display); font-weight: 700; color: var(--oro-rosa-claro); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Fichitas de Carritos: lo que espera y lo que se compró solo */
+.vr-fichitas { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.7rem; }
+.vr-fichita {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px auto minmax(0, 1fr);
+  grid-template-areas: 'icono numero texto' 'icono bajada bajada';
+  align-items: center;
+  column-gap: 0.6rem;
+  row-gap: 0.05rem;
+  padding: 0.8rem 2.2rem 0.8rem 0.85rem;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--vr-c) 20%, var(--laca-borde));
+  background:
+    radial-gradient(160px 90px at 0% 0%, color-mix(in srgb, var(--vr-c) 12%, transparent), transparent 75%),
+    color-mix(in srgb, var(--laca-texto) 2%, transparent);
+  color: var(--laca-sub);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s ease, translate 0.18s ease, box-shadow 0.18s ease;
+}
+.vr-fichita:hover { translate: 0 -2px; border-color: color-mix(in srgb, var(--vr-c) 48%, transparent); box-shadow: 0 16px 30px -20px color-mix(in srgb, var(--vr-c) 60%, transparent); }
+.vr-fichita:focus-visible { outline: 2px solid var(--vr-c); outline-offset: 2px; }
+.vr-fichita-icono { grid-area: icono; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: color-mix(in srgb, var(--vr-c) 15%, transparent); color: var(--vr-c); }
+.vr-fichita-icono .icon { width: 18px; height: 18px; }
+.vr-fichita > strong { grid-area: numero; font-family: var(--f-display); font-size: 1.45rem; font-weight: 700; line-height: 1.1; color: var(--vr-c); font-variant-numeric: tabular-nums; }
+.vr-fichita > span:not(.vr-fichita-icono) { grid-area: texto; font-size: 0.86rem; font-weight: 600; color: var(--laca-texto); }
+.vr-fichita > small { grid-area: bajada; font-size: 0.74rem; color: var(--laca-muted); }
+.vr-fichita-flecha { position: absolute; right: 0.85rem; top: 50%; width: 15px; height: 15px; translate: -4px -50%; color: var(--vr-c); opacity: 0; transition: opacity 0.18s ease, translate 0.18s ease; }
+.vr-fichita:hover .vr-fichita-flecha { opacity: 1; translate: 0 -50%; }
+
+/* Tus clientes de WhatsApp */
+.vr-clientes-pulso { display: flex; align-items: center; gap: 0.9rem; }
+.vr-clientes-pulso p { margin: 0; font-size: 0.86rem; line-height: 1.45; color: var(--laca-sub); }
+.vr-clientes-pulso strong { color: var(--laca-texto); font-weight: 650; }
+.vr-clientes-pulso b { font-weight: 650; }
+.vr-clientes-pulso b.is-nuevas { color: var(--oro-claro); }
+.vr-clientes-pulso b.is-volvieron { color: var(--jade); }
+.vr-caras { flex: none; display: flex; }
+.vr-caras .vr-avatar { width: 32px; height: 32px; font-size: 0.7rem; box-shadow: 0 0 0 2px var(--laca-panel); background-color: var(--laca-panel); }
+.vr-caras .vr-avatar + .vr-avatar { margin-left: -9px; }
+.vr-caras-mas { color: var(--laca-sub); background: color-mix(in srgb, var(--laca-texto) 10%, var(--laca-panel)) !important; }
+/* El mejor cliente: anillo de los tres metales que gira despacio. */
+.ventas-reporte .vr-cliente-mejor {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.85rem 1rem;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--oro) 26%, transparent);
+  background:
+    radial-gradient(260px 120px at 0% 50%, color-mix(in srgb, var(--oro) 12%, transparent), transparent 70%),
+    linear-gradient(120deg, color-mix(in srgb, var(--oro) 7%, transparent), color-mix(in srgb, var(--jade) 5%, transparent));
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.18s ease, translate 0.18s ease;
+}
+.ventas-reporte .vr-cliente-mejor:hover { translate: 0 -2px; border-color: color-mix(in srgb, var(--oro) 50%, transparent); }
+.vr-anillo { position: relative; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; }
+.vr-anillo::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 2px;
+  background: conic-gradient(from 0deg, var(--oro-claro), var(--oro), var(--oro-rosa), var(--jade), var(--oro-claro));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: vr-gira 9s linear infinite;
+}
+@keyframes vr-gira { to { rotate: 360deg; } }
+.vr-anillo .vr-avatar { width: 42px; height: 42px; font-size: 0.85rem; }
+.vr-cliente-mejor .vr-cliente-texto small { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.02em; color: var(--oro); }
+.vr-cliente-mejor .vr-cliente-texto small .icon { width: 12px; height: 12px; }
+.vr-cliente-mejor .vr-cliente-texto strong { font-size: 1rem; }
+.vr-cliente-mejor .vr-cliente-texto > span { font-size: 0.75rem; color: var(--laca-muted); }
+.vr-cliente-mejor-monto { display: grid; justify-items: end; gap: 0.3rem; }
+.vr-cliente-mejor-monto strong {
+  font-family: var(--f-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  background: linear-gradient(180deg, var(--oro-claro), var(--oro) 75%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* El resto: una barra tenue detrás de cada fila, del largo de lo que gastó. */
+.vr-clientes-card .vr-clientes li { position: relative; animation: vr-entra 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(0.2s + var(--i, 0) * 0.06s); }
+.vr-clientes-card .vr-clientes li::before {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  left: 44px;
+  bottom: 0;
+  width: calc((100% - 44px) * var(--w-n, 1));
+  max-width: calc(100% - 44px);
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--jade) 70%, transparent), color-mix(in srgb, var(--jade) 15%, transparent));
+  transform-origin: left;
+  animation: vr-barra 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(0.3s + var(--i, 0) * 0.06s);
+  pointer-events: none;
+}
+.vr-clientes-card .vr-cliente { position: relative; z-index: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .vr-dona-arco, .vr-anillo::before, .vr-clientes-card .vr-clientes li { animation: none; }
+  .vr-kpi.is-hero:hover::after { transition: none; }
+}
+
+@media (max-width: 1280px) {
+  .vr-fila-tiendas.is-una .vr-tienda-cuerpo { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; gap: 1.4rem 0; }
+  .vr-fila-tiendas.is-una .vr-tienda-cuerpo > :nth-child(3) { grid-column: 1 / -1; margin-left: 0; padding: 1.2rem 0 0; }
+  .vr-fila-tiendas.is-una .vr-tienda-cuerpo > :nth-child(3)::before { top: 0; bottom: auto; right: 0; width: auto; height: 1px; background: linear-gradient(90deg, transparent, var(--laca-borde-fuerte) 20%, var(--laca-borde-fuerte) 80%, transparent); }
+  .vr-banda-cuerpo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'monto datos' 'camino camino'; row-gap: 1.4rem; }
+  .vr-camino { padding: 1.3rem 0 0; }
+  .vr-camino::before { top: 0; bottom: auto; left: 0; right: 0; width: auto; height: 1px; background: linear-gradient(90deg, transparent, var(--laca-borde-fuerte) 25%, var(--laca-borde-fuerte) 75%, transparent); }
+}
+@media (max-width: 1100px) {
+  .vr-columna { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); grid-template-rows: none; }
+  .vr-fila-productos { grid-template-columns: minmax(0, 1fr); }
+  .vr-horarios-modal { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .modal .vr-det-tabla tfoot td { position: static; display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 0.6rem; padding: 0.3rem 0.8rem; box-shadow: none; }
+  .modal .vr-det-tabla tfoot td::before { content: attr(data-label); font-size: 0.72rem; font-weight: 600; color: var(--laca-muted); }
+  .vr-det-grilla tfoot, .vr-det-grilla tfoot tr { display: block; }
+  .ventas-reporte .card.vr-banda { padding: 1rem; }
+  .vr-banda-cuerpo { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'monto' 'camino' 'datos'; }
+  .vr-banda-monto { padding-right: 0; }
+  .vr-banda .vr-monto { font-size: 2.4rem; }
+  .vr-banda-datos { padding: 1.2rem 0 0; }
+  .vr-banda-datos::before { top: 0; bottom: auto; left: 0; right: 0; width: auto; height: 1px; background: linear-gradient(90deg, transparent, var(--laca-borde-fuerte) 25%, var(--laca-borde-fuerte) 75%, transparent); }
+  .vr-mini-datos strong { font-size: 1.3rem; }
+  .vr-flujo { --alto-cinta: 54px; }
+  .vr-rescate { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 1rem; }
+  .vr-rescate-leyenda { width: 100%; }
+  .ventas-reporte .vr-cliente-mejor { grid-template-columns: auto minmax(0, 1fr); padding: 0.75rem 0.85rem; }
+  .vr-cliente-mejor-monto { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding-top: 0.55rem; border-top: 1px solid var(--laca-borde); }
+  .vr-clientes-pulso { align-items: flex-start; }
+  .ventas-reporte .vr-flujo-paso { padding-inline: 0.35rem; }
+  .vr-flujo-valor { font-size: 1.45rem; }
+  .vr-flujo-label { font-size: 0.74rem; }
+  .vr-flujo-tasa { padding: 0.12rem 0.4rem 0.12rem 0.2rem; font-size: 0.66rem; }
+  .vr-flujo-tasa .icon { display: none; }
+  .vr-fila-tiendas.is-una .vr-tienda-cuerpo { grid-template-columns: minmax(0, 1fr); }
+  .vr-fila-tiendas.is-una .vr-tienda-cuerpo > * + * { grid-column: auto; margin-left: 0; padding: 1.2rem 0 0; }
+  .vr-fila-tiendas.is-una .vr-tienda-cuerpo > * + *::before { top: 0; bottom: auto; right: 0; width: auto; height: 1px; background: linear-gradient(90deg, transparent, var(--laca-borde-fuerte) 20%, var(--laca-borde-fuerte) 80%, transparent); }
+  .vr-tienda-estados ul { gap: 0.4rem; }
+  .vr-tienda-estados button { padding: 0.55rem 0.6rem; }
+  .vr-tienda-estados strong { font-size: 1.2rem; }
+  .vr-envios-cuerpo { grid-template-columns: minmax(0, 1fr); row-gap: 1.3rem; }
+  .vr-envios-ultimos { margin-left: 0; padding: 1.2rem 0 0; }
+  .vr-envios-ultimos::before { top: 0; bottom: auto; right: 0; width: auto; height: 1px; background: linear-gradient(90deg, transparent, var(--laca-borde-fuerte) 20%, var(--laca-borde-fuerte) 80%, transparent); }
+  .vr-riel-nodo { width: 48px; height: 48px; }
+  .vr-riel::before, .vr-riel::after { top: 22px; }
+  .vr-riel strong { font-size: 1.4rem; }
+  .vr-mini-datos li { padding-inline: 0.6rem; }
+  .vr-cliente { grid-template-columns: 30px minmax(0, 1fr) auto; }
+  .vr-cliente .vr-chip { display: none; }
+  .vr-calor-grilla { gap: 2px; }
+  .vr-calor-grilla i { border-radius: 2px; }
+  .vr-barras-dias li { grid-template-columns: 4.6rem minmax(0, 1fr) 2.2rem 2.4rem; }
+}

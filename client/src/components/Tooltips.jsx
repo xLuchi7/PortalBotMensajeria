@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { zoom } from '../lib/escala.js';
 
 // Tooltips de laca para todo el portal: reemplaza el cartelito nativo de `title`
 // (y muestra los `data-ayuda` de las tarjetas). Flota sobre la página con
@@ -7,13 +8,14 @@ import { createPortal } from 'react-dom';
 // Al pasar el mouse por un elemento con `title`, el texto pasa a `data-ayuda` (para
 // que no salga también el del navegador); si el elemento no tenía nombre
 // accesible, queda como aria-label. `data-ayuda-pie` suma una segunda línea.
-// Adentro de un <dialog> se deja el nativo: el modal va en la capa superior y
-// taparía al tooltip. Solo con mouse (en el celular no hay hover).
+// Adentro de un <dialog> (modales) el tooltip se dibuja dentro del dialog: el modal
+// va en la capa superior y, desde el body, lo taparía. Solo con mouse (en el
+// celular no hay hover).
 
 const SELECTOR = '[title], [data-ayuda]';
 
 export default function Tooltips() {
-  const [tip, setTip] = useState(null); // { texto, pie, x, y, abajo }
+  const [tip, setTip] = useState(null); // { texto, pie, x, y, abajo, en }
   const actual = useRef(null);
   const espera = useRef(null);
   const caja = useRef(null);
@@ -30,9 +32,19 @@ export default function Tooltips() {
     const mostrar = (el) => {
       const texto = el.getAttribute('data-ayuda');
       if (!texto || !el.isConnected) return;
+      // Medidas en píxeles de pantalla; el tooltip se ubica en los del diseño (ver lib/escala.js).
+      const z = zoom();
       const r = el.getBoundingClientRect();
-      const abajo = r.top < 110;
-      setTip({ texto, pie: el.getAttribute('data-ayuda-pie'), x: r.left + r.width / 2, y: abajo ? r.bottom + 10 : r.top - 10, abajo });
+      const abajo = r.top / z < 110;
+      // En un modal va adentro del dialog; si el dialog transforma (animación), el
+      // position: fixed se mide desde él y no desde la pantalla.
+      const dlg = el.closest('dialog');
+      let dx = 0, dy = 0;
+      if (dlg && getComputedStyle(dlg).transform !== 'none') {
+        const d = dlg.getBoundingClientRect();
+        dx = d.left / z; dy = d.top / z;
+      }
+      setTip({ texto, pie: el.getAttribute('data-ayuda-pie'), x: (r.left + r.width / 2) / z - dx, y: (abajo ? r.bottom / z + 10 : r.top / z - 10) - dy, abajo, en: dlg || null });
     };
     const ocultar = () => {
       clearTimeout(espera.current);
@@ -41,7 +53,7 @@ export default function Tooltips() {
     };
     const buscar = (target) => {
       const el = target?.closest?.(SELECTOR);
-      if (!el || el.closest('dialog') || el.closest('.tooltip-ryu')) return null;
+      if (!el || el.closest('.tooltip-ryu')) return null;
       return el;
     };
     const sobre = (e) => {
@@ -89,11 +101,12 @@ export default function Tooltips() {
   // Que no se salga de la pantalla por los costados.
   useLayoutEffect(() => {
     if (!tip || !caja.current) { setDesvio(0); return; }
-    const r = caja.current.getBoundingClientRect();
+    const ancho = caja.current.offsetWidth;
+    const pantalla = window.innerWidth / zoom();
     const margen = 10;
-    const izq = tip.x - r.width / 2;
-    const der = tip.x + r.width / 2;
-    setDesvio(izq < margen ? margen - izq : der > window.innerWidth - margen ? window.innerWidth - margen - der : 0);
+    const izq = tip.x - ancho / 2;
+    const der = tip.x + ancho / 2;
+    setDesvio(izq < margen ? margen - izq : der > pantalla - margen ? pantalla - margen - der : 0);
   }, [tip]);
 
   if (!tip) return null;
@@ -103,6 +116,6 @@ export default function Tooltips() {
       {tip.texto}
       {tip.pie && <small>{tip.pie}</small>}
     </div>,
-    document.body,
+    tip.en?.isConnected ? tip.en : document.body,
   );
 }

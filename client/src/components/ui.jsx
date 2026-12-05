@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Icon from './Icon.jsx';
+import Modal from './Modal.jsx';
 import { numero } from '../lib/format.js';
 
 // Piezas chicas que se repiten en todas las páginas.
@@ -18,18 +19,45 @@ export function paginaDe(params) {
 
 // Encabezado de cada pantalla: el sello con el ícono de la sección (el mismo
 // del menú), el título y la bajada, con la estela de oro abajo. `icono` va siempre.
-export function PageHead({ titulo, sub, icono, className = '', children }) {
+// `ayuda` ({ titulo, contenido }): un botón al lado de la bajada que abre la
+// explicación en un modal chico (en vez del desplegable de PageHelp).
+export function PageHead({ titulo, sub, icono, ayuda, className = '', children }) {
   return (
     <div className={`page-head ${className}`}>
       <div className="page-head-titulo">
         {icono && <span className="page-sello" aria-hidden="true"><Icon name={icono} /></span>}
         <div>
           <h1>{titulo}</h1>
-          {sub && <p className="page-sub">{sub}</p>}
+          {(sub || ayuda) && (
+            <div className="page-sub-fila">
+              {sub && <p className="page-sub">{sub}</p>}
+              {ayuda && <AyudaBoton titulo={ayuda.titulo}>{ayuda.contenido}</AyudaBoton>}
+            </div>
+          )}
         </div>
       </div>
       {children && <div className="page-actions">{children}</div>}
     </div>
+  );
+}
+
+function AyudaBoton({ titulo, children }) {
+  const [abierta, setAbierta] = useState(false);
+  return (
+    <>
+      <button type="button" className="ayuda-boton" onClick={() => setAbierta(true)}>
+        <Icon name="info" /> {titulo}
+      </button>
+      <Modal open={abierta} onClose={() => setAbierta(false)} className="modal-ayuda">
+        <header className="modal-ayuda-head">
+          <span className="modal-ayuda-icono" aria-hidden="true"><Icon name="info" /></span>
+          <h3>{titulo}</h3>
+          <button type="button" className="icon-btn" onClick={() => setAbierta(false)} aria-label="Cerrar"><Icon name="x" /></button>
+        </header>
+        <div className="modal-ayuda-cuerpo">{children}</div>
+        <div className="modal-actions"><button type="button" className="btn btn-primary" onClick={() => setAbierta(false)}>Entendido</button></div>
+      </Modal>
+    </>
   );
 }
 

@@ -158,6 +158,22 @@ export default {
   ),
 
   megaphone: wrap('<path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1Z"/><path d="M16 8.5a5 5 0 0 1 0 7"/><path d="M19 5.5a9 9 0 0 1 0 13"/>'),
+
+  // Grupo Ventas del menú: billete de dólar grande con una sola ala chica que asoma
+  // por la esquina de arriba (shoppingBag queda para la tienda / Shopify). El billete
+  // y el $ mandan; el $ y el ala van con trazo más fino para que no se empasten a 18px.
+  ventas: wrap(
+    '<g transform="translate(-.6 1.2) rotate(-12 13 12)">' +
+    duo('<rect x="8.5" y="9" width="14" height="9.5" rx="1.6"/>') +
+    '<rect x="8.5" y="9" width="14" height="9.5" rx="1.6"/>' +
+    '<g stroke-width="1.6"><path d="M17.2 11.85c-.4-.55-1-.85-1.7-.85-1 0-1.7.55-1.7 1.2 0 1.7 3.4.9 3.4 2.6 0 .75-.75 1.3-1.75 1.3-.8 0-1.45-.3-1.85-.85M15.5 10v1M15.5 16.1v1"/>' +
+    '<path d="M12 9C11.6 6.3 9.4 4.2 5.6 3.6c.4 1.1 1 2 1.9 2.6-.9.1-1.8 0-2.6-.3.8 1.4 2.1 2.4 3.6 3.1"/></g></g>'
+  ),
+
+  // Grupos del menú contraído (GrupoMenu): Publicidad y Configuración, distintos de
+  // los íconos de sus páginas (megaphone es Campañas, settings es Configuración).
+  difusion: wrap('<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49"/><path d="M7.76 16.24a6 6 0 0 1 0-8.49"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 19.07a10 10 0 0 1 0-14.14"/>'),
+  ajustes: wrap('<line x1="21" y1="4" x2="14" y2="4"/><line x1="10" y1="4" x2="3" y2="4"/><line x1="21" y1="12" x2="12" y2="12"/><line x1="8" y1="12" x2="3" y2="12"/><line x1="21" y1="20" x2="16" y2="20"/><line x1="12" y1="20" x2="3" y2="20"/><line x1="14" y1="2" x2="14" y2="6"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="16" y1="18" x2="16" y2="22"/>'),
   calendar: wrap('<rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><line x1="3" y1="9.5" x2="21" y2="9.5"/><line x1="8" y1="2.5" x2="8" y2="6.5"/><line x1="16" y1="2.5" x2="16" y2="6.5"/>'),
   phone: wrap('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/>'),
   bell: wrap('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),

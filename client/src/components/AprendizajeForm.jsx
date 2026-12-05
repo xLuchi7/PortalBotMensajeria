@@ -3,6 +3,7 @@ import Modal from './Modal.jsx';
 import Form from './Form.jsx';
 import { useAvisar } from './Toasts.jsx';
 import { api } from '../lib/api.js';
+import { zoom } from '../lib/escala.js';
 
 // Alta/edición de un aprendizaje (pregunta → respuesta que el bot suma a su prompt).
 // Se usa en la página Aprendizajes y desde el chat ("Enseñarle esto al bot"),
@@ -21,7 +22,7 @@ export default function AprendizajeForm({ clienteId, inicial, onClose, onGuardad
 function ajustarAlto(el) {
   if (!el) return;
   el.style.height = 'auto';
-  el.style.height = `${Math.min(el.scrollHeight + 2, Math.round(window.innerHeight * 0.42))}px`;
+  el.style.height = `${Math.min(el.scrollHeight + 2, Math.round((window.innerHeight / zoom()) * 0.42))}px`;
 }
 
 function Formulario({ clienteId, inicial, onClose, onGuardado }) {

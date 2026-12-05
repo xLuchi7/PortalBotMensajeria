@@ -103,7 +103,10 @@ const requestFalso = () => { const r = { input: () => r, query: async () => vaci
 // Procedures que tienen versión en memoria (servicios reales que llaman a ejecutar):
 // spFalsos['dbo.usp_X'] = (p) => resultado, con p = { nombre: valor }.
 const spFalsos = {};
+// SIN_SQL_VENTAS=1: como en una base sin el SQL del tablero de Ventas (sin series ni extras).
+const SIN_SQL = process.env.SIN_SQL_VENTAS ? ['dbo.usp_Portal_VentasSerie', 'dbo.usp_Portal_VentasExtras'] : [];
 const ejecutarFalso = async (proc, params = {}) => {
+  if (SIN_SQL.includes(proc)) throw new Error(`Could not find stored procedure '${proc}'.`);
   const fn = spFalsos[proc];
   if (!fn) return vacio();
   const p = Object.fromEntries(Object.entries(params).map(([k, [, v]]) => [k, v]));
@@ -488,7 +491,7 @@ stub('src/services/pedidoShopifyService.js', {
         facturado: vivos.reduce((s, o) => s + o.total - o.reembolsado, 0), unidades: vivos.reduce((s, o) => s + o.unidades, 0),
         facturadoBot: vivos.filter(o => o.linkEstado === 'pagado').reduce((s, o) => s + o.total, 0), moneda: 'UYU', filtrados: rows.length,
       },
-      rows, page, pageSize: 25, total: rows.length, totalPages: 1,
+      rows: structuredClone(rows), page, pageSize: 25, total: rows.length, totalPages: 1,
       sync: clienteId === 1 ? { ultimaSync: new Date(Date.now() - 20 * 60000).toISOString(), error: null, primeraFecha: '2025-11-29' } : null,
     };
   },
@@ -748,9 +751,131 @@ stub('src/services/linkCompraService.js', {
     };
   },
   async leerConfig(clienteId) { return clienteId === 1 && conexion1 ? { activo: linkCompraActivo } : null; },
+  // Reporte /ventas: pasa los montos por día a dólares (cotización de prueba 40).
+  async enDolares(clienteId, resumen, rows) { for (const r of rows) r.total = USD(r.total); return { moneda: 'USD', monedaOriginal: 'UYU' }; },
   async guardarConfig(clienteId, activo) { if (clienteId !== 1 || !conexion1) return false; linkCompraActivo = activo; return true; },
 });
 stub('src/services/shopifyWebhookService.js', { handler: (req, res) => res.sendStatus(200), verificarFirma: () => true });
+
+// Carritos abandonados y Envíos (cliente 1, el de Shopify): procedures en memoria para
+// carritoService y seguimientoService reales (listado + resumen; lo usa el reporte /ventas).
+{
+  const ar = h => new Date(Date.now() - 3 * 3600e3 - h * 3600e3);
+  const carritosFalsos = [
+    { id: 31, checkoutId: 'c31', contactoNombre: 'Lucía', email: 'lucia@mail.com', estado: 'recuperado', total: 3940, recuperadoTotal: 3940, moneda: 'UYU', creadoEn: ar(30), items: JSON.stringify([{ nombre: 'Estaca Solar Premium x4', cantidad: 2 }]), unidades: 2 },
+    { id: 30, checkoutId: 'c30', contactoNombre: 'Pedro', email: 'pedro@mail.com', estado: 'enviado', total: 890, moneda: 'UYU', creadoEn: ar(40), items: JSON.stringify([{ nombre: 'Guirnalda LED 10 m', cantidad: 1 }]), unidades: 1 },
+    { id: 29, checkoutId: 'c29', contactoNombre: null, email: null, telefono: null, estado: 'sin_contacto', total: 1970, moneda: 'UYU', creadoEn: ar(50), items: JSON.stringify([{ nombre: 'Estaca Solar Premium x4', cantidad: 1 }]), unidades: 1 },
+    { id: 28, checkoutId: 'c28', contactoNombre: 'Sofía', email: 'sofi@mail.com', estado: 'pendiente', total: 2860, moneda: 'UYU', creadoEn: ar(5), items: JSON.stringify([{ nombre: 'Guirnalda LED 10 m', cantidad: 2 }, { nombre: 'Estaca Solar Premium x4', cantidad: 1 }]), unidades: 3 },
+    { id: 27, checkoutId: 'c27', contactoNombre: 'Juan', email: 'juan@mail.com', estado: 'compro_solo', total: 890, moneda: 'UYU', creadoEn: ar(70), items: JSON.stringify([{ nombre: 'Guirnalda LED 10 m', cantidad: 1 }]), unidades: 1 },
+  ];
+  spFalsos['dbo.usp_Portal_CarritosConfigObtener'] = ({ clienteId }) => ({ recordset: clienteId === 1 && conexion1 ? [{
+    conectado: 1, shopDomain: conexion1.shopDomain, nombreTienda: 'Tienda Test', activo: 1, email: 1, whatsapp: 1, horasEspera: 23,
+    plantilla: 'carrito_abandonado', idioma: 'es_AR', scopes: 'read_customers', ultimaSync: ar(0), ultimaRevision: ar(0), ultimoError: null,
+  }] : [] });
+  spFalsos['dbo.usp_Portal_CarritosListar'] = ({ clienteId }) => {
+    const t = clienteId === 1 ? carritosFalsos : [];
+    const n = e => t.filter(c => [].concat(e).includes(c.estado)).length;
+    const abandonados = t.filter(c => c.estado !== 'compro_solo');
+    const resumen = {
+      abandonados: abandonados.length, enviados: n(['enviado', 'recuperado']), recuperados: n('recuperado'), sinComprar: n('enviado'),
+      pendientes: n('pendiente'), noEnviados: n(['sin_contacto', 'vencido', 'error']), compraronSolos: n('compro_solo'), porEmail: 2, porWhatsapp: 1,
+      montoRecuperado: t.filter(c => c.estado === 'recuperado').reduce((s, c) => s + c.recuperadoTotal, 0),
+      montoAbandonado: abandonados.reduce((s, c) => s + c.total, 0), filtrados: t.length,
+    };
+    return { recordset: [resumen], recordsets: [[resumen], t] };
+  };
+  const enviosFalsos = [
+    { id: 11, linkCompraId: 4, orderName: '#1042', userId: '59894422029', contactoNombre: 'Ana', estado: 'en_camino', empresa: 'Marco Postal', guia: 'MP123456', ultimoEvento: 'Salió a reparto', fechaPago: ar(48), items: '[]', total: 2055 },
+    { id: 10, linkCompraId: 5, orderName: '#1035', userId: '59899111222', contactoNombre: 'Carla', estado: 'preparando', fechaPago: ar(20), items: '[]', total: 1970 },
+    { id: 9, linkCompraId: 6, orderName: '#1030', userId: '59899333444', contactoNombre: 'Martín', estado: 'entregado', empresa: 'Marco Postal', guia: 'MP998877', fechaPago: ar(200), items: '[]', total: 890 },
+    { id: 8, linkCompraId: 7, orderName: '#1028', userId: '59899555666', contactoNombre: null, nombreChat: 'Rosa', estado: 'problema', empresa: 'Marco Postal', guia: 'MP554433', ultimoEvento: 'Domicilio cerrado', fechaPago: ar(240), items: '[]', total: 1970 },
+  ];
+  // Moneda de la tienda y cotizaciones (dolaresService, reporte /ventas en USD): la
+  // tienda del Cliente 1 vende en UYU (40 por dólar) y Mercado Libre en ARS (1000 por dólar).
+  spFalsos['dbo.usp_Portal_MonedaTiendaObtener'] = ({ clienteId }) => ({ recordset: clienteId === 1 ? [{ monedaTienda: 'UYU', monedaLinks: 'UYU', cotizacionUsd: null }] : [] });
+  spFalsos['dbo.usp_Portal_CotizacionesObtener'] = ({ monedas, desde, hasta }) => {
+    const valores = { UYU: 40, ARS: 1000 };
+    const filas = [];
+    const iso = v => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10));
+    for (const m of JSON.parse(monedas || '[]')) {
+      if (!valores[m]) continue;
+      for (let d = new Date(`${iso(desde)}T00:00:00Z`); d.toISOString().slice(0, 10) <= iso(hasta); d.setUTCDate(d.getUTCDate() + 1)) {
+        filas.push({ moneda: m, fecha: new Date(d), valor: valores[m] });
+      }
+    }
+    return { recordset: filas };
+  };
+  // Series por día del reporte /ventas (cliente 1): bot, carritos, Shopify y Mercado Libre.
+  spFalsos['dbo.usp_Portal_VentasSerie'] = ({ clienteId, desde, hasta }) => {
+    if (clienteId !== 1) return { recordset: [], recordsets: [[], [], [], []] };
+    const iso = v => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10));
+    const dias = [];
+    for (let d = new Date(`${iso(desde)}T00:00:00Z`); d.toISOString().slice(0, 10) <= iso(hasta); d.setUTCDate(d.getUTCDate() + 1)) dias.push(d.toISOString().slice(0, 10));
+    const r = (dia, k, max) => { let h = 7 * k; for (const c of dia) h = (h * 31 + c.charCodeAt(0)) % 9973; return h % (max + 1); };
+    const bot = [], carr = [], shop = [], tnd = [];
+    for (const dia of dias) {
+      const pagados = r(dia, 1, 3), links = pagados + r(dia, 2, 4);
+      if (links) bot.push({ dia, links, pagados, montoPagado: pagados * 1970 });
+      const ab = r(dia, 3, 4), rec = Math.min(ab, r(dia, 4, 2));
+      if (ab) carr.push({ dia, abandonados: ab, recuperados: rec, montoRecuperado: rec * 2860 });
+      const ped = r(dia, 5, 6), sinBot = Math.max(0, ped - pagados);
+      if (ped) shop.push({ dia, pedidos: ped, pedidosSinBot: sinBot, facturado: ped * 2450 });
+      const ml = r(dia, 6, 3);
+      if (ml) tnd.push({ dia, plataforma: 'mercadolibre', moneda: 'ARS', pedidos: ml, monto: ml * 18500 });
+    }
+    return { recordset: bot, recordsets: [bot, carr, shop, tnd] };
+  };
+  // Lo que suma el tablero de Ventas (cliente 1): productos, horarios, embudo y clientes del bot, por cobrar.
+  spFalsos['dbo.usp_Portal_VentasExtras'] = ({ clienteId }) => {
+    if (clienteId !== 1) return { recordset: [], recordsets: [[], [], [], [{}], [], [{}]] };
+    const productos = [
+      ['shopify', 'Estaca Solar Premium x4 - 12 LEDs cálidas', 'UYU', 181, 314313, 93, 22, 38200],
+      ['shopify', 'Traje de baño con flotadores Coral Kids', 'UYU', 93, 205620, 75, 7, 15180],
+      ['shopify', 'Estaca Solar Premium x4 - 8 LEDs cálidas', 'UYU', 111, 192666, 53, 2, 3546],
+      ['shopify', 'Guirnaldas Solares Premium Mejoradas - 10M de largo', 'UYU', 72, 163250, 44, 14, 31500],
+      ['mercadolibre', 'Guirnaldas Solares Premium Mejoradas - 10M de largo', 'ARS', 9, 189000, 9, 0, 0],
+      ['shopify', 'Farol solar colgante vintage', 'UYU', 31, 58900, 27, 6, 11400],
+      ['mercadolibre', 'Zapatilla Running 42', 'ARS', 4, 63998, 4, 0, 0],
+      ['shopify', 'Estaca Solar Premium x4 12 LEDs - Luz cálida', 'UYU', 27, 53700, 12, 1, 2290],
+      ['shopify', 'Kit tira LED 5 m con control', 'UYU', 15, 27750, 14, 0, 0],
+      ['shopify', 'Estaca Solar Premium x4 - Luz cálida', 'UYU', 3, 5836, 2, 0, 0],
+    ].map(([plataforma, nombre, moneda, unidades, monto, pedidos, unidadesBot, montoBot]) => ({ plataforma, nombre, moneda, unidades, monto, pedidos, unidadesBot, montoBot }));
+    // Más pedidos de tarde-noche entre semana, y el bot vendiendo de noche y el finde.
+    const horarios = [];
+    const horariosBot = [];
+    for (let dow = 0; dow < 7; dow++) {
+      for (let hora = 0; hora < 24; hora++) {
+        const base = hora < 7 ? 0.2 : hora < 11 ? 1 : hora < 17 ? 2 : hora < 23 ? 3.6 : 1;
+        const n = Math.round(base * (dow === 3 ? 1.6 : dow >= 5 ? 1.25 : 1) * (1 + ((dow * 7 + hora * 13) % 5) / 6));
+        if (n) horarios.push({ dow, hora, pedidos: n, pedidosBot: hora >= 20 || hora < 2 ? 1 : 0 });
+        if ((hora >= 21 || hora < 1 || (dow >= 5 && hora > 10 && hora % 3 === 0)) && (dow + hora) % 2 === 0) horariosBot.push({ dow, hora, moneda: 'UYU', ventas: 1 + (hora % 2), monto: 2290 * (1 + (hora % 2)) });
+        if (dow < 5 && hora === 11 && dow % 2) horariosBot.push({ dow, hora, moneda: 'UYU', ventas: 1, monto: 1970 });
+      }
+    }
+    const embudo = { chats: 198, chatsPrevio: 171, conCarrito: 41, compraron: 23, pagaron: 19, pagaronPrevio: 14, volvieron: 4, minutosLinkPago: 6, minutosChatPago: 47 };
+    const clientes = [
+      ['59898332067', 'Sylvia Zorrilla', 3, 13500, 2],
+      ['59899164760', 'José Albano', 2, 8280, 1],
+      ['59897505146', 'Ro Blanco', 1, 4140, 0],
+      ['59898175315', 'María Inés Romero', 1, 3546, 0],
+      ['59899048313', null, 1, 2631.89, 0],
+      ['59899699128', 'Enrique Garcia', 1, 2630, 0],
+      ['59894422029', 'Ana', 1, 2055, 3],
+    ].map(([userId, nombre, compras, monto, comprasAntes], i) => ({ userId, nombre, compras, monto, moneda: 'UYU', ultima: `2026-12-0${(i % 4) + 1}`, comprasAntes }));
+    const porCobrar = { pedidosPendientes: 2, montoPedidosPendientes: 11887.5, carritosSinRecuperar: 3, montoCarritosSinRecuperar: 5720 };
+    return { recordset: productos, recordsets: [productos, horarios, horariosBot, [embudo], clientes, [porCobrar]] };
+  };
+  spFalsos['dbo.usp_Portal_SeguimientoConfigObtener'] = ({ clienteId }) => ({ recordset: clienteId === 1 && conexion1 ? [{
+    clienteId: 1, conectado: 1, shopDomain: conexion1.shopDomain, nombreTienda: 'Tienda Test', activo: 1, whatsapp: 1, email: 1,
+    plantillaCompra: 'compra_confirmada', plantillaNovedad: 'novedad_envio', idioma: 'es_AR', activadoEn: ar(500), ultimaRevision: ar(1), ultimoError: null,
+  }] : [] });
+  spFalsos['dbo.usp_Portal_SeguimientosListar'] = ({ clienteId }) => {
+    const t = clienteId === 1 ? enviosFalsos : [];
+    const n = e => t.filter(s => [].concat(e).includes(s.estado)).length;
+    const resumen = { total: t.length, preparando: n(['confirmado', 'preparando']), enCamino: n(['despachado', 'en_camino']), entregados: n('entregado'), problemas: n('problema'), cancelados: n('cancelado'), filtrados: t.length };
+    return { recordset: [resumen], recordsets: [[resumen], t] };
+  };
+}
 
 // ── Control para las pruebas: simular un mensaje entrante ────────────────────
 http.createServer((req, res) => {

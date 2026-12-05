@@ -5,7 +5,7 @@ import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
 import Form from '../components/Form.jsx';
 import Brasas from '../components/Brasas.jsx';
-import CalendarioRango from '../components/CalendarioRango.jsx';
+import { FECHA_RE, Periodo, PeriodoFijo, fechaCorta, fechaLarga, hoyIso, rangoDe, rangoTexto, textoPeriodo } from '../components/Periodo.jsx';
 import { Arranque, EnVivo, FraseHoy, SeccionAsistente, SeccionResolver, periodoResumen, saludo } from '../components/Asistente.jsx';
 import { usePublicarAvisos } from '../components/Avisos.jsx';
 import { TarjetaPrimerosPasos } from './Bienvenida.jsx';
@@ -15,6 +15,7 @@ import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { api, useApi } from '../lib/api.js';
 import { TIPOS_EVENTO, useEnVivo } from '../lib/eventos.jsx';
+import { zoom } from '../lib/escala.js';
 import { CONEXION_UN_CLICK } from '../lib/integraciones.js';
 
 // La pantalla de entrada del Cliente (Inicio y Dashboard en una sola), pensada
@@ -51,10 +52,6 @@ const enteroCorto = n => (Math.abs(n) >= 1e6 ? `${(n / 1e6).toLocaleString('es-A
 const porc = n => (n == null ? '–' : `${(n * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 })}%`);
 const veces = n => (n == null ? '–' : `${n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`);
 
-const DIAS_SEMANA = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-const fechaCorta = iso => { const d = new Date(`${iso}T12:00:00Z`); return `${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`; };
-const fechaLarga = iso => { const d = new Date(`${iso}T12:00:00Z`); return `${DIAS_SEMANA[d.getUTCDay()]} ${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`; };
 
 function hace(iso) {
   if (!iso) return null;
@@ -64,36 +61,6 @@ function hace(iso) {
   const h = Math.round(min / 60);
   return h < 24 ? `hace ${h} h` : `hace ${Math.round(h / 24)} d`;
 }
-
-// ── Fechas ──────────────────────────────────────────────────────────────────
-
-function hoyIso() {
-  const d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
-function sumarDias(iso, n) {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-function rangoDe(clave) {
-  const hoy = hoyIso();
-  const [a, m] = hoy.split('-').map(Number);
-  switch (clave) {
-    case 'hoy': return [hoy, hoy];
-    case 'ayer': return [sumarDias(hoy, -1), sumarDias(hoy, -1)];
-    case '30': return [sumarDias(hoy, -29), hoy];
-    case '90': return [sumarDias(hoy, -89), hoy];
-    case 'mes': return [`${hoy.slice(0, 8)}01`, hoy];
-    case 'mesPasado': {
-      const ini = new Date(Date.UTC(a, m - 2, 1)).toISOString().slice(0, 10);
-      const fin = new Date(Date.UTC(a, m - 1, 0)).toISOString().slice(0, 10);
-      return [ini, fin];
-    }
-    default: return [sumarDias(hoy, -6), hoy];
-  }
-}
-const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 // ── Métricas ────────────────────────────────────────────────────────────────
 // bueno: si que suba es bueno ('sube'), malo ('baja') o ninguna de las dos (null).
@@ -721,124 +688,6 @@ function Cabecera({ cliente, resumen, base, cabeceraRef, children }) {
   );
 }
 
-// ── Período ─────────────────────────────────────────────────────────────────
-// Los períodos de siempre a la vista y, al lado, el chip de fechas: muestra el
-// rango que se está viendo y contra cuál se compara (todas las variaciones son
-// contra ese). Tocarlo abre ayer, 90 días y fechas a mano.
-
-const PERIODOS = [['hoy', 'Hoy'], ['7', '7 días'], ['30', '30 días'], ['mes', 'Este mes'], ['mesPasado', 'Mes pasado']];
-
-// El período elegido en palabras, para las frases ("Lo que atendió … en los últimos 7 días").
-function textoPeriodo(preset, desde, hasta) {
-  switch (preset) {
-    case 'hoy': return 'hoy';
-    case 'ayer': return 'ayer';
-    case '7': return 'en los últimos 7 días';
-    case '30': return 'en los últimos 30 días';
-    case '90': return 'en los últimos 90 días';
-    case 'mes': return 'en lo que va del mes';
-    case 'mesPasado': return 'el mes pasado';
-    default: return rangoTexto({ desde, hasta });
-  }
-}
-
-// "18 – 24 nov" si es el mismo mes; "25 nov – 1 dic" si cruza.
-function rangoCorto(desde, hasta) {
-  if (desde === hasta) return fechaLarga(desde);
-  if (desde.slice(0, 7) === hasta.slice(0, 7)) return `${Number(desde.slice(8))} – ${fechaCorta(hasta)}`;
-  return `${fechaCorta(desde)} – ${fechaCorta(hasta)}`;
-}
-function rangoPrevio(desde, hasta) {
-  const n = Math.round((new Date(`${hasta}T00:00:00Z`) - new Date(`${desde}T00:00:00Z`)) / 86400000) + 1;
-  return rangoCorto(sumarDias(desde, -n), sumarDias(desde, -1));
-}
-const nombrePreset = preset => (PERIODOS.find(([c]) => c === preset)?.[1] || (preset === 'ayer' ? 'Ayer' : preset === '90' ? '90 días' : 'Fechas elegidas'));
-
-function Periodo({ desde, hasta, preset, onPreset, onFechas }) {
-  const [abierto, setAbierto] = useState(false);
-  const [d, setD] = useState(desde);
-  const [h, setH] = useState(hasta);
-  const ref = useRef(null);
-  useEffect(() => { setD(desde); setH(hasta); }, [desde, hasta]);
-  useEffect(() => {
-    if (!abierto) return undefined;
-    const cerrar = (e) => { if (!ref.current?.contains(e.target)) setAbierto(false); };
-    const tecla = (e) => { if (e.key === 'Escape') setAbierto(false); };
-    document.addEventListener('mousedown', cerrar);
-    document.addEventListener('keydown', tecla);
-    return () => { document.removeEventListener('mousedown', cerrar); document.removeEventListener('keydown', tecla); };
-  }, [abierto]);
-  const otro = !PERIODOS.some(([c]) => c === preset);
-
-  return (
-    <div className="periodo" ref={ref}>
-      <div className="periodo-opciones" role="radiogroup" aria-label="Período">
-        {PERIODOS.map(([clave, label]) => (
-          <button key={clave} type="button" role="radio" aria-checked={preset === clave} className={preset === clave ? 'active' : ''}
-                  onClick={() => { onPreset(clave); setAbierto(false); }}>{label}</button>
-        ))}
-      </div>
-      <button type="button" className={`periodo-chip ${otro ? 'is-otro' : ''}`} aria-expanded={abierto} onClick={() => setAbierto(a => !a)}
-              title="Elegir otras fechas. Cada número se compara con el período anterior de la misma duración.">
-        {/* Mismo formato que la píldora fija: ícono en oro, arriba chiquito contra qué
-            se compara (en el celular, el nombre del período) y el rango en Sora. */}
-        <span className="periodo-chip-icono"><Icon name="calendar" /></span>
-        <span className="periodo-chip-texto">
-          <small>
-            <span className="periodo-chip-nombre">{nombrePreset(preset)}</span>
-            <span className="periodo-chip-vs">vs {rangoPrevio(desde, hasta)}</span>
-          </small>
-          <strong className="periodo-chip-rango">{rangoCorto(desde, hasta)}</strong>
-        </span>
-        <span className="periodo-chip-flecha"><Icon name="chevronDown" /></span>
-      </button>
-      {abierto && (
-        <div className="dash-fechas-panel periodo-panel">
-          {/* En la compu van solo Ayer y 90 días (los de siempre, .es-rapido, ya están
-              en las píldoras). En el celular, para no ocupar media pantalla, solo los dos
-              más usados (.es-celu); cualquier otro período se elige en el calendario. */}
-          <div className="dash-presets">
-            {[...PERIODOS.map(([c, l]) => [c, l, true]), ['ayer', 'Ayer'], ['90', 'Últimos 90 días']].map(([clave, label, rapido]) => (
-              <button key={clave} type="button" className={`${preset === clave ? 'active' : ''} ${rapido ? 'es-rapido' : ''} ${clave === '7' || clave === '30' ? 'es-celu' : ''}`}
-                      onClick={() => { onPreset(clave); setAbierto(false); }}>{label}</button>
-            ))}
-          </div>
-          <CalendarioRango desde={d} hasta={h} max={hoyIso()} onCambiar={(nd, nh) => { setD(nd); setH(nh); }} />
-          <div className="periodo-elegido">
-            <span className={h ? '' : 'is-falta'}>
-              <b>{d ? fechaLarga(d) : '—'}</b> <Icon name="arrowRight" /> {h ? <b>{fechaLarga(h)}</b> : 'elegí el último día'}
-            </span>
-            <button type="button" className="btn btn-primary" disabled={!d || !h} onClick={() => { onFechas(d, h); setAbierto(false); }}>Ver estas fechas</button>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// Al bajar, el período queda a la vista en una píldora fija (tocarla vuelve arriba).
-function PeriodoFijo({ cabeceraRef, preset, desde, hasta }) {
-  const [ver, setVer] = useState(false);
-  useEffect(() => {
-    const el = cabeceraRef.current;
-    if (!el) return undefined;
-    const io = new IntersectionObserver(([e]) => setVer(!e.isIntersecting), { rootMargin: '-64px 0px 0px 0px' });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [cabeceraRef]);
-  return (
-    <button type="button" className={`periodo-fijo ${ver ? 'is-visible' : ''}`} tabIndex={ver ? 0 : -1} aria-hidden={!ver}
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} title="Volver arriba para cambiar el período">
-      <span className="periodo-fijo-icono"><Icon name="calendar" /></span>
-      <span className="periodo-fijo-texto">
-        <small>{nombrePreset(preset) === 'Fechas elegidas' ? 'Viendo' : nombrePreset(preset)}</small>
-        <strong>{rangoCorto(desde, hasta)}</strong>
-      </span>
-      <span className="periodo-fijo-subir"><Icon name="arrowUp" /></span>
-    </button>
-  );
-}
-
 // ── Fuentes de datos ────────────────────────────────────────────────────────
 // Cada fuente con su estado (punto verde, bermellón si falla, apagado si no está
 // conectada): tocarla abre su configuración. Sin nada conectado no se muestran
@@ -1084,7 +933,7 @@ function Tile({ label, valor, previo, m, fmt, serie, contexto, destacado, cargan
           aria-label={onDetalle ? `${label}: ${cargando || valor == null ? 'cargando' : fmt(valor)}. Ver el detalle` : undefined}>
       {/* Las tarjetas del bot llevan su ícono grande de fondo (como el anillo de Ganancia). */}
       {tono && <Icon name={tono === 'casi' ? 'shoppingCart' : 'bot'} className="pulso-marca" />}
-      <span className="pulso-label">{label}{onDetalle && <span className="pulso-ver" aria-hidden="true"><span className="pulso-ver-texto">{pie ? 'Ver' : 'Ver detalle'}</span> <Icon name="arrowRight" /></span>}</span>
+      <span className="pulso-label">{label}{onDetalle && <span className="pulso-ver" aria-hidden="true"><span className="pulso-ver-texto">Ver<span className="pulso-ver-largo">{pie ? '' : ' detalle'}</span></span> <Icon name="arrowRight" /></span>}</span>
       {/* La variación siempre en su línea, con el contexto al lado: bases parejas. */}
       <strong className="kpi-valor">{cargando ? <span className="skeleton skeleton-num" /> : valor == null ? '–' : fmt(mostrado)}</strong>
       <span className="pulso-sub">
@@ -1332,7 +1181,7 @@ function Grafico({ data }) {
   const mover = (e) => {
     if (!n) return;
     const r = e.currentTarget.getBoundingClientRect();
-    const i = Math.floor((e.clientX - r.left - IZQ) / banda);
+    const i = Math.floor(((e.clientX - r.left) / zoom() - IZQ) / banda);
     setHover(Math.max(0, Math.min(n - 1, i)));
   };
 
@@ -1465,12 +1314,6 @@ function Grafico({ data }) {
 // Dona con lo que se llevó cada costo y lo que quedó. La publicidad va en
 // bermellón (la plata que sale a buscar ventas); la ganancia, en oro.
 
-function rangoTexto(r) {
-  if (r.desde === r.hasta) return `el ${fechaLarga(r.desde)}`;
-  const [a, b] = [new Date(`${r.desde}T12:00:00Z`), new Date(`${r.hasta}T12:00:00Z`)];
-  if (a.getUTCMonth() === b.getUTCMonth()) return `del ${a.getUTCDate()} al ${b.getUTCDate()} de ${MESES[b.getUTCMonth()]}`;
-  return `del ${fechaCorta(r.desde)} al ${fechaCorta(r.hasta)}`;
-}
 
 function DondeFue({ data, onCostos }) {
   const [activo, setActivo] = useState(null);
@@ -1599,7 +1442,9 @@ function Publicidad({ data, onMeta, onDetalle }) {
         <span className={`retorno-estado ${eq == null ? '' : rentable ? 'is-bien' : 'is-mal'}`}>
           {eq == null ? 'Sin margen para anuncios' : rentable ? 'Deja plata' : 'Por debajo del equilibrio'}
         </span>
-        <Ayuda texto={M.inversion.ayuda} label="Publicidad" onDetalle={() => onDetalle('inversion')} />
+        <button type="button" className="fuente-ver" onClick={() => onDetalle('inversion')} data-ayuda={M.inversion.ayuda}>
+          Ver detalle <Icon name="arrowRight" />
+        </button>
       </div>
       <dl className="publicidad-datos">
         <div><dt>Invertiste</dt><dd>{dinero(t.inversion)}</dd></div>

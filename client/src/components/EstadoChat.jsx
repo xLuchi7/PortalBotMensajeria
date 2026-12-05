@@ -1,36 +1,52 @@
 import { useState } from 'react';
-import Icon from './Icon.jsx';
-import Modal from './Modal.jsx';
+import SelectorEstado from './SelectorEstado.jsx';
 import { useAvisar } from './Toasts.jsx';
 import { api } from '../lib/api.js';
 
 // Estados que se pueden elegir a mano (mismas claves que ESTADOS en chatService).
 const OPCIONES = [
-  { valor: 'reclamo', label: 'Reclamo Abierto', clase: 'badge-danger', ayuda: 'Tiene un problema o reclamo sin resolver.' },
-  { valor: 'compro', label: 'Compró', clase: 'badge-success', ayuda: 'Ya compró (con el link del bot o por otro lado).' },
-  { valor: 'pedido', label: 'Link Enviado', clase: 'badge-link', ayuda: 'Le mandaron el link de compra y todavía no compró.' },
-  { valor: 'intencion', label: 'Intención De Compra', clase: 'badge-info', ayuda: 'Consultó productos que tenés y puede comprar.' },
-  { valor: 'consulta', label: 'Solo Consulta', clase: 'badge-neutral', ayuda: 'Preguntó algo, sin intención de compra por ahora.' },
+  { valor: 'reclamo', label: 'Reclamo Abierto', clase: 'badge-danger', tono: 'rojo', icono: 'alertTriangle', ayuda: 'Tiene un problema o reclamo sin resolver.' },
+  { valor: 'compro', label: 'Compró', clase: 'badge-success', tono: 'verde', icono: 'checkCircle', ayuda: 'Ya compró (con el link del bot o por otro lado).' },
+  { valor: 'pedido', label: 'Link Enviado', clase: 'badge-link', tono: 'oro', icono: 'link', ayuda: 'Le mandaron el link de compra y todavía no compró.' },
+  { valor: 'intencion', label: 'Intención De Compra', clase: 'badge-info', tono: 'celeste', icono: 'shoppingCart', ayuda: 'Consultó productos que tenés y puede comprar.' },
+  { valor: 'consulta', label: 'Solo Consulta', clase: 'badge-neutral', tono: 'gris', icono: 'message', ayuda: 'Preguntó algo, sin intención de compra por ahora.' },
 ];
+const HUMANO = { label: 'Humano Solicitado', tono: 'rojo', icono: 'user' };
 
-// Lápiz al lado del estado del chat: abre un modal para elegirlo a mano o
-// volver al automático (el que calcula el sistema con pedidos, reclamos, etc.).
+// El estado del chat, arriba de la conversación: la misma píldora que se ve en la
+// lista, que se despliega para elegirlo a mano o volver al automático (el que
+// calcula el sistema con links de compra, reclamos y consultas).
 export default function EstadoChat({ base, chat, setChat, onCambio }) {
   const avisar = useAvisar();
-  const [abierto, setAbierto] = useState(false);
-  const [elegido, setElegido] = useState('auto');
   const [guardando, setGuardando] = useState(false);
+  const manual = chat.estadoManual || '';
+  const auto = chat.estadoAutoInfo;
 
-  const abrir = () => { setElegido(chat.estadoManual || 'auto'); setAbierto(true); };
+  const opciones = [
+    {
+      valor: 'auto', label: 'Automático', tono: 'oro', icono: 'refresh',
+      ayuda: `Lo decide el sistema según la conversación${auto ? `. Hoy: ${auto.label}` : ''}.`,
+    },
+    ...OPCIONES.map((o, i) => ({ ...o, separado: i === 0 })),
+  ];
 
-  const guardar = async (e) => {
-    e.preventDefault();
-    if (elegido === (chat.estadoManual || 'auto')) { setAbierto(false); return; }
+  // La píldora muestra lo que se ve en la lista (Humano Solicitado tapa todo).
+  const mostrar = chat.estado === 'revision'
+    ? HUMANO
+    : OPCIONES.find(o => o.valor === chat.estado) || { label: chat.estadoInfo.label, tono: 'gris', icono: 'message' };
+
+  const titulo = chat.estado === 'revision'
+    ? 'Pidió hablar con una persona. Tocá para cambiar el estado del chat'
+    : manual
+      ? `Elegido a mano${chat.estadoManualPor ? ` por ${chat.estadoManualPor}` : ''}. Tocá para cambiarlo`
+      : 'Estado automático. Tocá para cambiarlo a mano';
+
+  const cambiar = async (elegido) => {
+    if (elegido === (manual || 'auto')) return;
     setGuardando(true);
     try {
       const r = await api(`${base}/estado`, { method: 'POST', body: { estado: elegido } });
       avisar(r);
-      setAbierto(false);
       // La conversación y la bandeja se vuelven a pedir (badge, filtros y contadores).
       setChat(c => {
         if (c.revisionHumana) return { ...c, estadoManual: r.estado };
@@ -47,55 +63,20 @@ export default function EstadoChat({ base, chat, setChat, onCambio }) {
     setGuardando(false);
   };
 
-  const auto = chat.estadoAutoInfo;
-
   return (
-    <>
-      <button type="button" className="icon-btn icon-btn-sm chat-estado-editar" title="Cambiar el estado del chat" aria-label="Cambiar el estado del chat" onClick={abrir}>
-        <Icon name="edit" />
-      </button>
-      <span className={`tag ${chat.estadoInfo.clase}`} title={chat.estadoManual && chat.estado !== 'revision' ? `Elegido a mano${chat.estadoManualPor ? ` por ${chat.estadoManualPor}` : ''}` : undefined}>
-        {chat.estadoInfo.label}
-      </span>
-
-      <Modal open={abierto} onClose={() => !guardando && setAbierto(false)} className="modal-estado-chat">
-        <form onSubmit={guardar}>
-          <h3>Estado del chat</h3>
-          <p className="page-hint" style={{ margin: '0 0 1rem' }}>
-            Se usa para los filtros y los contadores de la bandeja. Si lo elegís a mano queda fijo hasta que vuelvas a Automático.
-          </p>
-
-          <div className="estado-opciones" role="radiogroup" aria-label="Estado del chat">
-            <label className={`estado-opcion estado-auto ${elegido === 'auto' ? 'is-on' : ''}`}>
-              <input type="radio" name="estado" value="auto" checked={elegido === 'auto'} onChange={() => setElegido('auto')} />
-              <span className="estado-punto"><Icon name="refresh" /></span>
-              <span className="estado-texto">
-                <strong>Automático</strong>
-                <small>Según links de compra, reclamos y consultas{auto ? `. Hoy sería: ${auto.label}` : ''}.</small>
-              </span>
-            </label>
-            {OPCIONES.map(o => (
-              <label key={o.valor} className={`estado-opcion estado-${o.valor} ${elegido === o.valor ? 'is-on' : ''}`}>
-                <input type="radio" name="estado" value={o.valor} checked={elegido === o.valor} onChange={() => setElegido(o.valor)} />
-                <span className="estado-punto" />
-                <span className="estado-texto">
-                  <strong>{o.label}</strong>
-                  <small>{o.ayuda}</small>
-                </span>
-              </label>
-            ))}
-          </div>
-
-          {chat.revisionHumana && (
-            <p className="estado-nota"><Icon name="alertTriangle" /> Mientras espere a una persona se va a seguir viendo como <strong>Humano Solicitado</strong>.</p>
-          )}
-
-          <div className="modal-actions">
-            <button type="button" className="btn btn-outline" onClick={() => setAbierto(false)} disabled={guardando}>Cancelar</button>
-            <button type="submit" className="btn btn-primary" disabled={guardando}>{guardando ? 'Guardando…' : 'Guardar'}</button>
-          </div>
-        </form>
-      </Modal>
-    </>
+    <SelectorEstado
+      className={`selector-estado-chico ${manual ? 'is-manual' : ''}`}
+      opciones={opciones}
+      valor={manual || 'auto'}
+      mostrar={mostrar}
+      onCambiar={cambiar}
+      etiqueta="Estado del chat"
+      titulo={titulo}
+      alinear="izq"
+      deshabilitado={guardando}
+      pie={chat.revisionHumana
+        ? 'Mientras espere a una persona se va a seguir viendo como Humano Solicitado.'
+        : 'Se usa para los filtros y contadores. Elegido a mano queda fijo hasta que vuelvas a Automático.'}
+    />
   );
 }

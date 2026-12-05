@@ -15,6 +15,7 @@ import Consultas from './pages/Consultas.jsx';
 import Pedidos from './pages/Pedidos.jsx';
 import PedidosShopify from './pages/PedidosShopify.jsx';
 import VentasBot from './pages/VentasBot.jsx';
+import Ventas from './pages/Ventas.jsx';
 import Carritos from './pages/Carritos.jsx';
 import Envios from './pages/Envios.jsx';
 import Seguimiento from './pages/Seguimiento.jsx';
@@ -138,6 +139,7 @@ export default function App() {
         {/* Pedidos que armaba el bot antes de la venta por link: fuera del menú, se llega desde Integraciones. */}
         <Route path="pedidos" element={negocio(<Pedidos />)} />
         <Route path="pedidos-shopify" element={negocio(<PedidosShopify />)} />
+        <Route path="ventas" element={negocio(<Ventas />)} />
         <Route path="ventas-bot" element={negocio(<VentasBot />)} />
         <Route path="links-compra" element={<Navigate to="/ventas-bot" replace />} />
         <Route path="carritos-abandonados" element={negocio(<Carritos />)} />

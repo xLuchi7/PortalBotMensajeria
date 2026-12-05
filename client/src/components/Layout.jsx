@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Icon from './Icon.jsx';
 import { api } from '../lib/api.js';
@@ -10,6 +11,7 @@ import { urlLogo } from '../lib/imagen.js';
 import { EventosContext, TIPOS_EVENTO, useEnVivo, useFuenteEventos } from '../lib/eventos.jsx';
 import { AvisosProvider, useAvisos } from './Avisos.jsx';
 import Tooltips from './Tooltips.jsx';
+import { useEscalaPantalla } from '../lib/escala.js';
 
 // Un solo menú para admin y cliente: el admin lo ve con el Cliente que eligió
 // (selector arriba del menú), el cliente siempre con el suyo. Las rutas no
@@ -21,26 +23,26 @@ const GRUPOS = [
   { titulo: null, items: [
     { ruta: 'dashboard', label: 'Dashboard', icono: 'layoutDashboard', claves: 'inicio resumen hoy asistente ganancia rentabilidad roas ventas meta ads mercado pago' },
   ] },
-  { titulo: 'Atención', items: [
+  { titulo: 'Atención', icono: 'inbox', items: [
     { ruta: 'chats', label: 'Chats', icono: 'messages', contador: 'chats', ayuda: 'esperan tu respuesta', claves: 'mensajes conversaciones whatsapp' },
     { ruta: 'atencion-humana', label: 'Atención Humana', icono: 'headset', contador: 'revision', ayuda: 'piden hablar con una persona', alerta: true, claves: 'persona humano revision pausado' },
     { ruta: 'reclamos', label: 'Reclamos', icono: 'flag', contador: 'escalamientos', ayuda: 'sin resolver', alerta: true, claves: 'escalamientos quejas problemas' },
     { ruta: 'consultas', label: 'Consultas', icono: 'messageQuestion', claves: 'preguntas' },
   ] },
-  { titulo: 'Ventas', items: [
-    { ruta: 'ventas-bot', label: 'Ventas del Bot', icono: 'tagSparkle', claves: 'links compra carrito shopify ventas' },
-    { ruta: 'pedidos-shopify', label: 'Pedidos Shopify', icono: 'receipt', claves: 'ordenes ventas compras' },
-    { ruta: 'tiendas', label: 'Tiendanube y ML', icono: 'trendingUp', claves: 'tiendanube mercado libre ml ordenes publicaciones' },
-    { ruta: 'envios', label: 'Envíos', icono: 'truck', claves: 'seguimiento tracking guia correo despacho entrega' },
-    { ruta: 'carritos-abandonados', label: 'Carritos Abandonados', icono: 'shoppingCart', claves: 'checkout recuperar email plantilla' },
+  { titulo: 'Ventas', icono: 'ventas', items: [
+    // Reporte de todo lo vendido. Las pantallas de detalle (Ventas del Bot, Pedidos
+    // Shopify, Tiendanube y ML, Envíos, Carritos) salieron del menú: se abren desde
+    // "Ver detalle" del reporte y, estando en ellas, el ítem Ventas queda encendido.
+    { ruta: 'ventas', label: 'Ventas', icono: 'trendingUp', subrutas: ['ventas-bot', 'pedidos-shopify', 'tiendas', 'envios', 'carritos-abandonados'],
+      claves: 'reporte resumen bot links compra pedidos shopify ordenes tiendanube mercado libre ml envios seguimiento carritos abandonados recuperar' },
     { ruta: 'articulos', label: 'Artículos', icono: 'package', claves: 'productos catalogo stock precios' },
   ] },
-  { titulo: 'Publicidad', items: [
+  { titulo: 'Publicidad', icono: 'difusion', items: [
     { ruta: 'meta-ads', label: 'Campañas Meta', icono: 'target', claves: 'meta ads facebook instagram anuncios publicidad gestor presupuesto pausar roas' },
     { ruta: 'meta-ads/lanzar', label: 'Lanzador', icono: 'rocket', claves: 'meta ads facebook instagram anuncios publicidad lanzar subir crear campaña' },
     { ruta: 'meta-ads/creativos', label: 'Creativos', icono: 'image', claves: 'meta ads facebook instagram anuncios imagenes videos vista previa biblioteca' },
   ] },
-  { titulo: 'Configuración', items: [
+  { titulo: 'Configuración', icono: 'ajustes', items: [
     { ruta: 'configuracion', label: 'Configuración', icono: 'settings', claves: 'logo negocio marca imagen ajustes' },
     { ruta: 'configuracion-ia', label: 'Configuración IA', icono: 'sparkles', claves: 'negocio datos horario telefono alertas aprendizajes enseñar respuestas preguntas' },
     { ruta: 'integraciones', label: 'Integraciones', icono: 'plug', claves: 'shopify conectar meta ads facebook mercado pago token whatsapp mail email tiendanube mercado libre tiktok google' },
@@ -50,6 +52,9 @@ const GRUPOS = [
   ] },
 ];
 const ITEMS = GRUPOS.flatMap(g => g.items);
+// Un ítem queda encendido también en sus `subrutas` (las pantallas de detalle que abre).
+const enSubruta = (i, pathname) => (i.subrutas || []).some(r => pathname === `/${r}` || pathname.startsWith(`/${r}/`));
+const claseNav = (i, pathname) => ({ isActive }) => (isActive || enSubruta(i, pathname) ? 'active' : undefined);
 const ADMIN = [
   { to: '/admin/clientes', label: 'Clientes', icono: 'store', claves: 'negocios comercios alta' },
   { to: '/admin/usuarios', label: 'Usuarios', icono: 'users', claves: 'cuentas accesos' },
@@ -57,7 +62,7 @@ const ADMIN = [
 ];
 
 // En el celular el menú pasa a una barra abajo: estas cuatro y "Más" con el resto.
-const TABBAR = ['dashboard', 'chats', 'ventas-bot', 'articulos'];
+const TABBAR = ['dashboard', 'chats', 'ventas', 'articulos'];
 
 const CLAVE_FIJO = 'portal.menuFijo';
 
@@ -121,15 +126,35 @@ function useAvisoRevision(contadores) {
 
 // El menú viene contraído (solo íconos) y se despliega encima del contenido al
 // pasar el mouse. El botón del pie lo deja fijo abierto; se recuerda en este navegador.
+// Fijarlo o soltarlo es una View Transition: el contenido se acomoda de una vez al
+// ancho nuevo y lo que se ve deslizarse es una foto (sin reacomodar textos y gráficos
+// en cada cuadro, que era lo que se veía a los tirones). `moviendo` sostiene el menú
+// desplegado mientras dura (durante la transición el navegador no ve el mouse encima)
+// y hasta que el mouse se mueva, así no parpadea al soltarlo con el mouse encima.
+// Va también con "reducir movimiento" (Windows con las animaciones apagadas lo activa
+// y así se usa el portal): sin esto el contenido saltaba de golpe. Sin View
+// Transitions anima el grid con CSS, como antes.
 function useCompacto() {
   const [compacto, setCompacto] = useState(() => {
     try { return localStorage.getItem(CLAVE_FIJO) !== '1'; } catch { return true; }
   });
-  const alternar = () => setCompacto(c => {
+  const [moviendo, setMoviendo] = useState(false);
+  const cambiar = () => setCompacto(c => {
     try { localStorage.setItem(CLAVE_FIJO, c ? '1' : '0'); } catch { /* modo privado */ }
     return !c;
   });
-  return [compacto, alternar];
+  const alternar = () => {
+    if (!document.startViewTransition) { cambiar(); return; }
+    // Para que el CSS sepa hacia dónde se corre el contenido (ver ::view-transition-new(contenido)).
+    const raiz = document.documentElement;
+    raiz.dataset.menuMueve = compacto ? 'fijar' : 'soltar';
+    const vt = document.startViewTransition(() => flushSync(() => { setMoviendo(true); cambiar(); }));
+    vt.finished.finally(() => {
+      delete raiz.dataset.menuMueve;
+      window.addEventListener('pointermove', () => setMoviendo(false), { once: true });
+    });
+  };
+  return [compacto, alternar, moviendo];
 }
 
 // El número va con key={n}: al cambiar se vuelve a montar y hace el "pop".
@@ -142,10 +167,111 @@ function Contador({ n, alerta, tono, ayuda, className = 'sidebar-contador' }) {
   );
 }
 
+// ── Grupos plegables del menú ───────────────────────────────────────────────
+
+// Cada título (Atención, Ventas…) abre y cierra su grupo, y hay uno solo abierto a
+// la vez (abrir otro cierra el anterior). El abierto se recuerda en este navegador; el
+// grupo de la pantalla en la que está se abre solo al llegar (si después lo cierra,
+// se respeta hasta que cambie de pantalla).
+const CLAVE_GRUPO = 'portal.menuGrupo';
+const GRUPO_INICIAL = 'Atención';
+
+function grupoDe(pathname) {
+  if (pathname.startsWith('/admin')) return 'Administración';
+  const g = GRUPOS.find(x => x.items.some(i => [i.ruta, ...(i.subrutas || [])].some(r => pathname === `/${r}` || pathname.startsWith(`/${r}/`))));
+  return g?.titulo || null;
+}
+
+// `cambio`: se pasó de un grupo abierto a otro. Durante ese momento el anterior se
+// cierra rápido y recién después se abre el nuevo (clase `menu-cambiando` del menú),
+// así lo de abajo sube una sola vez, suave, antes de que se despliegue lo nuevo.
+function useGrupoAbierto(activo) {
+  const [abierto, setAbierto] = useState(() => {
+    try { const g = localStorage.getItem(CLAVE_GRUPO); return g === null ? GRUPO_INICIAL : g; } catch { return GRUPO_INICIAL; }
+  });
+  const [cambio, setCambio] = useState(false);
+  const actual = useRef(abierto);
+  const reloj = useRef(null);
+  const elegir = useCallback(titulo => {
+    const previo = actual.current;
+    if (previo === titulo) return;
+    actual.current = titulo;
+    if (previo && titulo) {
+      setCambio(true);
+      clearTimeout(reloj.current);
+      reloj.current = setTimeout(() => setCambio(false), 1200);
+    }
+    setAbierto(titulo);
+    try { localStorage.setItem(CLAVE_GRUPO, titulo || ''); } catch { /* modo privado */ }
+  }, []);
+  useEffect(() => () => clearTimeout(reloj.current), []);
+  useEffect(() => { if (activo) elegir(activo); }, [activo, elegir]);
+  return { abierto, cambio, alternar: titulo => elegir(titulo === actual.current ? '' : titulo) };
+}
+
+// Un grupo del menú. Cerrado, el título muestra la suma de sus contadores para que
+// los pendientes (reclamos, atención humana) no queden escondidos. Con el menú
+// contraído se ven solo los padres: el título es su ícono, igual que una página, con
+// el puntito si tiene pendientes, y el del grupo de la pantalla actual (`actual`)
+// brilla como la página activa.
+function GrupoMenu({ titulo, icono, items, grupos, actual = false, numero = () => 0, plegable = true, fila = 0 }) {
+  const { pathname } = useLocation();
+  const id = `menu-grupo-${(titulo || 'principal').normalize('NFD').replace(/[^\w]/g, '').toLowerCase()}`;
+  const abierto = !titulo || !plegable || grupos.abierto === titulo;
+  const conNumero = items.map(i => ({ i, n: numero(i) })).filter(x => x.n > 0);
+  const total = conNumero.reduce((s, x) => s + x.n, 0);
+  const alerta = conNumero.some(x => x.i.alerta);
+  const tono = !alerta && conNumero.find(x => x.i.tono)?.i.tono;
+  const aviso = total > 0 ? (alerta ? 'is-alerta' : tono ? `is-${tono}` : '') : null;
+  const conTitulo = Boolean(titulo && plegable);
+
+  return (
+    <div className={`sidebar-grupo ${abierto ? 'is-abierto' : ''} ${conTitulo ? 'con-titulo' : ''}`} style={{ '--fila': fila }}>
+      {titulo && (plegable ? (
+        <button type="button" className={`sidebar-section is-plegable ${actual ? 'is-actual' : ''}`} aria-expanded={abierto} aria-controls={id}
+                onClick={() => grupos.alternar(titulo)}>
+          {icono && (
+            <span className="sidebar-section-icono" aria-hidden="true">
+              <span className="sidebar-icono">
+                <Icon name={icono} />
+                {aviso !== null && <span className={`sidebar-punto ${aviso}`} />}
+              </span>
+            </span>
+          )}
+          <span className="sidebar-section-texto">{titulo}</span>
+          <span className="sidebar-section-cola">
+            {!abierto && <Contador n={total} alerta={alerta} tono={tono} ayuda="pendientes" className="sidebar-contador sidebar-section-contador" />}
+            <Icon name="chevronDown" className="sidebar-section-flecha" />
+          </span>
+        </button>
+      ) : <div className="sidebar-section">{titulo}</div>)}
+      <div className="sidebar-grupo-cuerpo" id={id} style={{ '--n': items.length }}>
+        <nav className="sidebar-nav" aria-label={titulo || 'Principal'} inert={!abierto}>
+          {items.map((i, idx) => {
+            const n = numero(i);
+            return (
+              <NavLink key={i.clave} to={i.to} end={i.end} className={claseNav(i, pathname)} style={{ '--i': idx }} aria-label={n ? `${i.label} · ${n} ${i.ayuda}` : undefined}>
+                {conTitulo && <span className="sidebar-nodo" />}
+                <span className="sidebar-icono">
+                  <Icon name={i.icono} />
+                  {n > 0 && <span className={`sidebar-punto ${i.alerta ? 'is-alerta' : i.tono ? `is-${i.tono}` : ''}`} />}
+                </span>
+                <span className="label">{i.label}</span>
+                <Contador n={n} alerta={i.alerta} tono={i.tono} ayuda={i.ayuda} />
+              </NavLink>
+            );
+          })}
+        </nav>
+      </div>
+    </div>
+  );
+}
+
 export default function Layout() {
   const { usuario, logout, clienteId } = useAuth();
   const location = useLocation();
   const esAdmin = usuario.rol === 'admin';
+  useEscalaPantalla();
 
   const [cliente, setCliente] = useState(null);
   const recargarCliente = useCallback(() => {
@@ -158,7 +284,9 @@ export default function Layout() {
     recargarCliente();
   }, [clienteId, recargarCliente]);
 
-  const [compacto, alternarCompacto] = useCompacto();
+  const [compacto, alternarCompacto, menuMoviendo] = useCompacto();
+  const grupoActual = grupoDe(location.pathname);
+  const grupos = useGrupoAbierto(grupoActual);
   const [masAbierto, setMasAbierto] = useState(false);
 
   // Al cambiar de página, arriba de todo (como cuando se recargaba) y se cierra "Más".
@@ -183,6 +311,7 @@ export default function Layout() {
   const nombreNegocio = cliente?.razonSocial || (esAdmin ? null : usuario.razonSocial);
   // Logo del negocio (Configuración): solo cuando ya se sabe que es el de este Cliente.
   const logo = cliente?.id === clienteId ? urlLogo(clienteId, cliente.logoVersion) : null;
+  const itemsDe = g => g.items.map(i => ({ ...i, clave: i.ruta, to: `${base}/${i.ruta}`, end: i.ruta === 'meta-ads' }));
   // Lo que encuentra el buscador de arriba (además de chats y artículos).
   const secciones = [
     ...(clienteId ? GRUPOS.flatMap(g => g.items.map(i => ({ ...i, to: `${base}/${i.ruta}`, grupo: g.titulo || 'Principal' }))) : []),
@@ -191,7 +320,7 @@ export default function Layout() {
 
   return (
     <ClienteContext.Provider value={{ cliente, setCliente, recargarCliente }}>
-      <div className={`app-shell ${compacto ? 'is-compacto' : ''} ${clienteId ? 'con-tabbar' : ''} tema-noche ${esDashboard ? '' : 'vista-laca'}`}>
+      <div className={`app-shell ${compacto ? 'is-compacto' : ''} ${menuMoviendo ? 'menu-moviendo' : ''} ${clienteId ? 'con-tabbar' : ''} tema-noche ${esDashboard ? '' : 'vista-laca'}`}>
         {/* La firma va fija arriba a la izquierda, como parte de la barra de arriba:
             no se mueve al contraer o desplegar el menú. */}
         <Link to="/" className="marco-marca" aria-label="Ryu Hub, ir al inicio">
@@ -200,7 +329,7 @@ export default function Layout() {
           <span className="sidebar-kanji" lang="ja" aria-hidden="true">竜</span>
         </Link>
 
-        <aside className={`sidebar ${clienteId ? 'con-cliente' : ''}`}>
+        <aside className={`sidebar ${clienteId ? 'con-cliente' : ''} ${grupos.cambio ? 'menu-cambiando' : ''}`}>
 
           {/* El negocio que se está viendo (el estado del asistente va en la barra de arriba). */}
           {clienteId && (
@@ -228,48 +357,33 @@ export default function Layout() {
             </div>
           )}
 
-          {clienteId && GRUPOS.map(g => (
-            <div key={g.titulo || 'principal'} className="sidebar-grupo">
-              {g.titulo && <div className="sidebar-section">{g.titulo}</div>}
-              <nav className="sidebar-nav" aria-label={g.titulo || 'Principal'}>
-                {g.items.map(i => {
-                  const n = numero(i);
-                  return (
-                    <NavLink key={i.ruta} to={`${base}/${i.ruta}`} end={i.ruta === 'meta-ads'} aria-label={n ? `${i.label} · ${n} ${i.ayuda}` : undefined}>
-                      <span className="sidebar-icono">
-                        <Icon name={i.icono} />
-                        {n > 0 && <span className={`sidebar-punto ${i.alerta ? 'is-alerta' : i.tono ? `is-${i.tono}` : ''}`} />}
-                      </span>
-                      <span className="label">{i.label}</span>
-                      <Contador n={n} alerta={i.alerta} tono={i.tono} ayuda={i.ayuda} />
-                    </NavLink>
-                  );
-                })}
-              </nav>
-            </div>
+          {/* Orden: Dashboard (el grupo sin título) arriba de todo, después Administración
+              (solo Ryu) y los grupos del negocio. Sin negocio elegido, Administración es
+              lo único que hay, así que no se pliega. */}
+          {clienteId && GRUPOS.filter(g => !g.titulo).map(g => (
+            <GrupoMenu key="principal" titulo={null} grupos={grupos} numero={numero} items={itemsDe(g)} fila={1} />
           ))}
 
-          {/* Administración (solo Ryu): debajo del menú del negocio, para que no se mezclen. */}
           {esAdmin && (
-            <div className="sidebar-admin">
-              <div className="sidebar-section">Administración</div>
-              <nav className="sidebar-nav" aria-label="Administración">
-                {ADMIN.map(i => (
-                  <NavLink key={i.to} to={i.to}>
-                    <span className="sidebar-icono"><Icon name={i.icono} /></span><span className="label">{i.label}</span>
-                  </NavLink>
-                ))}
-              </nav>
-            </div>
+            <GrupoMenu titulo="Administración" icono="key" actual={grupoActual === 'Administración'} plegable={Boolean(clienteId)} grupos={grupos}
+                       items={ADMIN.map(i => ({ ...i, clave: i.to }))} fila={2} />
           )}
 
-          <button type="button" className="sidebar-colapsar" onClick={alternarCompacto} aria-pressed={!compacto}
+          {clienteId && GRUPOS.filter(g => g.titulo).map((g, idx) => (
+            <GrupoMenu key={g.titulo} titulo={g.titulo} icono={g.icono} actual={grupoActual === g.titulo} grupos={grupos} numero={numero} items={itemsDe(g)}
+                       fila={(esAdmin ? 3 : 2) + idx} />
+          ))}
+
+          <button type="button" className="sidebar-colapsar" onClick={alternarCompacto} aria-pressed={!compacto} style={{ '--fila': 8 }}
             data-ayuda={compacto ? 'El menú queda abierto siempre' : 'El menú se contrae y se abre al pasar el mouse'}>
             <span className="sidebar-colapsar-icono"><Icon name="panelLeft" /></span>
             <span className="sidebar-colapsar-texto">Dejar abierto</span>
             <span className="sidebar-colapsar-switch" aria-hidden="true" />
           </button>
         </aside>
+        {/* Sombra e hilo de oro del borde del menú cuando flota (ver .sidebar-filo). Va
+            justo después del menú: el CSS lo sigue con `.sidebar + .sidebar-filo`. */}
+        <span className="sidebar-filo" aria-hidden="true" />
 
         <div className="app-columna">
           <BarraSuperior secciones={secciones} clienteId={clienteId} base={base} cliente={cliente} nombreNegocio={nombreNegocio}
@@ -339,7 +453,7 @@ function SelectorCliente({ clienteId }) {
     <div className="selector-cliente" ref={caja}>
       <button type="button" className="sidebar-negocio-salir" onClick={() => setAbierto(a => !a)}
               title="Cambiar de cliente" aria-label="Cambiar de cliente" aria-expanded={abierto}>
-        <Icon name="refresh" />
+        <Icon name="chevronDown" />
       </button>
       {abierto && (
         <div className="selector-cliente-menu" role="dialog" aria-label="Elegir cliente">
@@ -383,7 +497,7 @@ function BarraCelular({ base, numero, pathname, masAbierto, setMasAbierto, esAdm
         {TABBAR.map(ruta => {
           const i = ITEMS.find(x => x.ruta === ruta);
           return (
-            <NavLink key={ruta} to={`${base}/${ruta}`}>
+            <NavLink key={ruta} to={`${base}/${ruta}`} className={claseNav(i, pathname)}>
               <span className="tabbar-icono">
                 <Icon name={i.icono} />
                 <Contador n={numero(i)} alerta={i.alerta} tono={i.tono} className="tabbar-contador" />

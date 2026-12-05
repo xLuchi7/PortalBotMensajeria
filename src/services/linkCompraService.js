@@ -1,4 +1,5 @@
 const { ejecutar, sql } = require('./db');
+const { rangoDe, ejecutarConRango } = require('./rangoFechas');
 const shopify = require('./shopifyClient');
 const avisos = require('./avisoService');
 const seguimientos = require('./seguimientoService');
@@ -170,14 +171,16 @@ function filtroDias(valor) {
   return PERIODOS.includes(n) ? n : null;
 }
 
-async function listar(clienteId, { page = 1, estado = null, dias = null } = {}) {
-  const r = await ejecutar('dbo.usp_Portal_LinksCompraListar', {
+// `desde`/`hasta` (AAAA-MM-DD): rango del reporte de Ventas; manda sobre `dias`.
+async function listar(clienteId, { page = 1, estado = null, dias = null, desde = null, hasta = null, pageSize = PAGE_SIZE } = {}) {
+  const rango = rangoDe(desde, hasta);
+  const r = await ejecutarConRango('dbo.usp_Portal_LinksCompraListar', {
     clienteId: [sql.Int, clienteId],
     page: [sql.Int, page],
-    pageSize: [sql.Int, PAGE_SIZE],
+    pageSize: [sql.Int, pageSize],
     estado: [sql.NVarChar(20), filtroEstado(estado)],
-    dias: [sql.Int, filtroDias(dias)],
-  });
+    dias: [sql.Int, rango ? null : filtroDias(dias)],
+  }, rango);
   const resumen = r.recordsets[0][0];
   const rows = r.recordsets[1].map((f) => {
     let items = [];
@@ -191,9 +194,9 @@ async function listar(clienteId, { page = 1, estado = null, dias = null } = {}) 
     moneda, // 'USD' si se pudo convertir; si no, la de la tienda
     monedaOriginal,
     page,
-    pageSize: PAGE_SIZE,
+    pageSize,
     total: resumen.filtrados,
-    totalPages: Math.max(1, Math.ceil(resumen.filtrados / PAGE_SIZE)),
+    totalPages: Math.max(1, Math.ceil(resumen.filtrados / pageSize)),
   };
 }
 
@@ -271,4 +274,4 @@ async function guardarConfig(clienteId, activo) {
   return (r.recordset[0]?.cambiados ?? 0) > 0;
 }
 
-module.exports = { actualizarDesdeOrden, tokenDeOrden, listar, leerConfig, guardarConfig, filtroEstado, filtroDias };
+module.exports = { actualizarDesdeOrden, tokenDeOrden, listar, enDolares, leerConfig, guardarConfig, filtroEstado, filtroDias };

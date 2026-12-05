@@ -156,6 +156,7 @@ El mundo se movió de un violeta sobre blanco ("La vidriera de noche") a Laca. S
 - Sora para títulos y números; Manrope para todo lo demás; Noto Serif JP solo para el 竜.
 - Paneles con velo de luz arriba y borde cálido translúcido; profundidad por sombra oscura, brillo de oro solo en lo lleno.
 - Animación viva en la marca (Login, dragón del menú, cabecera): se anima igual con "reducir movimiento", por decisión del negocio.
+- El menú lateral (abrir y cerrar con el mouse, "Dejar abierto") también se anima igual con "reducir movimiento": el portal se usa en Windows con las animaciones apagadas, que lo activa.
 
 ## Colors
 

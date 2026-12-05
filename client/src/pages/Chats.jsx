@@ -15,6 +15,7 @@ import { useCliente } from '../components/Layout.jsx';
 import { useAuth, useClienteId } from '../lib/auth.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
+import { zoom } from '../lib/escala.js';
 import { iniciales, plural, query, tono } from '../lib/format.js';
 
 
@@ -101,6 +102,17 @@ export default function Chats({ modo = 'chats' }) {
   const chat = useApi(chatId ? `/clientes/${clienteId}/chats/${encodeURIComponent(chatId)}` : null);
   const datos = lista.data;
 
+  // En Chats, un chat con un reclamo sin resolver muestra el reclamo arriba de la
+  // conversación, igual que en Reclamos (se busca por su número en esa bandeja).
+  const abierto = chat.data?.chat;
+  const conReclamo = modo === 'chats' && abierto?.userId === chatId && abierto.estadoAuto === 'reclamo';
+  const reclamosChat = useApi(conReclamo ? `/clientes/${clienteId}/reclamos-bandeja${query({ q: chatId })}` : null);
+  const reclamosAbiertos = modo === 'reclamos'
+    ? datos?.rows.find(r => r.userId === chatId)?.listaReclamos
+    : conReclamo
+      ? reclamosChat.data?.rows.find(r => r.userId === chatId)?.listaReclamos?.filter(r => r.estado !== 'resuelto')
+      : null;
+
   // Cambia parámetros de la URL conservando el resto (filtros, chat abierto).
   const cambiar = useCallback((cambios) => {
     const nuevos = new URLSearchParams(params);
@@ -110,7 +122,10 @@ export default function Chats({ modo = 'chats' }) {
 
   const nuevos = useTiempoReal({ clienteId, huella: datos?.huella, lista, chat, filas: datos?.rows, titulo: m.titulo });
 
-  useEnVivo(['escalamiento', 'pedido'], () => { if (modo === 'reclamos') lista.reload(); });
+  useEnVivo(['escalamiento', 'pedido'], () => {
+    if (modo === 'reclamos') lista.reload();
+    else if (conReclamo) { reclamosChat.reload(); chat.reload(); }
+  });
 
   const hayFiltro = filtros.q || filtros.estado || filtros.bot;
   const resumen = datos?.resumen;
@@ -207,8 +222,8 @@ export default function Chats({ modo = 'chats' }) {
                   onCerrar={() => cambiar({ chat: '' })}
                   onCambio={() => { chat.reload(); lista.reload(); }}
                   humano={modo === 'humano' ? datos?.rows.find(r => r.userId === chatId) : null}
-                  reclamos={modo === 'reclamos' ? datos?.rows.find(r => r.userId === chatId)?.listaReclamos : null}
-                  onReclamo={() => lista.reload()}
+                  reclamos={reclamosAbiertos}
+                  onReclamo={() => { lista.reload(); if (modo === 'chats') { chat.reload(); reclamosChat.reload(); } }}
                   setChat={fn => chat.setData(d => ({ ...d, chat: fn(d.chat) }))}
                 />
               )
@@ -305,8 +320,10 @@ function useAltoInbox(listo) {
       const el = ref.current;
       if (!el) return;
       if (window.innerWidth <= 900) { el.style.height = ''; return; }
-      const arriba = el.getBoundingClientRect().top + window.scrollY;
-      el.style.height = `${Math.max(540, window.innerHeight - arriba - 24)}px`;
+      // En píxeles del diseño: rect, scroll y ventana vienen en los de pantalla (lib/escala.js).
+      const z = zoom();
+      const arriba = (el.getBoundingClientRect().top + window.scrollY) / z;
+      el.style.height = `${Math.max(540, window.innerHeight / z - arriba - 24)}px`;
     };
     ajustar();
     window.addEventListener('resize', ajustar);
@@ -718,7 +735,7 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
           onToggle={cambiarBot}
           guardando={guardandoBot}
           titulo={{ on: 'Bot respondiendo', off: 'Bot pausado' }}
-          texto={{ on: 'Contesta solo en este chat', off: 'Respondés vos' }}
+          texto={{ on: 'Contesta automáticamente', off: 'Respondés vos' }}
           ayuda={ayudaBot}
         />
       </header>
@@ -745,9 +762,20 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
                   {chat.revisionHumanaMotivo || 'Pidió hablar con una persona.'}
                   {chat.revisionHumanaFecha && <span className="conv-nota-fecha"> · {chat.revisionHumanaFecha}</span>}
                 </span>
-                <small>El bot le dijo que espere y quedó pausado. Respondele vos; cuando termines, reactivá el bot.</small>
+                <small>El bot le dijo que espere y quedó pausado. Respondele vos y, cuando termines, elegí cómo sigue.</small>
               </div>
-              <button type="button" className="btn btn-sm btn-outline" onClick={marcarAtendido}><Icon name="check" /> Marcar atendido</button>
+              <div className="conv-nota-acciones">
+                {!chat.botActivo && (
+                  <button type="button" className="btn btn-sm btn-primary" onClick={() => cambiarBot(true)} disabled={guardandoBot}
+                          title="Lo da por atendido y el bot vuelve a contestar en este chat">
+                    {guardandoBot ? <span className="spinner spinner-sm" /> : <Icon name="bot" />} Listo, que siga el bot
+                  </button>
+                )}
+                <button type="button" className="btn btn-sm btn-outline" onClick={marcarAtendido} disabled={guardandoBot}
+                        title="Lo da por atendido y el bot sigue pausado: seguís respondiendo vos">
+                  <Icon name="user" /> Atendido, sigo yo
+                </button>
+              </div>
             </div>
           )}
           {reclamos?.length > 0 && <ReclamosDelChat clienteId={clienteId} reclamos={reclamos} onCambio={onReclamo} />}
@@ -773,7 +801,9 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
       <AprendizajeForm clienteId={clienteId} inicial={ensenar} onClose={() => setEnsenar(null)} />
 
       {!envioHabilitado ? (
-        <div className="conv-composer-off"><Icon name="lock" /> Para responder desde acá falta configurar BOT_URL y BOT_API_TOKEN en el portal.</div>
+        <div className="conv-composer-off"><Icon name="lock" /> {usuario.rol === 'admin'
+          ? 'Para responder desde acá falta configurar BOT_URL y BOT_API_TOKEN en el portal.'
+          : 'Responder desde el portal todavía no está activado para tu cuenta. Escribinos y lo dejamos andando.'}</div>
       ) : !chat.ventanaAbierta ? (
         <div className="conv-composer-off"><Icon name="lock" /> Pasaron más de 24 hs desde su último mensaje: WhatsApp no deja escribirle hasta que te vuelva a escribir.</div>
       ) : (
@@ -784,42 +814,66 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
   );
 }
 
+// El nombre del contacto se toca para cambiarlo: se edita en el lugar, con la
+// misma letra del título. Enter guarda, Esc cancela (está en el tooltip de cada
+// botón); si tiene uno propio, se puede volver al de su perfil de WhatsApp.
 function NombreContacto({ base, chat, setChat, onCambio }) {
   const avisar = useAvisar();
   const [editando, setEditando] = useState(false);
-  const [nombre, setNombre] = useState(chat.nombre || '');
+  const [nombre, setNombre] = useState('');
+  const [guardando, setGuardando] = useState(false);
   const input = useRef(null);
+  const actual = chat.nombre || chat.nombrePerfil || '';
 
   useEffect(() => { if (editando) { input.current?.focus(); input.current?.select(); } }, [editando]);
 
-  const guardar = async (e) => {
-    e.preventDefault();
+  const abrir = () => { setNombre(actual); setEditando(true); };
+
+  const guardar = async (valor) => {
+    const limpio = valor.trim();
+    // Sin cambios (o el mismo de WhatsApp que ya se veía): no hay nada que guardar.
+    if (limpio === (chat.nombre || '') || (!chat.nombre && limpio === (chat.nombrePerfil || ''))) { setEditando(false); return; }
+    setGuardando(true);
     try {
-      const r = await api(`${base}/nombre`, { method: 'POST', body: { nombre } });
+      const r = await api(`${base}/nombre`, { method: 'POST', body: { nombre: limpio } });
       avisar(r);
       setChat(c => ({ ...c, nombre: r.nombre || null, nombreVisible: r.nombre || c.nombrePerfil || null }));
       setEditando(false);
       onCambio();
     } catch (err) { avisar(err); }
+    setGuardando(false);
   };
 
   if (!editando) {
+    const tieneNombre = Boolean(chat.nombreVisible);
     return (
       <div className="conv-nombre">
-        <strong>{chat.nombreVisible || chat.numero}</strong>
-        <button type="button" className="icon-btn icon-btn-sm" title={chat.nombre ? 'Cambiar el nombre' : 'Ponerle un nombre'}
-                onClick={() => { setNombre(chat.nombre || ''); setEditando(true); }}>
-          <Icon name="edit" />
+        <button type="button" className="conv-nombre-btn" onClick={abrir}
+                title={chat.nombre ? 'Cambiar el nombre' : tieneNombre ? 'Ponerle otro nombre (el de ahora es el de su WhatsApp)' : 'Ponerle un nombre'}>
+          <strong>{chat.nombreVisible || chat.numero}</strong>
+          <span className="conv-nombre-lapiz"><Icon name="edit" /></span>
         </button>
       </div>
     );
   }
   return (
-    <form className="conv-nombre-form" onSubmit={guardar} onKeyDown={e => { if (e.key === 'Escape') setEditando(false); }}>
-      <input ref={input} type="text" maxLength={100} value={nombre} onChange={e => setNombre(e.target.value)}
-             placeholder={chat.nombrePerfil ? `En WhatsApp: ${chat.nombrePerfil}` : 'Ej: Juan de Palermo'} aria-label="Nombre del contacto" />
-      <button type="submit" className="icon-btn icon-btn-sm icon-btn-ok" title="Guardar"><Icon name="check" /></button>
-      <button type="button" className="icon-btn icon-btn-sm" title="Cancelar" onClick={() => setEditando(false)}><Icon name="x" /></button>
+    <form className="conv-nombre-form" onSubmit={e => { e.preventDefault(); guardar(nombre); }}
+          onKeyDown={e => { if (e.key === 'Escape' && !guardando) { e.stopPropagation(); setEditando(false); } }}>
+      <div className="conv-nombre-campo">
+        <input ref={input} type="text" maxLength={100} value={nombre} onChange={e => setNombre(e.target.value)} disabled={guardando}
+               placeholder="Ej: Juan de Palermo" aria-label="Nombre del contacto" size={Math.max(10, Math.min(nombre.length + 1, 34))} />
+        <button type="submit" className="conv-nombre-ok" disabled={guardando} title="Guardar (Enter)" aria-label="Guardar">
+          {guardando ? <span className="spinner spinner-sm" /> : <Icon name="check" />}
+        </button>
+        <button type="button" className="conv-nombre-no" onClick={() => setEditando(false)} disabled={guardando} title="Cancelar (Esc)" aria-label="Cancelar">
+          <Icon name="x" />
+        </button>
+      </div>
+      {chat.nombre && chat.nombrePerfil && chat.nombre !== chat.nombrePerfil && (
+        <button type="button" className="conv-nombre-perfil" onClick={() => guardar('')} disabled={guardando}>
+          Volver al de WhatsApp: “{chat.nombrePerfil}”
+        </button>
+      )}
     </form>
   );
 }

@@ -4933,10 +4933,12 @@ tr.row-saving td { opacity: 0.55; transition: opacity 0.15s ease; }
   align-items: center;
   flex: 1 1 280px;
   max-width: 420px;
+  margin: 0; /* es un <label>: sin el margen de los campos de formulario */
 }
 .buscador > .icon { position: absolute; left: 0.8rem; width: 16px; height: 16px; color: var(--text-soft); pointer-events: none; }
 .buscador input {
   width: 100%;
+  margin: 0;
   padding: 0.6rem 2.2rem 0.6rem 2.35rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -11123,4 +11125,195 @@ body:has(.app-shell.tema-noche) { background: #121013; }
   .vr-calor-grilla { gap: 2px; }
   .vr-calor-grilla i { border-radius: 2px; }
   .vr-barras-dias li { grid-template-columns: 4.6rem minmax(0, 1fr) 2.2rem 2.4rem; }
+}
+
+/* ── Artículos (Laca) ──
+   Encabezado con la tienda de origen en una pastilla (sin franja), filtros con su
+   cantidad, filas más limpias: el estado solo se marca si es la excepción
+   (desactivado), el stock es una pastilla que se toca para cambiarlo y la oferta
+   lleva su descuento. En celular cada fila es una ficha. */
+.art-fuente {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.4rem 0.85rem 0.4rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--jade) 28%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--jade) 8%, transparent);
+  color: var(--jade);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.art-fuente > .icon { width: 18px; height: 18px; flex: none; }
+.art-fuente span { display: flex; flex-direction: column; color: var(--laca-texto); }
+.art-fuente small { font-size: 0.64rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--jade); }
+.art-fuente.is-error { border-color: color-mix(in srgb, var(--bermellon) 40%, transparent); background: var(--danger-soft); color: var(--rosado); }
+.art-fuente.is-error small { color: var(--rosado); }
+
+/* Tarjetas de arriba: cada una con su tono (--k); la barrita de abajo es la
+   proporción (de todo el catálogo o de los activos). Los filtros van en la tabla. */
+.art-resumen { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.9rem; margin-bottom: 1.25rem; }
+.art-kpi {
+  --k: var(--oro);
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  min-width: 0;
+  padding: 1rem 1.1rem 1.15rem;
+  border: 1px solid var(--laca-borde);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--laca-texto);
+  overflow: hidden;
+}
+.art-kpi.tono-jade { --k: var(--jade); }
+.art-kpi.tono-bermellon { --k: var(--bermellon); }
+.art-kpi.tono-plata { --k: var(--plata-honda); }
+.art-kpi.tono-apagado { --k: var(--laca-muted); }
+.art-kpi-icono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--k) 14%, transparent);
+  color: var(--k);
+}
+.art-kpi-icono .icon { width: 19px; height: 19px; }
+.art-kpi-cuerpo { min-width: 0; }
+.art-kpi strong { display: block; font-family: var(--f-display); font-size: 1.6rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.art-kpi-texto { display: block; margin-top: 0.1rem; font-size: 0.84rem; font-weight: 600; color: var(--laca-sub); }
+.art-kpi small { display: block; margin-top: 0.3rem; font-size: 0.74rem; color: var(--laca-muted); }
+.art-kpi-barra { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.04); }
+.art-kpi-barra i { display: block; height: 100%; border-radius: 0 3px 3px 0; background: linear-gradient(90deg, color-mix(in srgb, var(--k) 45%, transparent), var(--k)); transition: width 0.4s ease; }
+.art-kpi.is-cero strong { color: var(--laca-muted); }
+.art-kpi.is-alerta { border-color: color-mix(in srgb, var(--bermellon) 38%, transparent); background: linear-gradient(150deg, color-mix(in srgb, var(--bermellon) 10%, transparent), transparent 65%), var(--card); }
+.art-kpi.is-alerta small { color: var(--rosado); }
+
+.art-toolbar { gap: 0.6rem 0.85rem; }
+.art-toolbar .buscador { max-width: 520px; }
+/* Filtros al lado del buscador, a su misma altura (42 px los dos). */
+.art-toolbar .buscador input { height: 42px; }
+.art-filtros { height: 42px; align-items: stretch; border: 1px solid var(--laca-borde); }
+.art-filtros button { display: inline-flex; align-items: center; gap: 0.4rem; padding-block: 0; }
+.art-filtro-n {
+  min-width: 1.35rem;
+  padding: 0 0.35rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--laca-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.35rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.art-filtros button.active .art-filtro-n { background: var(--oro-velo); color: var(--oro); }
+.art-toolbar .tabla-toolbar-info { color: var(--laca-muted); }
+.art-toolbar .tabla-toolbar-info strong { color: var(--laca-sub); }
+
+.tabla-articulos th:nth-child(2) { width: 9.5rem; }
+.tabla-articulos th:nth-child(3) { width: 11rem; }
+.tabla-articulos th:nth-child(4) { width: 8.5rem; }
+.tabla-articulos tbody td { padding-block: 0.75rem; }
+
+.tabla-articulos .art-thumb {
+  width: 48px;
+  height: 48px;
+  border-color: var(--laca-borde-fuerte);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.tabla-articulos .art-thumb:hover { border-color: var(--oro); box-shadow: 0 0 0 3px var(--oro-velo); }
+.tabla-articulos .art-thumb.is-empty { color: var(--laca-muted); border-color: var(--laca-borde-fuerte); }
+.tabla-articulos .art-thumb-count { background: color-mix(in srgb, var(--laca) 80%, transparent); color: var(--oro-claro); }
+.art-thumb-esqueleto { flex: none; display: block; width: 48px; height: 48px; border-radius: 10px; }
+
+.tabla-articulos .art-nombre { font-size: 0.93rem; color: var(--laca-texto); line-height: 1.3; transition: color 0.15s ease; }
+.tabla-articulos .art-nombre:hover { color: var(--oro-claro); }
+.tabla-articulos .art-meta { gap: 0.4rem; margin-top: 0.3rem; color: var(--laca-muted); }
+.tabla-articulos .cell-codigo { font-size: 0.72rem; padding: 0.1rem 0.4rem; color: var(--laca-sub); }
+.art-marca { color: var(--laca-sub); }
+.art-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.art-tag .icon { width: 11px; height: 11px; }
+.art-tag.is-shopify { background: color-mix(in srgb, var(--jade) 12%, transparent); color: var(--jade); }
+.art-tag.is-off { background: var(--danger-soft); color: var(--rosado); }
+
+.tabla-articulos .art-precio { font-family: var(--f-display); font-size: 0.95rem; font-weight: 600; color: var(--laca-texto); }
+.art-oferta { display: flex; align-items: center; justify-content: flex-end; gap: 0.35rem; margin-top: 0.2rem; }
+.tabla-articulos .art-precio-antes { display: inline; font-size: 0.74rem; color: var(--laca-muted); }
+.art-descuento { padding: 0 0.35rem; border-radius: 5px; background: var(--oro-velo); color: var(--oro); font-size: 0.68rem; font-weight: 700; line-height: 1.15rem; }
+
+/* Stock: misma pastilla en la tabla y en el detalle, en los tonos de la laca. */
+:is(.tabla-articulos, .detalle-kpis) .stock-pill { min-width: 5.5rem; font-variant-numeric: tabular-nums; }
+:is(.tabla-articulos, .detalle-kpis) .stock-alto { background: color-mix(in srgb, var(--jade) 13%, transparent); color: var(--jade); }
+:is(.tabla-articulos, .detalle-kpis) .stock-medio { background: var(--oro-velo); color: var(--oro); }
+:is(.tabla-articulos, .detalle-kpis) .stock-bajo { background: var(--danger-soft); color: var(--rosado); }
+:is(.tabla-articulos, .detalle-kpis) .stock-libre { background: rgba(255, 255, 255, 0.05); color: var(--plata-honda); }
+.stock-editable {
+  gap: 0.35rem;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.stock-editable .icon { width: 12px; height: 12px; opacity: 0.35; transition: opacity 0.15s ease; }
+tbody tr:hover .stock-editable .icon { opacity: 0.7; }
+.stock-editable:hover { border-color: currentColor; }
+.stock-editable:hover .icon { opacity: 1; }
+.stock-editable:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--oro-velo); border-color: var(--oro); }
+.stock-edit { display: inline-flex; align-items: center; gap: 0.2rem; margin: 0; }
+.stock-edit .stock-input { width: 4.6rem; padding: 0.35rem 0.4rem; }
+.stock-edit .icon-btn { width: 30px; height: 30px; }
+
+@media (max-width: 1180px) and (min-width: 641px) {
+  .art-resumen { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Desactivado: se apaga el artículo, pero el aviso y el botón para reactivarlo no. */
+.tabla-articulos tbody tr.row-inactive { opacity: 1; }
+.tabla-articulos tr.row-inactive :is(.art-thumb, .art-nombre, .cell-codigo, .art-marca, .art-tag.is-shopify, .art-precio, .art-oferta, .stock-pill) { opacity: 0.45; }
+
+@media (max-width: 640px) {
+  .art-fuente { order: -1; flex-basis: 100%; }
+  .art-filtros { width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .art-filtros button { flex: none; }
+  .art-resumen { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 44%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; gap: 0.6rem; margin-bottom: 1rem; }
+  .art-kpi { scroll-snap-align: start; padding: 0.8rem 0.9rem 0.95rem; }
+  .art-kpi-icono { display: none; }
+  .art-kpi strong { font-size: 1.35rem; }
+  .art-kpi-texto { font-size: 0.78rem; }
+  .art-kpi small { font-size: 0.7rem; }
+  .tabla-articulos thead { display: none; }
+  .tabla-articulos, .tabla-articulos tbody { display: block; }
+  .tabla-articulos tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.6rem 0.75rem;
+    padding: 0.9rem 1rem;
+    border-bottom: 1px solid var(--laca-borde);
+  }
+  .tabla-articulos tbody tr:last-child { border-bottom: none; }
+  .tabla-articulos tbody td { padding: 0; border: none; }
+  .tabla-articulos tbody td:first-child { grid-column: 1 / -1; }
+  .tabla-articulos .art-cell { min-width: 0; }
+  .tabla-articulos tbody td.col-num { text-align: left; }
+  .tabla-articulos tbody td.col-center { justify-self: start; }
+  .tabla-articulos .cell-actions { gap: 0.15rem; }
+  .tabla-articulos .art-oferta { justify-content: flex-start; }
 }

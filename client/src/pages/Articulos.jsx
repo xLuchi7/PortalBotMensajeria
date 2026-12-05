@@ -1,23 +1,54 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import ImportarExcel from '../components/ImportarExcel.jsx';
 import DetalleArticulo, { nivelStock } from '../components/DetalleArticulo.jsx';
 import { useShopifySync } from '../components/ShopifySync.jsx';
-import { Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { Empty, ErrorCarga, PageHead, Pagination, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
-import { plata, plural, query } from '../lib/format.js';
+import { plata, query } from '../lib/format.js';
 
+// Artículos: el catálogo que el bot ofrece. Arriba los números; abajo la tabla con
+// el buscador y los filtros al lado (cada uno con su cantidad). El estado se marca
+// solo cuando es la excepción (desactivado), y el stock se cambia tocando la pastilla.
+
+// Filtros de la tabla y tarjetas de arriba (una por filtro). `filtro`: el texto del
+// botón; `n`: la cantidad; `de`: contra qué se mide la barrita; `detalle`: la línea chica.
 const FILTROS = [
-  ['', 'Todos'],
-  ['activos', 'Activos'],
-  ['agotados', 'Agotados'],
-  ['sinFoto', 'Sin foto'],
-  ['inactivos', 'Inactivos'],
+  { valor: '', filtro: 'Todos', icono: 'package', tono: 'oro', texto: 'artículos', textoUno: 'artículo',
+    n: d => d.total, de: () => null, detalle: () => 'Todo tu catálogo' },
+  { valor: 'activos', filtro: 'Activos', icono: 'check', tono: 'jade', texto: 'activos para el bot', textoUno: 'activo para el bot',
+    n: d => d.activos, de: d => d.total, detalle: d => (d.total ? `${Math.round((d.activos / d.total) * 100)}% del catálogo` : 'Todavía no hay artículos') },
+  { valor: 'agotados', filtro: 'Agotados', icono: 'alertTriangle', tono: 'bermellon', texto: 'agotados', textoUno: 'agotado', alerta: true,
+    n: d => d.agotados, de: d => d.activos, detalle: d => (d.agotados ? 'El bot no los puede vender' : 'Todo con stock') },
+  { valor: 'sinFoto', filtro: 'Sin foto', icono: 'image', tono: 'plata', texto: 'activos sin foto', textoUno: 'activo sin foto',
+    n: d => Math.max(0, d.activos - d.conFoto), de: d => d.activos, detalle: d => (d.activos - d.conFoto > 0 ? 'Con foto se venden mejor' : 'Todos tienen foto') },
+  { valor: 'inactivos', filtro: 'Desactivados', icono: 'power', tono: 'apagado', texto: 'desactivados', textoUno: 'desactivado',
+    n: d => Math.max(0, d.total - d.activos), de: d => d.total, detalle: () => 'El bot no los ofrece' },
 ];
+
+const AYUDA_MANUAL = {
+  titulo: '¿Cómo funciona el stock?',
+  contenido: (
+    <>
+      <p>Tocá la cantidad de un artículo para cambiarla: Enter guarda, Esc cancela.</p>
+      <p>Los artículos <strong>sin control</strong> están siempre disponibles para el bot y no descuentan stock al vender. Ideal para servicios o productos que nunca se te acaban.</p>
+      <p>Un artículo <strong>desactivado</strong> no lo ofrece el bot ni aparece en el catálogo, pero conserva su historial: lo podés reactivar cuando quieras.</p>
+    </>
+  ),
+};
+const AYUDA_SHOPIFY = {
+  titulo: '¿Cómo se sincroniza?',
+  contenido: (
+    <>
+      <p>Tu catálogo viene de Shopify: nombres, precios, fotos y stock se actualizan solos cada vez que cambian allá.</p>
+      <p>Para editar un artículo, usá el botón <strong>Editar en Shopify</strong> de su fila. Si algo no se ve igual, tocá <strong>Sincronizar con Shopify</strong>.</p>
+    </>
+  ),
+};
 
 export default function Articulos() {
   useTitulo('Artículos');
@@ -28,6 +59,7 @@ export default function Articulos() {
   const { data, error, loading, reload } = useApi(`/clientes/${clienteId}/articulos${query({ page: paginaDe(params), q, estado })}`);
   const confirmar = useConfirm();
   const avisar = useAvisar();
+  const tablaRef = useRef(null);
   const [importando, setImportando] = useState(false);
   // ?ver=<id> abre el detalle (lo usa el buscador de arriba).
   const ver = parseInt(params.get('ver'), 10) || null;
@@ -74,66 +106,74 @@ export default function Articulos() {
 
   return (
     <>
-      <PageHead icono="package" titulo="Artículos" sub="Tu catálogo: es lo que el bot ofrece y vende. Solo usa los artículos activos.">
+      <PageHead icono="package" titulo="Artículos" ayuda={data ? (conShopify ? AYUDA_SHOPIFY : AYUDA_MANUAL) : null}
+                sub="Tu catálogo: es lo que el bot ofrece y vende. Solo usa los artículos activos.">
         {data && (conShopify ? (
-          <button type="button" className="btn btn-accent" onClick={sync.iniciar} disabled={sync.sincronizando}><Icon name="refresh" /> Sincronizar con Shopify</button>
+          <>
+            <span className={`art-fuente ${conShopify.estado === 'error' ? 'is-error' : ''}`}
+                  title={conShopify.estado === 'error' ? 'La última sincronización falló' : 'Nombres, precios, fotos y stock se actualizan solos desde Shopify'}>
+              <Icon name={conShopify.estado === 'error' ? 'alertTriangle' : 'shoppingBag'} />
+              <span><small>Shopify</small>{conShopify.nombreTienda || conShopify.shopDomain}</span>
+            </span>
+            <button type="button" className="btn btn-accent" onClick={sync.iniciar} disabled={sync.sincronizando}><Icon name="refresh" /> Sincronizar con Shopify</button>
+          </>
         ) : (
           <>
             <button type="button" className="btn btn-accent" onClick={() => setImportando(true)}><Icon name="upload" /> Importar Excel</button>
-            <Link to={`/articulos/nuevo`} className="btn btn-primary"><Icon name="plus" /> Nuevo artículo</Link>
+            <Link to="/articulos/nuevo" className="btn btn-primary"><Icon name="plus" /> Nuevo artículo</Link>
           </>
         ))}
       </PageHead>
 
-      {conShopify ? (
-        <div className={`callout ${conShopify.estado === 'error' ? 'callout-danger' : 'callout-success'}`}>
-          <Icon name={conShopify.estado === 'error' ? 'alertTriangle' : 'refresh'} />
+      {conShopify?.estado === 'error' && (
+        <div className="callout callout-danger">
+          <Icon name="alertTriangle" />
           <div>
-            Conectado a <strong>{conShopify.nombreTienda || conShopify.shopDomain}</strong>: nombres, precios, fotos y stock se actualizan solos y se editan en Shopify.
-            {conShopify.estado === 'error' && conShopify.ultimoError && <div className="callout-detalle">Último error: {conShopify.ultimoError}</div>}
+            No pudimos sincronizar con <strong>{conShopify.nombreTienda || conShopify.shopDomain}</strong>. Probá de nuevo con «Sincronizar con Shopify».
+            {conShopify.ultimoError && <div className="callout-detalle">Último error: {conShopify.ultimoError}</div>}
           </div>
         </div>
-      ) : data && (
-        <PageHelp titulo='¿Qué es "sin control" de stock?'>
-          <p>Los artículos <strong>sin control</strong> están siempre disponibles para el bot y no descuentan stock al vender. Ideal para servicios o productos que nunca se te acaban.</p>
-        </PageHelp>
       )}
 
-      <Stats>
-        <Stat icono="package" valor={data?.total} texto={plural(data?.total, 'artículo')} cargando={!data} />
-        <Stat icono="check" tono="success" valor={data?.activos} texto="activos para el bot" cargando={!data} />
-        <Stat icono="alertTriangle" tono="danger" valor={data?.agotados} texto={plural(data?.agotados, 'agotado')} cargando={!data} />
-        <Stat icono="image" tono="info" valor={data?.conFoto} texto="activos con foto" cargando={!data} />
-      </Stats>
+      <div className="art-resumen">
+        {FILTROS.map(f => <TarjetaResumen key={f.valor} f={f} data={data} />)}
+      </div>
 
-      <div className={`card ${loading && data ? 'is-loading' : ''}`}>
-        <div className="tabla-toolbar">
+      <section ref={tablaRef} className={`card art-tabla-card ${loading && data ? 'is-loading' : ''}`} aria-label="Catálogo">
+        <div className="tabla-toolbar art-toolbar">
           <label className="buscador">
             <Icon name="search" />
             <input type="search" value={busqueda} onChange={e => setBusqueda(e.target.value)}
                    placeholder="Buscar por nombre, código, marca, etiqueta…" aria-label="Buscar artículos" />
             {busqueda && <button type="button" className="buscador-limpiar" onClick={() => setBusqueda('')} aria-label="Limpiar búsqueda"><Icon name="x" /></button>}
           </label>
-          <div className="tabs-mini" role="tablist" aria-label="Filtrar por estado">
-            {FILTROS.map(([valor, texto]) => (
-              <button key={valor} type="button" role="tab" aria-selected={estado === valor} className={estado === valor ? 'active' : ''} onClick={() => cambiarParam('estado', valor)}>{texto}</button>
+          <div className="segmentado art-filtros" role="radiogroup" aria-label="Filtrar por estado">
+            {FILTROS.map(f => (
+              <button key={f.valor} type="button" role="radio" aria-checked={estado === f.valor} className={estado === f.valor ? 'active' : ''}
+                      onClick={() => cambiarParam('estado', f.valor)}>
+                {f.filtro}{data && <span className="art-filtro-n">{f.n(data)}</span>}
+              </button>
             ))}
           </div>
-          {data && filtrando && <span className="tabla-toolbar-info">{data.filtrados} de {data.total}</span>}
+          {data && q && <span className="tabla-toolbar-info"><strong>{data.filtrados}</strong> de {data.total}</span>}
         </div>
 
         {error && !data ? <ErrorCarga error={error} onReintentar={reload} />
-          : !data ? <TablaCargando columnas={5} />
+          : !data ? <ArticulosCargando />
           : !data.rows.length ? (
-            filtrando
-              ? <Empty icono="search" titulo="No encontramos artículos">Probá con otra palabra o sacá el filtro.</Empty>
-              : <Empty icono="package" titulo="Tu catálogo está vacío">Cargá tus artículos uno por uno o importalos todos juntos desde un Excel.</Empty>
+            filtrando ? (
+              <Empty icono="search" titulo="No encontramos artículos">
+                Probá con otra palabra o <button type="button" className="link-boton" onClick={() => { setBusqueda(''); setParams(new URLSearchParams(), { replace: true }); }}>mirá todo el catálogo</button>.
+              </Empty>
+            ) : (
+              <Empty icono="package" titulo="Tu catálogo está vacío">Cargá tus artículos uno por uno o importalos todos juntos desde un Excel.</Empty>
+            )
           ) : (
             <>
               <div className="table-wrap">
                 <table className="tabla-articulos">
                   <thead>
-                    <tr><th>Artículo</th><th className="col-num">Precio</th><th className="col-center">Stock</th><th className="col-center">Estado</th><th /></tr>
+                    <tr><th>Artículo</th><th className="col-num">Precio</th><th className="col-center">Stock</th><th><span className="sr-only">Acciones</span></th></tr>
                   </thead>
                   <tbody>
                     {data.rows.map(a => (
@@ -142,10 +182,11 @@ export default function Articulos() {
                   </tbody>
                 </table>
               </div>
-              <Pagination page={data.page} totalPages={data.totalPages} />
+              <Pagination page={data.page} totalPages={data.totalPages} total={data.filtrados}
+                          pageSize={data.pageSize} unidad="artículos" ancla={tablaRef} />
             </>
           )}
-      </div>
+      </section>
 
       <ImportarExcel clienteId={clienteId} open={importando} onClose={(huboCambios) => { setImportando(false); if (huboCambios) reload(); }} />
       <DetalleArticulo clienteId={clienteId} articuloId={detalle} conexion={conShopify} onClose={cerrarDetalle} />
@@ -154,25 +195,57 @@ export default function Articulos() {
   );
 }
 
+// Tarjeta de arriba: el número, qué es y una línea con lo que significa.
+function TarjetaResumen({ f, data }) {
+  const n = data ? f.n(data) : null;
+  const de = data ? f.de(data) : null;
+  const alerta = f.alerta && n > 0;
+  return (
+    <div className={`art-kpi tono-${f.tono} ${alerta ? 'is-alerta' : ''} ${data && !n ? 'is-cero' : ''}`}>
+      <span className="art-kpi-icono" aria-hidden="true"><Icon name={f.icono} /></span>
+      <span className="art-kpi-cuerpo">
+        <strong>{data ? n.toLocaleString('es-AR') : <span className="skeleton skeleton-num" />}</strong>
+        <span className="art-kpi-texto">{n === 1 ? f.textoUno : f.texto}</span>
+        <small>{data ? f.detalle(data) : ' '}</small>
+      </span>
+      {de != null && <span className="art-kpi-barra" aria-hidden="true"><i style={{ width: `${de ? Math.min(100, (n / de) * 100) : 0}%` }} /></span>}
+    </div>
+  );
+}
+
+// Esqueleto con la forma de las filas: foto, nombre y datos, precio y stock.
+function ArticulosCargando() {
+  return (
+    <div className="table-wrap">
+      <table className="tabla-articulos" aria-hidden="true">
+        <tbody>
+          {Array.from({ length: 6 }, (_, i) => (
+            <tr key={i}>
+              <td>
+                <div className="art-cell">
+                  <span className="skeleton art-thumb-esqueleto" />
+                  <div className="art-info" style={{ flex: 1 }}>
+                    <span className="skeleton" style={{ display: 'block', width: `${38 + ((i * 17) % 30)}%`, height: '0.95em' }} />
+                    <span className="skeleton" style={{ display: 'block', width: `${16 + ((i * 11) % 14)}%`, height: '0.75em', marginTop: '0.45rem' }} />
+                  </div>
+                </div>
+              </td>
+              <td className="col-num"><span className="skeleton" style={{ display: 'inline-block', width: '4.5rem' }} /></td>
+              <td className="col-center"><span className="skeleton" style={{ display: 'inline-block', width: '4.5rem', height: '1.6rem', borderRadius: 999 }} /></td>
+              <td />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function FilaArticulo({ a, clienteId, conexion, onAccion, onGuardado, onDetalle }) {
   const deShopify = conexion && a.origen === 'shopify';
-  const avisar = useAvisar();
-  const [stock, setStock] = useState(String(a.stock));
-  const [guardando, setGuardando] = useState(false);
-  useEffect(() => { setStock(String(a.stock)); }, [a.stock]);
-  const cambiado = stock !== String(a.stock);
-  const nivel = nivelStock(a);
   const fotos = a.imagenes || [];
   const oferta = a.precioComparacion && a.precio != null && a.precioComparacion > a.precio;
-
-  const guardarStock = async (e) => {
-    e.preventDefault();
-    if (stock === '' || Number(stock) < 0) return avisar(new Error('El Stock Tiene Que Ser 0 O Más'));
-    setGuardando(true);
-    try { avisar(await api(`/clientes/${clienteId}/articulos/${a.id}/stock`, { method: 'POST', body: { cantidad: stock } })); onGuardado(); }
-    catch (err) { avisar(err); }
-    setGuardando(false);
-  };
+  const descuento = oferta ? Math.round((1 - a.precio / a.precioComparacion) * 100) : 0;
 
   return (
     <tr className={!a.activo ? 'row-inactive' : ''}>
@@ -186,29 +259,26 @@ function FilaArticulo({ a, clienteId, conexion, onAccion, onGuardado, onDetalle 
           <div className="art-info">
             <button type="button" className="art-nombre" onClick={onDetalle}>{a.nombre}</button>
             <div className="art-meta">
+              {!a.activo && <span className="art-tag is-off"><Icon name="power" /> Desactivado</span>}
               {a.codigo && <span className="cell-codigo">{a.codigo}</span>}
-              {a.marca && <span>{a.marca}</span>}
-              {a.origen === 'shopify' && <span className="badge badge-shopify">Shopify</span>}
+              {a.marca && <span className="art-marca">{a.marca}</span>}
+              {a.origen === 'shopify' && <span className="art-tag is-shopify"><Icon name="shoppingBag" /> Shopify</span>}
             </div>
           </div>
         </div>
       </td>
       <td className="col-num">
         {a.precio != null ? <strong className="art-precio">{plata(a.precio)}</strong> : <span className="muted">—</span>}
-        {oferta && <span className="art-precio-antes">{plata(a.precioComparacion)}</span>}
-      </td>
-      <td className="col-center">
-        {!deShopify && a.usaStock ? (
-          <form onSubmit={guardarStock} className="stock-form">
-            <input type="number" min="0" value={stock} onChange={e => setStock(e.target.value)} aria-label={`Stock de ${a.nombre}`}
-                   className={`stock-input ${Number(stock) <= 0 ? 'is-empty' : ''} ${cambiado ? 'is-dirty' : ''}`} />
-            <button type="submit" className={`icon-btn ${cambiado ? 'icon-btn-ok' : ''}`} title="Guardar stock" disabled={guardando || !cambiado}><Icon name="save" /></button>
-          </form>
-        ) : (
-          <span className={`stock-pill ${nivel.clase}`}>{nivel.texto}</span>
+        {oferta && (
+          <span className="art-oferta">
+            <span className="art-precio-antes">{plata(a.precioComparacion)}</span>
+            <span className="art-descuento">−{descuento}%</span>
+          </span>
         )}
       </td>
-      <td className="col-center"><span className={`badge ${a.activo ? 'badge-activo' : 'badge-inactivo'}`}>{a.activo ? 'Activo' : 'Inactivo'}</span></td>
+      <td className="col-center">
+        <CeldaStock a={a} editable={!deShopify && a.usaStock} clienteId={clienteId} onGuardado={onGuardado} />
+      </td>
       <td>
         <div className="cell-actions">
           <button type="button" className="icon-btn" title="Ver toda la info" onClick={onDetalle}><Icon name="info" /></button>
@@ -218,12 +288,62 @@ function FilaArticulo({ a, clienteId, conexion, onAccion, onGuardado, onDetalle 
             <>
               <Link to={`/articulos/${a.id}/editar`} className="icon-btn" title="Editar"><Icon name="edit" /></Link>
               {a.activo
-                ? <button type="button" className="icon-btn danger" title="Desactivar" onClick={() => onAccion(a, 'desactivar')}><Icon name="trash" /></button>
-                : <button type="button" className="icon-btn" title="Reactivar" onClick={() => onAccion(a, 'activar')}><Icon name="refresh" /></button>}
+                ? <button type="button" className="icon-btn danger" title="Desactivar" onClick={() => onAccion(a, 'desactivar')}><Icon name="power" /></button>
+                : <button type="button" className="icon-btn icon-btn-ok" title="Reactivar" onClick={() => onAccion(a, 'activar')}><Icon name="power" /></button>}
             </>
           )}
         </div>
       </td>
     </tr>
+  );
+}
+
+// Stock: una pastilla con el color del nivel. Si se lleva a mano, al tocarla se
+// convierte en un campo (Enter guarda, Esc cancela).
+function CeldaStock({ a, editable, clienteId, onGuardado }) {
+  const avisar = useAvisar();
+  const nivel = nivelStock(a);
+  const [editando, setEditando] = useState(false);
+  const [valor, setValor] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const input = useRef(null);
+  useEffect(() => { if (editando) input.current?.select(); }, [editando]);
+
+  if (!editable) return <span className={`stock-pill ${nivel.clase}`}>{nivel.texto}</span>;
+  if (!editando) {
+    return (
+      <button type="button" className={`stock-pill stock-editable ${nivel.clase}`} title="Cambiar el stock"
+              aria-label={`Stock de ${a.nombre}: ${nivel.texto}. Cambiar`}
+              onClick={() => { setValor(String(a.stock)); setEditando(true); }}>
+        {nivel.texto}<Icon name="edit" />
+      </button>
+    );
+  }
+
+  const guardar = async (e) => {
+    e.preventDefault();
+    if (valor === String(a.stock)) return setEditando(false);
+    if (valor === '' || Number(valor) < 0) return avisar(new Error('El Stock Tiene Que Ser 0 O Más'));
+    setGuardando(true);
+    try {
+      avisar(await api(`/clientes/${clienteId}/articulos/${a.id}/stock`, { method: 'POST', body: { cantidad: valor } }));
+      setEditando(false);
+      onGuardado();
+    } catch (err) { avisar(err); }
+    setGuardando(false);
+  };
+
+  return (
+    <form className="stock-edit" onSubmit={guardar}
+          onBlur={e => { if (!guardando && !e.currentTarget.contains(e.relatedTarget) && valor === String(a.stock)) setEditando(false); }}>
+      <input ref={input} type="number" min="0" inputMode="numeric" value={valor} aria-label={`Stock de ${a.nombre}`}
+             className={`stock-input ${Number(valor) <= 0 ? 'is-empty' : ''}`}
+             onChange={e => setValor(e.target.value)}
+             onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); setEditando(false); } }} />
+      <button type="submit" className="icon-btn icon-btn-ok" title="Guardar" disabled={guardando}>
+        {guardando ? <span className="spinner-sm" /> : <Icon name="check" />}
+      </button>
+      <button type="button" className="icon-btn" title="Cancelar" onClick={() => setEditando(false)} disabled={guardando}><Icon name="x" /></button>
+    </form>
   );
 }

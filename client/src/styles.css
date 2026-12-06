@@ -4329,6 +4329,29 @@ tr.row-saving td { opacity: 0.55; transition: opacity 0.15s ease; }
   .carga-ryu { --ryu-vuelta: 3s; animation: none; }
 }
 
+/* Al cambiar de período: el dragón en el medio de la pantalla, sobre un halo de laca,
+   sin tapar los clics (se puede seguir cambiando el filtro). */
+.carga-flotante {
+  position: fixed;
+  inset: 0;
+  z-index: 12; /* debajo de la barra (15) y del menú (20) */
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  /* Un velo de laca sobre todo el contenido (la barra y el menú quedan arriba), para
+     que la vista vaya al dragón. */
+  background: color-mix(in srgb, var(--laca) 72%, transparent);
+  backdrop-filter: blur(3px) saturate(0.6);
+  animation: carga-flotante-velo 0.3s var(--ease-out) 0.15s both;
+}
+@keyframes carga-flotante-velo { from { opacity: 0; } }
+.carga-flotante .carga-ryu {
+  padding: 1.6rem 2.2rem 1.3rem;
+  border-radius: var(--radius);
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--laca) 92%, transparent), transparent);
+  animation-delay: 0.2s;
+}
+
 /* "Se actualiza solo" en Chats. */
 .live-dot {
   width: 8px;
@@ -5377,6 +5400,7 @@ button.log-evento:hover { text-decoration: underline; }
 .link-btn { border: none; background: none; padding: 0; font: inherit; color: var(--primary); font-weight: 600; cursor: pointer; text-decoration: underline; }
 .dash-cuerpo { transition: opacity 0.2s ease; }
 .dash-cuerpo.is-recargando { opacity: 0.75; }
+.dash-cuerpo.is-cambiando, .vr-cuerpo.is-cambiando { opacity: 0.3; transition: opacity 0.2s ease; }
 
 .dash-tarjetas {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px;

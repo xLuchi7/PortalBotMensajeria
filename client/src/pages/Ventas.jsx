@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
-import { CargaRyu, Empty, ErrorCarga, PageHead, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CargaRyu, Empty, ErrorCarga, PageHead, useTitulo } from '../components/ui.jsx';
 import { MESES, Periodo, PeriodoFijo, fechaLarga, rangoPrevio, usePeriodo } from '../components/Periodo.jsx';
 import VentasDetalle from '../components/VentasDetalle.jsx';
 import VentasModal, { MODALES } from '../components/VentasModales.jsx';
@@ -48,7 +48,7 @@ export default function Ventas() {
   const periodo = usePeriodo('30');
   const { desde, hasta, preset } = periodo;
   const [params, setParams] = useSearchParams();
-  const { data, error, loading, reload } = useApi(`/clientes/${clienteId}/ventas?desde=${desde}&hasta=${hasta}`);
+  const { data, error, loading, cambiando, reload } = useApi(`/clientes/${clienteId}/ventas?desde=${desde}&hasta=${hasta}`);
   // Compras, links y carritos avisan 'pedido'; Tiendanube y Mercado Libre, 'tienda'.
   useEnVivo(['pedido', 'tienda'], reload);
   const controlRef = useRef(null);
@@ -96,6 +96,7 @@ export default function Ventas() {
         <Periodo desde={desde} hasta={hasta} preset={preset} onPreset={periodo.elegirPreset} onFechas={periodo.elegirFechas} />
       </div>
       <PeriodoFijo cabeceraRef={controlRef} preset={preset} desde={desde} hasta={hasta} />
+      <CargaFlotante visible={cambiando} />
 
       {data?.sinCotizacion?.length > 0 && (
         <div className="alert alert-warning">No conseguimos la cotización del dólar para {data.sinCotizacion.join(', ')}: esas ventas no se suman hasta que esté.</div>
@@ -110,7 +111,7 @@ export default function Ventas() {
             </Empty>
           </div>
         ) : (
-          <div className={`vr-cuerpo ${loading ? 'is-recargando' : ''}`}>
+          <div className={`vr-cuerpo ${cambiando ? 'is-cambiando' : loading ? 'is-recargando' : ''}`}>
             <Kpis t={t} s={s} ex={ex} ctx={ctx} />
 
             {t && (conGrafico ? (

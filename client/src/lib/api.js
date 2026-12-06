@@ -44,7 +44,8 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
 // Carga datos para una página. Mientras recarga (cambio de página, filtro o
 // reload()) conserva lo anterior en pantalla, así no parpadea.
 export function useApi(path) {
-  const [state, setState] = useState({ data: null, error: null, loading: Boolean(path) });
+  // `de`: el path de donde vino `data`, para saber si es de otra consulta (otro período).
+  const [state, setState] = useState({ data: null, de: null, error: null, loading: Boolean(path) });
   const [tick, setTick] = useState(0);
   const pathRef = useRef(path);
 
@@ -52,14 +53,14 @@ export function useApi(path) {
     const cambioDeRecurso = pathRef.current?.split('?')[0] !== path?.split('?')[0];
     pathRef.current = path;
     if (!path) {
-      setState({ data: null, error: null, loading: false });
+      setState({ data: null, de: null, error: null, loading: false });
       return undefined;
     }
     const ctrl = new AbortController();
-    setState(s => ({ data: cambioDeRecurso ? null : s.data, error: null, loading: true }));
+    setState(s => ({ data: cambioDeRecurso ? null : s.data, de: cambioDeRecurso ? null : s.de, error: null, loading: true }));
     api(path, { signal: ctrl.signal })
       // Una respuesta de un pedido ya reemplazado por otro más nuevo no se aplica.
-      .then(data => { if (!ctrl.signal.aborted) setState({ data, error: null, loading: false }); })
+      .then(data => { if (!ctrl.signal.aborted) setState({ data, de: path, error: null, loading: false }); })
       .catch(err => {
         if (err.name !== 'AbortError' && !ctrl.signal.aborted) setState(s => ({ ...s, error: err, loading: false }));
       });
@@ -68,5 +69,8 @@ export function useApi(path) {
 
   const reload = useCallback(() => setTick(t => t + 1), []);
   const setData = useCallback(fn => setState(s => ({ ...s, data: typeof fn === 'function' ? fn(s.data) : fn })), []);
-  return { ...state, reload, setData };
+  // `cambiando`: se está pidiendo otra consulta del mismo recurso (otro período, otro
+  // filtro) y en pantalla siguen los datos viejos. Un reload de la misma no cuenta.
+  const cambiando = state.loading && state.data != null && state.de !== path;
+  return { data: state.data, error: state.error, loading: state.loading, cambiando, reload, setData };
 }

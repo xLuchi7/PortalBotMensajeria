@@ -113,6 +113,17 @@ export function CargaRyu({ texto, chico = false, grande = false, className = '' 
   );
 }
 
+// El dragón flotando en el medio de la pantalla mientras se cambia de período (o de
+// otro filtro): lo de atrás queda atenuado y se puede seguir tocando el filtro.
+export function CargaFlotante({ visible, texto = 'Cargando el período…' }) {
+  if (!visible) return null;
+  return (
+    <div className="carga-flotante">
+      <CargaRyu grande texto={texto} />
+    </div>
+  );
+}
+
 // Filas grises mientras carga la primera vez (en vez de una pantalla en blanco).
 export function TablaCargando({ filas = 6, columnas = 5 }) {
   return (

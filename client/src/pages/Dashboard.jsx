@@ -10,7 +10,7 @@ import { Arranque, EnVivo, FraseHoy, SeccionAsistente, SeccionResolver, periodoR
 import { usePublicarAvisos } from '../components/Avisos.jsx';
 import { TarjetaPrimerosPasos } from './Bienvenida.jsx';
 import { useCliente } from '../components/Layout.jsx';
-import { CargaRyu, ErrorCarga, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CargaRyu, ErrorCarga, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { api, useApi } from '../lib/api.js';
@@ -152,7 +152,7 @@ export default function Dashboard() {
   // Un solo período para todo: la plata y el asistente.
   const periodo = textoPeriodo(preset, desde, hasta);
 
-  const { data, error, loading, reload } = useApi(`/clientes/${clienteId}/dashboard?desde=${desde}&hasta=${hasta}`);
+  const { data, error, loading, cambiando, reload } = useApi(`/clientes/${clienteId}/dashboard?desde=${desde}&hasta=${hasta}`);
   const resumen = useApi(`/clientes/${clienteId}/inicio?desde=${desde}&hasta=${hasta}`);
   useEnVivo(['pedido'], reload);
   useEnVivo(TIPOS_EVENTO, resumen.reload, { esperaMs: 10000 }); // el resumen es pesado: se agrupan los avisos de 10 s
@@ -224,7 +224,7 @@ export default function Dashboard() {
       {error && !data ? <div className="card"><ErrorCarga error={error} onReintentar={reload} /></div>
         : sinNada ? <Bienvenida clienteId={clienteId} onMeta={abrir('meta')} onMp={abrir('mp')} />
         : (
-          <div className={`dash-cuerpo ${loading && data ? 'is-recargando' : ''}`}>
+          <div className={`dash-cuerpo ${cambiando ? 'is-cambiando' : loading && data ? 'is-recargando' : ''}`}>
             <div className="ryu-grilla ryu-grilla-principal">
               <Grafico data={data} />
               <DondeFue data={data} onCostos={abrir('costos')} />
@@ -254,6 +254,7 @@ export default function Dashboard() {
         <Fuentes data={data} clienteId={clienteId} sincronizando={sincronizando} onActualizar={actualizar} onModal={setModal} />
       </Cabecera>
       <PeriodoFijo cabeceraRef={cabeceraRef} preset={preset} desde={desde} hasta={hasta} />
+      <CargaFlotante visible={cambiando || resumen.cambiando} />
 
       <TarjetaPrimerosPasos clienteId={clienteId} />
       <Arranque arranque={resumen.data?.arranque} clienteId={clienteId} base={base} />

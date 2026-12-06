@@ -16,6 +16,8 @@ process.env.TIENDANUBE_APP_ID = '999';
 process.env.TIENDANUBE_CLIENT_SECRET = 'secreto-tn';
 process.env.ML_CLIENT_ID = '777';
 process.env.ML_CLIENT_SECRET = 'secreto-ml';
+process.env.META_APP_ID = '555';
+process.env.META_APP_SECRET = 'secreto-meta';
 
 function stub(rel, exports) {
   const file = path.resolve(root, rel);

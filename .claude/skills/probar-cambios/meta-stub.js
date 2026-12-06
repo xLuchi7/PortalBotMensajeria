@@ -17,7 +17,7 @@ module.exports = function metaStub({ spFalsos, vacio }) {
   const conexiones = new Map([[1, {
     clienteId: 1, adAccountId: CUENTA, tokenEnc: null, nombreCuenta: 'Cuenta Tienda Test', moneda: 'ARS', zonaHoraria: 'America/Argentina/Buenos_Aires',
     estado: 'activa', ultimoError: null, syncDesde: null, ultimaSync: null, fechaAlta: ahora(), tokenExpira: null,
-    permisos: 'ads_management,ads_read,business_management,pages_show_list,pages_read_engagement,pages_manage_ads,instagram_basic',
+    permisos: 'ads_management,ads_read,business_management,pages_show_list,pages_read_engagement,instagram_basic',
     paginaId: null, paginaNombre: null, instagramId: null, instagramUsuario: null, pixelId: null, pixelNombre: null, paisDefecto: 'AR', urlTagsDefecto: null,
   }]]);
   const creativos = [];
@@ -145,7 +145,8 @@ module.exports = function metaStub({ spFalsos, vacio }) {
     log.push({ method, host: u.hostname, ruta, q, b });
     const p = ruta.split('/');
 
-    if (ruta === 'me/permissions') return responder(200, { data: ['ads_management', 'ads_read', 'business_management', 'pages_show_list', 'pages_read_engagement', 'pages_manage_ads', 'instagram_basic'].map(permission => ({ permission, status: 'granted' })) });
+    if (ruta === 'oauth/access_token') return q.code === 'malo' ? error(100, 'Invalid verification code format.') : responder(200, { access_token: `token-oauth-${q.code || q.fb_exchange_token}`, expires_in: 5183944 });
+    if (ruta === 'me/permissions') return responder(200, { data: ['ads_management', 'ads_read', 'business_management', 'pages_show_list', 'pages_read_engagement', 'instagram_basic'].map(permission => ({ permission, status: 'granted' })) });
     if (ruta === 'me/adaccounts') return responder(200, { data: [{ account_id: CUENTA, name: 'Cuenta Tienda Test', currency: 'ARS', account_status: 1 }] });
     const pagina = { id: '111', name: 'Tienda Test', picture: { data: { url: 'https://picsum.photos/seed/p/40' } }, instagram_business_account: { id: '222', username: 'tiendatest' } };
     if (ruta === 'me/accounts' || /\/promote_pages$/.test(ruta)) return responder(200, { data: [pagina] });

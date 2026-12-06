@@ -6,6 +6,11 @@
 // aprobadas. Ver docs/FUNCIONES.md › Integraciones.
 export const CONEXION_UN_CLICK = false;
 
+// Meta Ads por separado: el botón "Conectar con Facebook" aparece junto a la
+// carga a mano (no la reemplaza), para grabar el video de App Review y para que
+// lo usen quienes tengan rol en la app mientras Meta no apruebe el acceso avanzado.
+export const META_ADS_UN_CLICK = true;
+
 // Tarjetas "Próximamente" de Integraciones (solo visuales). Las que ya tienen
 // código (WhatsApp, Tiendanube, Mercado Libre, Mail) usan sus componentes
 // (WhatsAppConexion, TiendasConexion, EmailConexion) cuando se prendan.

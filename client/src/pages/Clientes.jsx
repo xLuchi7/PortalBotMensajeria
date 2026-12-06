@@ -4,7 +4,7 @@ import Modal from '../components/Modal.jsx';
 import LinkInvitacion from '../components/LinkInvitacion.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
-import { Empty, ErrorCarga, PageHead, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, Empty, ErrorCarga, PageHead, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
@@ -14,7 +14,7 @@ export default function Clientes() {
   useTitulo('Clientes');
   const [params] = useSearchParams();
   const page = paginaDe(params);
-  const { data, error, loading, reload } = useApi(`/clientes?page=${page}`);
+  const { data, error, loading, cambiando, reload } = useApi(`/clientes?page=${page}`);
   const confirmar = useConfirm();
   const avisar = useAvisar();
   const { elegirCliente } = useAuth();
@@ -62,7 +62,8 @@ export default function Clientes() {
         <Stat icono="check" tono="success" valor={data?.activos} texto="activos" cargando={!data} />
       </Stats>
 
-      <div className={`card ${loading && data ? 'is-loading' : ''}`}>
+      <div className={`card ${loading && data && !cambiando ? 'is-loading' : ''}`}>
+        <CargaFlotante enTarjeta visible={cambiando} titulo="Buscando los clientes" />
         {error && !data ? <ErrorCarga error={error} onReintentar={reload} />
           : !data ? <TablaCargando columnas={6} />
           : !data.rows.length ? <Empty icono="briefcase">No hay clientes cargados.</Empty>

@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
 import CalendarioRango from '../components/CalendarioRango.jsx';
-import { Empty, ErrorCarga, PageHelp, Stat, Stats, TablaCargando, useTitulo } from '../components/ui.jsx';
+import { textoPeriodo } from '../components/Periodo.jsx';
+import { CargaFlotante, Empty, ErrorCarga, PageHelp, Stat, Stats, TablaCargando, useTitulo } from '../components/ui.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
 import { SeccionMeta, VistaPrevia, dinero, entero, useAvisarMeta, useMetaEstado } from '../components/MetaAds.jsx';
@@ -62,7 +63,7 @@ function Gestor({ clienteId, conexion }) {
   const [soloActivas, setSoloActivas] = useState(false);
   const [desde, hasta] = rango;
   const q = `desde=${desde}&hasta=${hasta}`;
-  const { data, error, loading, reload } = useApi(`/clientes/${clienteId}/meta-ads/gestor?nivel=campaign&${q}`);
+  const { data, error, loading, cambiando, reload } = useApi(`/clientes/${clienteId}/meta-ads/gestor?nivel=campaign&${q}`);
   useEnVivo(['anuncios'], reload);
   const [viendo, setViendo] = useState(null);
 
@@ -96,6 +97,7 @@ function Gestor({ clienteId, conexion }) {
           <input type="checkbox" checked={soloActivas} onChange={e => setSoloActivas(e.target.checked)} /> Solo activas
         </label>
       </div>
+      <CargaFlotante visible={cambiando} titulo="Consultando a Meta" detalle={textoPeriodo(periodo, desde, hasta)} />
       {calendario && <ElegirFechas desde={desde} hasta={hasta} onListo={(d, h) => { setRango([d, h]); setPeriodo('otro'); setCalendario(false); }} />}
 
       <Stats>

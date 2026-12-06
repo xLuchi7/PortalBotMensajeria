@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
-import { Empty, ErrorCarga, PageHead, Pagination, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, Empty, ErrorCarga, PageHead, Pagination, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
@@ -10,7 +10,7 @@ import { useAuth } from '../lib/auth.jsx';
 export default function Usuarios() {
   useTitulo('Usuarios');
   const [params] = useSearchParams();
-  const { data, error, loading, reload } = useApi(`/usuarios?page=${paginaDe(params)}`);
+  const { data, error, loading, cambiando, reload } = useApi(`/usuarios?page=${paginaDe(params)}`);
   const { usuario: yo } = useAuth();
   const confirmar = useConfirm();
   const avisar = useAvisar();
@@ -27,7 +27,8 @@ export default function Usuarios() {
         <Link to="/admin/usuarios/nuevo" className="btn btn-primary"><Icon name="plus" /> Nuevo usuario</Link>
       </PageHead>
 
-      <div className={`card ${loading && data ? 'is-loading' : ''}`}>
+      <div className={`card ${loading && data && !cambiando ? 'is-loading' : ''}`}>
+        <CargaFlotante enTarjeta visible={cambiando} titulo="Buscando los usuarios" />
         {error && !data ? <ErrorCarga error={error} onReintentar={reload} />
           : !data ? <TablaCargando columnas={5} />
           : !data.rows.length ? <Empty icono="users">No hay usuarios cargados.</Empty>

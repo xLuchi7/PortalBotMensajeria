@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
-import { CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { api, useApi } from '../lib/api.js';
@@ -38,7 +38,7 @@ export default function Pedidos() {
   useTitulo('Pedidos');
   const clienteId = useClienteId();
   const [params] = useSearchParams();
-  const { data, error, loading, reload, setData } = useApi(`/clientes/${clienteId}/pedidos?page=${paginaDe(params)}`);
+  const { data, error, loading, cambiando, reload, setData } = useApi(`/clientes/${clienteId}/pedidos?page=${paginaDe(params)}`);
   // Pedidos nuevos del bot o cambios que llegan de Shopify (lib/eventos.jsx).
   useEnVivo(['pedido'], reload);
   const avisar = useAvisar();
@@ -125,7 +125,8 @@ export default function Pedidos() {
         <Stat icono="alertTriangle" tono="danger" valor={data?.reclamados} texto="con reclamo" alerta={data?.reclamados ? 'danger' : null} cargando={!data} />
       </Stats>
 
-      <div className={`card ${loading && data ? 'is-loading' : ''}`}>
+      <div className={`card ${loading && data && !cambiando ? 'is-loading' : ''}`}>
+        <CargaFlotante enTarjeta visible={cambiando} titulo="Buscando tus pedidos" />
         {error && !data ? <ErrorCarga error={error} onReintentar={reload} />
           : !data ? <TablaCargando columnas={7} />
           : !data.rows.length ? (

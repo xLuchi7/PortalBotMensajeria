@@ -113,13 +113,20 @@ export function CargaRyu({ texto, chico = false, grande = false, className = '' 
   );
 }
 
-// El dragón flotando en el medio de la pantalla mientras se cambia de período (o de
-// otro filtro): lo de atrás queda atenuado y se puede seguir tocando el filtro.
-export function CargaFlotante({ visible, texto = 'Cargando el período…' }) {
+// Esperas de algo que el usuario tocó (otro período, filtro, búsqueda, página) con
+// los datos viejos todavía en pantalla (`cambiando` de useApi): un velo y el dragón.
+// Sin `enTarjeta`, la pantalla entera (lo que rehace toda la vista: el período); con
+// `enTarjeta`, solo sobre la tarjeta donde va (tablas). No tapa los clics.
+// `detalle`: el período en palabras ("en los últimos 30 días"), va abajo, chico.
+export function CargaFlotante({ visible, titulo = 'Juntando tus números', detalle, enTarjeta = false }) {
   if (!visible) return null;
   return (
-    <div className="carga-flotante">
-      <CargaRyu grande texto={texto} />
+    <div className={`carga-flotante ${enTarjeta ? 'is-tarjeta' : ''}`}>
+      <div className="carga-flotante-caja">
+        <CargaRyu grande />
+        <p className="carga-flotante-titulo">{titulo}</p>
+        {detalle && <p className="carga-flotante-detalle">{detalle.charAt(0).toUpperCase() + detalle.slice(1)}</p>}
+      </div>
     </div>
   );
 }

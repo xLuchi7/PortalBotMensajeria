@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
-import { CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
@@ -52,7 +52,7 @@ export default function Envios() {
   const estado = FILTROS.some(([k]) => k === params.get('estado')) ? params.get('estado') : '';
   const q = params.get('q') || '';
   const query = new URLSearchParams({ page: paginaDe(params), ...(estado ? { estado } : {}), ...(q ? { buscar: q } : {}) });
-  const { data, error, loading, reload, setData } = useApi(`/clientes/${clienteId}/envios?${query}`);
+  const { data, error, loading, cambiando, reload, setData } = useApi(`/clientes/${clienteId}/envios?${query}`);
   useEnVivo(['pedido'], reload);
   const [detalleId, setDetalleId] = useState(null);
   const [busqueda, setBusqueda] = useState(q);
@@ -124,7 +124,8 @@ export default function Envios() {
         ))}
       </div>
 
-      <div className={`card ${loading && data ? 'is-loading' : ''}`}>
+      <div className={`card ${loading && data && !cambiando ? 'is-loading' : ''}`}>
+        <CargaFlotante enTarjeta visible={cambiando} titulo="Buscando tus envíos" />
         <div className="tabla-toolbar">
           <label className="buscador">
             <Icon name="search" />

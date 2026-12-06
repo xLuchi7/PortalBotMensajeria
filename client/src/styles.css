@@ -4345,11 +4345,66 @@ tr.row-saving td { opacity: 0.55; transition: opacity 0.15s ease; }
   animation: carga-flotante-velo 0.3s var(--ease-out) 0.15s both;
 }
 @keyframes carga-flotante-velo { from { opacity: 0; } }
-.carga-flotante .carga-ryu {
-  padding: 1.6rem 2.2rem 1.3rem;
-  border-radius: var(--radius);
+.carga-flotante-caja {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.8rem 3rem 1.6rem;
   background: radial-gradient(closest-side, color-mix(in srgb, var(--laca) 92%, transparent), transparent);
-  animation-delay: 0.2s;
+  text-align: center;
+  animation: carga-ryu-entrar 0.4s var(--ease-out) 0.2s both;
+}
+.carga-flotante-caja .carga-ryu { animation: none; }
+/* El título en oro, con un brillo que lo cruza como la luz cruza al dragón. */
+.carga-flotante-titulo {
+  margin: 1.1rem 0 0;
+  font-family: var(--f-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--oro);
+  background: linear-gradient(100deg, var(--oro) 35%, var(--oro-claro) 50%, var(--oro) 65%) 0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: carga-flotante-brillo 2.4s linear infinite;
+}
+.carga-flotante-detalle {
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+  color: var(--laca-muted);
+}
+/* En tarjeta (tablas con filtros, búsqueda o páginas): el velo cubre solo la tarjeta
+   y el dragón queda a la vista aunque la tabla sea larga (sticky). */
+.card:has(> .carga-flotante.is-tarjeta) { position: relative; min-height: 15rem; }
+/* En la bandeja de Chats, sobre la lista (que no es una tarjeta), centrado. */
+.bandeja-lista:has(> .carga-flotante.is-tarjeta) { position: relative; }
+.bandeja-lista > .carga-flotante.is-tarjeta { justify-content: center; background: color-mix(in srgb, var(--laca) 70%, transparent); }
+.bandeja-lista > .carga-flotante.is-tarjeta .carga-flotante-caja { position: static; background: radial-gradient(closest-side, color-mix(in srgb, var(--laca) 94%, transparent), transparent); }
+/* La barra de filtros y el buscador quedan arriba del velo: se sigue escribiendo nítido. */
+.card:has(> .carga-flotante.is-tarjeta) > :is(.tabla-toolbar, .consultas-actividad-head, .consultas-tipos) { position: relative; z-index: 4; }
+.carga-flotante.is-tarjeta {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.5rem 1rem;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+  backdrop-filter: blur(2px) saturate(0.6);
+}
+.carga-flotante.is-tarjeta .carga-flotante-caja {
+  position: sticky;
+  top: calc(var(--barra-sup-alto) + 18vh / var(--zoom));
+  padding: 1.2rem 2.4rem 1.1rem;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--card) 94%, transparent), transparent);
+}
+.carga-flotante.is-tarjeta .carga-ryu-dragon { width: 52px; height: 52px; }
+.carga-flotante.is-tarjeta .carga-flotante-titulo { margin-top: 0.8rem; font-size: 1rem; }
+@keyframes carga-flotante-brillo { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .carga-flotante-titulo { animation: none; }
 }
 
 /* "Se actualiza solo" en Chats. */

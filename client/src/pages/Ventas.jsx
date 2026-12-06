@@ -96,7 +96,7 @@ export default function Ventas() {
         <Periodo desde={desde} hasta={hasta} preset={preset} onPreset={periodo.elegirPreset} onFechas={periodo.elegirFechas} />
       </div>
       <PeriodoFijo cabeceraRef={controlRef} preset={preset} desde={desde} hasta={hasta} />
-      <CargaFlotante visible={cambiando} />
+      <CargaFlotante visible={cambiando} detalle={periodo.texto} />
 
       {data?.sinCotizacion?.length > 0 && (
         <div className="alert alert-warning">No conseguimos la cotización del dólar para {data.sinCotizacion.join(', ')}: esas ventas no se suman hasta que esté.</div>

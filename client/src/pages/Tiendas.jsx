@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Form from '../components/Form.jsx';
-import { CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
@@ -84,7 +84,7 @@ function Ventas({ clienteId, params, cambiar, conectadas }) {
   const plataforma = PLATAFORMA[params.get('plataforma')] ? params.get('plataforma') : '';
   const pagina = paginaDe(params);
   const qs = new URLSearchParams({ pagina: String(pagina), ...(plataforma ? { plataforma } : {}) });
-  const { data, error, loading, reload } = useApi(`/clientes/${clienteId}/tiendas/pedidos?${qs}`);
+  const { data, error, loading, cambiando, reload } = useApi(`/clientes/${clienteId}/tiendas/pedidos?${qs}`);
   useEnVivo(['tienda'], reload);
   const [abierto, setAbierto] = useState(null);
 
@@ -100,7 +100,8 @@ function Ventas({ clienteId, params, cambiar, conectadas }) {
         <Stat icono="wallet" tono="success" valor={data ? (porMoneda.length ? porMoneda.map(([m, v]) => monto(v, m)).join(' + ') : '$0') : null} texto="vendido en 30 días (sin cancelados)" cargando={!data} />
       </Stats>
 
-      <div className={`card ${loading && data ? 'is-loading' : ''}`}>
+      <div className={`card ${loading && data && !cambiando ? 'is-loading' : ''}`}>
+        <CargaFlotante enTarjeta visible={cambiando} titulo="Buscando tus ventas" />
         {conectadas.length > 1 && (
           <div className="tabla-toolbar">
             <div className="tabs-mini" role="tablist" aria-label="Filtrar por tienda">
@@ -162,7 +163,7 @@ function Preguntas({ clienteId, params, cambiar }) {
   const todas = params.get('todas') === '1';
   const pagina = paginaDe(params);
   const qs = new URLSearchParams({ pagina: String(pagina), ...(todas ? { todas: '1' } : {}) });
-  const { data, error, loading, reload } = useApi(`/clientes/${clienteId}/mercadolibre/preguntas?${qs}`);
+  const { data, error, loading, cambiando, reload } = useApi(`/clientes/${clienteId}/mercadolibre/preguntas?${qs}`);
   useEnVivo(['pregunta'], reload);
   const totalPaginas = Math.max(1, Math.ceil((data?.total || 0) / POR_PAGINA));
 
@@ -171,7 +172,8 @@ function Preguntas({ clienteId, params, cambiar }) {
       <Stats>
         <Stat icono="message" tono={data?.pendientes ? 'warning' : 'success'} valor={data?.pendientes} texto={plural(data?.pendientes, 'pregunta sin responder', 'preguntas sin responder')} alerta={data?.pendientes > 0 ? 'warning' : null} cargando={!data} />
       </Stats>
-      <div className={`card ${loading && data ? 'is-loading' : ''}`}>
+      <div className={`card ${loading && data && !cambiando ? 'is-loading' : ''}`}>
+        <CargaFlotante enTarjeta visible={cambiando} titulo="Buscando las preguntas" />
         <div className="tabla-toolbar">
           <div className="tabs-mini" role="tablist" aria-label="Filtrar preguntas">
             <button type="button" role="tab" aria-selected={!todas} className={!todas ? 'active' : ''} onClick={() => cambiar({ todas: '' })}>Sin responder</button>

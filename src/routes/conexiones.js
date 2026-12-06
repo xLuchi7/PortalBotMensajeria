@@ -49,14 +49,19 @@ router.get('/meta/callback', async (req, res) => {
     setFlash(req, 'warning', 'No Se Conectó Meta Ads');
     return volverA();
   }
+  let paso = 'canje del código';
+  let tokenRecibido = null;
   try {
     const { token, expiraSeg } = await metaAds.canjearCodigo({ code: String(req.query.code), redirectUri: `${oauthState.baseUrl(req)}/meta/callback` });
+    tokenRecibido = token;
+    paso = 'leer cuentas (me/adaccounts)';
     const cuentas = await metaAds.cuentasDe(token);
     if (!cuentas.length) {
       setFlash(req, 'warning', 'Tu Usuario De Facebook No Tiene Cuentas Publicitarias');
       return volverA();
     }
     if (cuentas.length === 1) {
+      paso = `guardar la cuenta act_${cuentas[0].id}`;
       const info = await metaAds.conectar(clienteId, { adAccountId: cuentas[0].id, token, expiraSeg });
       dashboard.sincronizarMeta(clienteId, new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10), { forzar: true })
         .catch(err => console.warn(`[dashboard] Primera sync de Meta Ads (cliente ${clienteId}):`, err.message));
@@ -67,7 +72,9 @@ router.get('/meta/callback', async (req, res) => {
     req.session.metaPendiente = { clienteId, tokenEnc: cifrar(token), expiraSeg, cuentas, t: Date.now() };
     return volverA('?meta=elegir');
   } catch (err) {
-    console.warn(`[meta-ads] Falló la conexión por OAuth (cliente ${clienteId}):`, err.message);
+    console.warn(`[meta-ads] Falló la conexión por OAuth (cliente ${clienteId}) en ${paso}:`, err.message,
+      err.codigo ? `| Meta (#${err.codigo}): ${err.original}` : '');
+    if (tokenRecibido) console.warn(`[meta-ads] Token recibido (cliente ${clienteId}):`, await metaAds.describirToken(tokenRecibido));
     setFlash(req, 'warning', 'No Se Pudo Conectar Con Meta, Probá De Nuevo');
     return volverA();
   }

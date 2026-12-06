@@ -161,6 +161,12 @@ module.exports = function metaStub({ spFalsos, vacio }) {
       if (b.upload_phase === 'transfer') { const v = objetos.get(b.upload_session_id.slice(1)); const ini = Number(b.start_offset) + b.video_file_chunk.size; return responder(200, { start_offset: String(ini), end_offset: String(Math.min(ini + MB, v.size)) }); }
       if (b.upload_phase === 'finish') return responder(200, { success: true });
     }
+    // Como Meta desde dic 2026: 'music' ya no es una mejora válida.
+    const leer = x => { try { return typeof x === 'string' ? JSON.parse(x) : x; } catch { return null; } };
+    const conMusica = dof => Boolean(leer(dof)?.creative_features_spec?.music);
+    if ((/\/generatepreviews$/.test(ruta) && conMusica(leer(q.creative)?.degrees_of_freedom_spec)) || (/\/adcreatives$/.test(ruta) && method === 'POST' && conMusica(b.degrees_of_freedom_spec))) {
+      return error(100, `(#100) Param key 'music' in degrees_of_freedom_spec[creative_features_spec] must be one of {IMAGE_ANIMATION, PROFILE_CARD} - got "music".`);
+    }
     if (/\/generatepreviews$/.test(ruta) || /\/previews$/.test(ruta)) {
       return responder(200, { data: [{ body: `<iframe src="https://www.facebook.com/ads/api/preview_iframe.php?d=AQ${encodeURIComponent(q.ad_format)}&amp;t=1" width="540" height="690" scrolling="yes"></iframe>` }] });
     }

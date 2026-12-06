@@ -17,16 +17,20 @@ const { MetaAdsError, graph } = metaAds;
 // ── Mejoras de Meta (Advantage+ creative) ───────────────────────────────────
 // "Las mejoras de Meta, apagadas": Meta no retoca la imagen, no cambia el texto
 // ni le agrega música. Cada mejora va en OPT_OUT. Meta cambia esta lista seguido
-// (standard_enhancements ya no existe desde v22): si rechaza alguna, se reintenta
-// con las básicas y, si tampoco, sin el bloque (el creativo sale igual).
+// (standard_enhancements ya no existe desde v22, music dejó de aceptarse en dic 2026):
+// si rechaza una, `conMejoras` la saca, se acuerda y reintenta; si no dice cuál,
+// sale sin el bloque (el creativo sale igual).
 const MEJORAS_APAGADAS = [
   'image_touchups', 'image_brightness_and_contrast', 'image_templates', 'image_animation', 'image_uncrop',
   'text_optimizations', 'enhance_cta', 'inline_comment', 'description_automation', 'add_text_overlay',
   'adapt_to_placement', 'video_auto_crop', 'music', 'product_extensions', 'site_extensions', 'reveal_details_over_time',
 ];
-const MEJORAS_BASICAS = ['image_touchups', 'text_optimizations', 'enhance_cta', 'inline_comment'];
+const rechazadas = new Set(); // las que Meta no aceptó desde que arrancó el proceso
 
-const sinMejoras = lista => ({ creative_features_spec: Object.fromEntries(lista.map(f => [f, { enroll_status: 'OPT_OUT' }])) });
+const sinMejoras = (lista) => {
+  const vigentes = lista.filter(f => !rechazadas.has(f));
+  return vigentes.length ? { creative_features_spec: Object.fromEntries(vigentes.map(f => [f, { enroll_status: 'OPT_OUT' }])) } : null;
+};
 
 // ── Plata ───────────────────────────────────────────────────────────────────
 // Meta pide los presupuestos en la unidad mínima de la moneda (centavos), salvo
@@ -219,23 +223,34 @@ async function specCreativo({ item, media, t, conexion, objetivo, mejorasApagada
   return spec;
 }
 
-const rechazaMejoras = err => err.codigo === 100 && /creative_features_spec|degrees_of_freedom|enroll_status|feature/i.test(err.message);
+const rechazaMejoras = err => err.codigo === 100 && /creative_features_spec|degrees_of_freedom|enroll_status|feature/i.test(err.original || err.message);
 
-async function crearCreativo(ctx, spec, nombre) {
-  const pedir = s => graph('POST', `${ctx.cuenta}/adcreatives`, { name: nombre.slice(0, 100), ...s }, ctx.token);
-  try {
-    return (await pedir(spec)).id;
-  } catch (err) {
-    if (!spec.degrees_of_freedom_spec || !rechazaMejoras(err)) throw err;
-    console.warn('[meta-ads] Meta rechazó la lista de mejoras, reintento con las básicas:', err.message);
+// Hace el pedido con el creativo (crear o vista previa). Si Meta rechaza una mejora y dice
+// cuál ("Param key 'music' …"), la saca y reintenta; si no dice cuál, va sin el bloque.
+async function conMejoras(spec, pedir) {
+  let s = spec;
+  for (;;) {
     try {
-      return (await pedir({ ...spec, degrees_of_freedom_spec: sinMejoras(MEJORAS_BASICAS) })).id;
-    } catch (err2) {
-      if (!rechazaMejoras(err2)) throw err2;
-      const { degrees_of_freedom_spec: _, ...sinBloque } = spec;
-      return (await pedir(sinBloque)).id;
+      return await pedir(s);
+    } catch (err) {
+      if (!s.degrees_of_freedom_spec || !rechazaMejoras(err)) throw err;
+      const { degrees_of_freedom_spec: dof, ...sinBloque } = s;
+      const clave = /Param key '([^']+)'/.exec(err.original || err.message)?.[1];
+      if (clave && dof.creative_features_spec?.[clave]) {
+        rechazadas.add(clave);
+        console.warn(`[meta-ads] Meta ya no acepta la mejora "${clave}": sigo sin ella.`);
+        const resto = sinMejoras(Object.keys(dof.creative_features_spec));
+        s = resto ? { ...sinBloque, degrees_of_freedom_spec: resto } : sinBloque;
+      } else {
+        console.warn('[meta-ads] Meta rechazó las mejoras, sigo sin el bloque:', err.original || err.message);
+        s = sinBloque;
+      }
     }
   }
+}
+
+async function crearCreativo(ctx, spec, nombre) {
+  return (await conMejoras(spec, s => graph('POST', `${ctx.cuenta}/adcreatives`, { name: nombre.slice(0, 100), ...s }, ctx.token))).id;
 }
 
 // ── Vista previa ────────────────────────────────────────────────────────────
@@ -290,7 +305,7 @@ async function vistaPrevia(clienteId, { item: itemRaw, textos, objetivo, formato
   const clave = crypto.createHash('sha1').update(JSON.stringify([ctx.cuenta, adFormat, spec])).digest('hex');
   const c = previas.get(clave);
   if (c && Date.now() - c.t < PREVIA_TTL_MS) return { src: c.src };
-  const r = await graph('GET', `${ctx.cuenta}/generatepreviews`, { creative: spec, ad_format: adFormat }, ctx.token);
+  const r = await conMejoras(spec, s => graph('GET', `${ctx.cuenta}/generatepreviews`, { creative: s, ad_format: adFormat }, ctx.token));
   const src = srcDe(r.data?.[0]?.body);
   if (!src) throw new MetaAdsError('Meta no devolvió la vista previa para esa ubicación.');
   if (previas.size > 500) previas.clear();

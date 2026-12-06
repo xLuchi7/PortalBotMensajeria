@@ -112,13 +112,19 @@ async function esperarEstado(id, estados, max = 20000) {
   r = await api(`${C}/vista-previa`, { method: 'POST', body: { item: { tipo: 'creativo', id: img1 }, textos: { principales: ['Uno', 'Dos'], titulos: ['T1'], link: 'https://tienda.com', urlTags: 'utm_source=meta' }, objetivo: 'ventas', formato: 'reels_ig', indice: 1 } });
   ok(r.data?.src?.startsWith('https://www.facebook.com/ads/api/preview_iframe.php') && !r.data.src.includes('&amp;'), 'vista previa: src de facebook.com', r.data);
   let l = await log();
-  const prev = l.find(x => /generatepreviews/.test(x.ruta));
+  const previas = l.filter(x => /generatepreviews/.test(x.ruta));
+  const prev = previas.pop();
   const spec = prev && JSON.parse(prev.q.creative);
+  ok(previas.length === 1 && JSON.parse(previas[0].q.creative).degrees_of_freedom_spec.creative_features_spec.music && !spec.degrees_of_freedom_spec.creative_features_spec.music,
+    'vista previa: Meta rechaza la mejora "music" → reintenta sin ella', l.map(x => x.ruta));
   ok(prev?.q.ad_format === 'INSTAGRAM_REELS' && spec?.object_story_spec?.link_data?.message === 'Dos' && spec.object_story_spec.instagram_user_id === '222', 'vista previa: variante elegida, formato e Instagram', prev);
   ok(spec?.degrees_of_freedom_spec?.creative_features_spec?.image_touchups?.enroll_status === 'OPT_OUT', 'vista previa: mejoras de Meta apagadas', spec);
+  await log(true);
   r = await api(`${C}/vista-previa`, { method: 'POST', body: { item: { tipo: 'creativo', id: vid }, textos: { principales: ['V'], link: 'https://tienda.com' }, objetivo: 'ventas' } });
   l = await log();
-  const pv = l.filter(x => /generatepreviews/.test(x.ruta)).pop();
+  const pvs = l.filter(x => /generatepreviews/.test(x.ruta));
+  const pv = pvs[pvs.length - 1];
+  ok(pvs.length === 1 && !JSON.parse(pv.q.creative).degrees_of_freedom_spec.creative_features_spec.music, 'vista previa: ya no manda "music" (se acuerda)', pvs);
   ok(r.data?.src && JSON.parse(pv.q.creative).object_story_spec?.video_data?.image_url, 'vista previa de video con portada', pv);
   r = await api(`${C}/anuncios/8003001/vista-previa?formato=feed_ig`);
   ok(r.data?.src, 'vista previa de un anuncio existente', r.data);

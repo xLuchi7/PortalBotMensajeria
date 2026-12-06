@@ -18,8 +18,9 @@ const TIPOS_COMPRA = ['omni_purchase', 'purchase', 'offsite_conversion.fb_pixel_
 const TIPO_CONVERSACION = 'onsite_conversion.messaging_conversation_started_7d';
 
 class MetaAdsError extends Error {
-  constructor(message, { tokenInvalido = false, ilegible = false, limitado = false, codigo = null } = {}) {
+  constructor(message, { tokenInvalido = false, ilegible = false, limitado = false, codigo = null, original = null } = {}) {
     super(message);
+    this.original = original; // el texto de Meta, para los logs
     this.name = 'MetaAdsError';
     this.tokenInvalido = tokenInvalido;
     this.ilegible = ilegible;
@@ -77,7 +78,7 @@ async function llamarUnaVez(url, token, { method, body, timeoutMs }) {
     } else if (limitado) {
       msg = 'Meta está limitando las consultas de esta cuenta. Probá de nuevo en unos minutos.';
     }
-    throw new MetaAdsError(msg, { tokenInvalido, limitado, codigo: e.code ?? null });
+    throw new MetaAdsError(msg, { tokenInvalido, limitado, codigo: e.code ?? null, original: e.message || null });
   }
   return data;
 }
@@ -258,6 +259,19 @@ async function canjearCodigo({ code, redirectUri }) {
     if (largo?.access_token) return { token: largo.access_token, expiraSeg: largo.expires_in || null };
   } catch { /* se queda con el corto */ }
   return { token: corto.access_token, expiraSeg: corto.expires_in || null };
+}
+
+// Para los logs cuando falla el OAuth: tipo de token, permisos y a qué activos
+// alcanza cada uno (granular_scopes.target_ids). Nunca tira.
+async function describirToken(token) {
+  try {
+    const r = await llamar(url('debug_token', { input_token: token }), `${config.meta.appId}|${config.meta.appSecret}`);
+    const d = r.data || {};
+    const alcance = (d.granular_scopes || []).map(g => `${g.scope}${g.target_ids ? `[${g.target_ids.join(',')}]` : ''}`).join(' ');
+    return `tipo=${d.type} usuario=${d.user_id} valido=${d.is_valid} vence=${d.expires_at} permisos: ${alcance}`;
+  } catch (err) {
+    return `debug_token falló: ${err.original || err.message}`;
+  }
 }
 
 // Cuentas publicitarias que puede ver el token.
@@ -497,6 +511,7 @@ function necesitaSync(clienteId, conexion, desdeNecesario) {
 
 module.exports = {
   MetaAdsError,
+  describirToken,
   BASE,
   TIPOS_COMPRA,
   TIPO_CONVERSACION,

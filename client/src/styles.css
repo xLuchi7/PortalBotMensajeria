@@ -9437,6 +9437,46 @@ body:has(.app-shell.tema-noche) { background: #121013; }
 .meta-opcion small { color: var(--text-muted); font-size: 0.8rem; }
 .meta-opcion.is-activa { border-color: var(--oro); background: var(--oro-velo); }
 .meta-opcion-foto { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--border); flex-shrink: 0; }
+.meta-opcion:hover:not(.is-activa) { border-color: var(--border-strong); }
+
+/* Tilde y opción de la marca: cuadro (o círculo) con borde, se llena de oro al elegir */
+:is(.meta-check, .meta-opcion) input:is([type="checkbox"], [type="radio"]) {
+  appearance: none; -webkit-appearance: none;
+  width: 1.15rem; height: 1.15rem; padding: 0;
+  border: 1.5px solid var(--border-strong); border-radius: 6px; background: transparent;
+  display: grid; place-content: center; cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+:is(.meta-check, .meta-opcion) input[type="radio"] { border-radius: 50%; }
+:is(.meta-check, .meta-opcion) input:hover { border-color: var(--oro); }
+:is(.meta-check, .meta-opcion) input:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--oro-velo); border-color: var(--oro); }
+:is(.meta-check, .meta-opcion) input[type="checkbox"]::after {
+  content: ''; width: 0.32rem; height: 0.6rem; margin-top: -0.12rem;
+  border: solid var(--oro-tinta); border-width: 0 2px 2px 0;
+  transform: rotate(45deg) scale(0); transition: transform 0.15s;
+}
+:is(.meta-check, .meta-opcion) input[type="checkbox"]:checked { background: var(--oro); border-color: var(--oro); }
+:is(.meta-check, .meta-opcion) input[type="checkbox"]:checked::after { transform: rotate(45deg) scale(1); }
+:is(.meta-check, .meta-opcion) input[type="radio"]::after {
+  content: ''; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--oro);
+  transform: scale(0); transition: transform 0.15s;
+}
+:is(.meta-check, .meta-opcion) input[type="radio"]:checked { border-color: var(--oro); }
+:is(.meta-check, .meta-opcion) input[type="radio"]:checked::after { transform: scale(1); }
+.meta-check:has(input:checked) strong { color: var(--oro-claro); }
+
+/* Desplegables: sin la flecha del sistema, flecha propia y lista oscura */
+:is(.modal, .main) :is(.meta-form, .meta-destino) select {
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+  padding-right: 2.4rem;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-muted) 50%), linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position: calc(100% - 1.15rem) 52%, calc(100% - 0.8rem) 52%;
+  background-size: 0.35rem 0.35rem; background-repeat: no-repeat;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+:is(.modal, .main) :is(.meta-form, .meta-destino) select:hover { border-color: var(--oro); }
+:is(.modal, .main) :is(.meta-form, .meta-destino) select:focus { outline: none; border-color: var(--oro); box-shadow: 0 0 0 3px var(--oro-velo); }
+:is(.meta-form, .meta-destino) select option { background-color: var(--card); color: var(--text); }
 
 /* Vista previa */
 .meta-previa { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }

@@ -82,6 +82,21 @@ const articulos = [
   { id: 3, clienteId: 2, codigo: 'X1', nombre: 'Taza', descripcion: 'Taza blanca', precio: 500, activo: true, usaStock: true, stock: 4, origen: 'manual' },
   { id: 4, clienteId: 2, codigo: null, nombre: 'Envío', descripcion: '', precio: 300, activo: false, usaStock: false, stock: 0, origen: 'manual' },
 ];
+// Catálogo largo del Cliente 1 (para ver el paginado, stock bajo, sin foto e inactivos).
+const PRODUCTOS = ['Farol colgante vintage', 'Guirnalda LED 10 m', 'Estaca Solar Premium x4 - 8 LEDs cálidas', 'Velador de madera', 'Lámpara de escritorio articulada', 'Tira LED RGB 5 m con control', 'Aplique de pared exterior', 'Foco filamento E27', 'Spot embutido orientable', 'Plafón redondo 30 cm'];
+const COLORES = ['#b8862b', '#8f3b2b', '#3f6f5e', '#6b5b95', '#9a7b4f'];
+for (let i = 0; i < 58; i++) {
+  const base = PRODUCTOS[i % PRODUCTOS.length];
+  articulos.push({
+    id: 100 + i, clienteId: 1, codigo: i % 3 ? `ART-${String(100 + i).padStart(4, '0')}` : null,
+    nombre: `${base}${i >= PRODUCTOS.length ? ` · modelo ${Math.floor(i / PRODUCTOS.length) + 1}` : ''}`,
+    descripcion: '', precio: 450 + ((i * 373) % 4200), precioComparacion: i % 7 === 0 ? 450 + ((i * 373) % 4200) + 600 : null,
+    activo: i % 11 !== 5, usaStock: i % 6 !== 4, stock: [0, 2, 5, 14, 40, 1][i % 6], origen: i % 4 === 0 ? 'shopify' : 'manual',
+    shopifyProductId: i % 4 === 0 ? `gid://shopify/Product/${100 + i}` : null,
+    marca: ['Luma', 'Nórdica', null, 'Brillo'][i % 4], etiquetas: 'iluminación',
+    imagenes: i % 5 === 3 ? [] : [foto(COLORES[i % COLORES.length], base.split(' ')[0])],
+  });
+}
 const escalamientos = [
   { id: 1, clienteId: 1, userId: '59898970017', motivo: 'Producto llegó roto', estado: 'pendiente' },
   { id: 2, clienteId: 1, userId: '59894422029', motivo: 'Consulta de devolución', estado: 'resuelto' },

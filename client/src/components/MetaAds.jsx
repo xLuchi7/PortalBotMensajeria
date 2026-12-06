@@ -8,7 +8,7 @@ import { useToast } from './Toasts.jsx';
 import { useConfirm } from './Confirm.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useClienteId } from '../lib/auth.jsx';
-import { CONEXION_UN_CLICK } from '../lib/integraciones.js';
+import { CONEXION_UN_CLICK, META_ADS_UN_CLICK } from '../lib/integraciones.js';
 
 // Piezas compartidas de la sección Meta Ads (Campañas, Lanzador, Creativos) y de
 // la tarjeta de Meta en Integraciones. Ver docs/FUNCIONES.md › Meta Ads.
@@ -85,6 +85,17 @@ export function BotonConectarMeta({ clienteId, volver, texto = 'Conectar con Fac
   );
 }
 
+// Con META_ADS_UN_CLICK, el botón de Facebook va arriba de la carga a mano.
+function ConFacebook({ clienteId, oauth, volver, texto }) {
+  if (!META_ADS_UN_CLICK || !oauth) return null;
+  return (
+    <div className="meta-con-facebook">
+      <BotonConectarMeta clienteId={clienteId} volver={volver} texto={texto} />
+      <span className="meta-con-facebook-o">o cargalo a mano</span>
+    </div>
+  );
+}
+
 // Conexión a mano (mientras CONEXION_UN_CLICK esté apagado): ID de la cuenta
 // publicitaria + token de un usuario del sistema del Business del Cliente. Al
 // conectar, el servidor lee los permisos del token: con ads_management se puede
@@ -128,7 +139,7 @@ export function ConectarMetaManual({ clienteId, conexion, onListo }) {
         <ol>
           <li>Entrá a <strong>business.facebook.com</strong> → Configuración del negocio → <strong>Usuarios del sistema</strong>.</li>
           <li>Creá un usuario del sistema (o usá uno que ya tengas) y asignale tu <strong>cuenta publicitaria</strong> y tu <strong>página</strong> con control total.</li>
-          <li>Tocá <strong>Generar token</strong>, elegí la app y marcá <code>ads_read</code> (para el Dashboard). Para lanzar anuncios desde acá sumá <code>ads_management</code>, <code>business_management</code>, <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_ads</code> e <code>instagram_basic</code>.</li>
+          <li>Tocá <strong>Generar token</strong>, elegí la app y marcá <code>ads_read</code> (para el Dashboard). Para lanzar anuncios desde acá sumá <code>ads_management</code>, <code>business_management</code>, <code>pages_show_list</code>, <code>pages_read_engagement</code> e <code>instagram_basic</code>.</li>
           <li>Copiá el token y pegalo arriba (los de usuario del sistema no vencen).</li>
         </ol>
       </details>
@@ -157,6 +168,7 @@ export function ConectarMeta({ clienteId, estado, volver, onListo }) {
           ) : (
             <p>Pegá el ID de tu cuenta publicitaria y el token de un usuario del sistema de tu Business: desde acá lanzás anuncios, mirás cómo se ven y manejás tus campañas.</p>
           )}
+          <ConFacebook clienteId={clienteId} oauth={estado?.oauth} volver={volver} texto={sinPermiso ? 'Volver a conectar con Facebook' : 'Conectar con Facebook'} />
           <ConectarMetaManual clienteId={clienteId} conexion={conexion} onListo={onListo} />
         </div>
       </div>
@@ -706,6 +718,7 @@ export function MetaAdsConexion({ clienteId }) {
           : !conexion && !CONEXION_UN_CLICK ? (
             <>
               <p className="field-hint">Pegá el ID de tu cuenta publicitaria y el token de un usuario del sistema de tu Business. Sirve para el Dashboard (gasto y ROAS) y, con los permisos de anuncios, para lanzar desde Ryu Hub.</p>
+              <ConFacebook clienteId={clienteId} oauth={data.oauth} volver="integraciones" />
               <ConectarMetaManual clienteId={clienteId} conexion={null} onListo={reload} />
             </>
           ) : !conexion ? (
@@ -728,7 +741,7 @@ export function MetaAdsConexion({ clienteId }) {
               <div className="integracion-actions">
                 {conexion.puedeLanzar && <NavLink className="btn btn-primary" to="/meta-ads/lanzar"><Icon name="rocket" /> Lanzar anuncios</NavLink>}
                 {conexion.puedeLanzar && <button type="button" className="btn btn-outline" onClick={() => setAjustes(true)}><Icon name="settings" /> Ajustes</button>}
-                {CONEXION_UN_CLICK && data.oauth && <BotonConectarMeta clienteId={clienteId} volver="integraciones" texto="Volver a conectar" className={`btn ${conexion.puedeLanzar ? 'btn-outline' : 'btn-primary'}`} />}
+                {(CONEXION_UN_CLICK || META_ADS_UN_CLICK) && data.oauth && <BotonConectarMeta clienteId={clienteId} volver="integraciones" texto="Volver a conectar" className={`btn ${conexion.puedeLanzar ? 'btn-outline' : 'btn-primary'}`} />}
                 {!CONEXION_UN_CLICK && <button type="button" className={`btn ${conexion.puedeLanzar && conexion.estado !== 'error' ? 'btn-outline' : 'btn-primary'}`} onClick={() => setCambiar(v => !v)}><Icon name="key" /> Cambiar cuenta o token</button>}
                 <button type="button" className="btn btn-danger-outline" onClick={desconectar}>Desconectar</button>
               </div>

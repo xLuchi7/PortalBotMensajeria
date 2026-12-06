@@ -232,7 +232,6 @@ const PERMISOS_OAUTH = [
   'business_management', // cuentas publicitarias y píxeles del Business
   'pages_show_list', // elegir la página de Facebook que firma los anuncios
   'pages_read_engagement', // publicaciones de la página (relanzar por Post ID)
-  'pages_manage_ads', // anunciar en nombre de la página
   'instagram_basic', // cuenta de Instagram de la página y sus publicaciones
 ];
 

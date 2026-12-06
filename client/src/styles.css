@@ -9637,6 +9637,9 @@ body:has(.app-shell.tema-noche) { background: #121013; }
 .meta-manual { margin-top: 0.75rem; }
 .meta-manual .dash-ayuda-token { margin: 0; }
 .meta-manual-cambiar { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.meta-con-facebook { display: grid; justify-items: start; gap: 0.9rem; margin: 0.25rem 0 1rem; }
+.meta-con-facebook-o { display: flex; align-items: center; gap: 0.75rem; justify-self: stretch; font-size: 0.8rem; color: var(--text-muted); }
+.meta-con-facebook-o::after { content: ''; flex: 1; height: 1px; background: var(--border); }
 .meta-conectar-cuerpo .meta-manual { width: 100%; }
 .integraciones-proximas { margin-top: 0.5rem; }
 .integraciones-proximas > h2 { margin: 0; font-family: var(--f-display); font-size: 1.15rem; }

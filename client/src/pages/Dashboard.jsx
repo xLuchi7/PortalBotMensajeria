@@ -254,7 +254,7 @@ export default function Dashboard() {
         <Fuentes data={data} clienteId={clienteId} sincronizando={sincronizando} onActualizar={actualizar} onModal={setModal} />
       </Cabecera>
       <PeriodoFijo cabeceraRef={cabeceraRef} preset={preset} desde={desde} hasta={hasta} />
-      <CargaFlotante visible={cambiando || resumen.cambiando} />
+      <CargaFlotante visible={cambiando || resumen.cambiando} detalle={periodo} />
 
       <TarjetaPrimerosPasos clienteId={clienteId} />
       <Arranque arranque={resumen.data?.arranque} clienteId={clienteId} base={base} />

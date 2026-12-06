@@ -5,7 +5,7 @@ import Icon from '../components/Icon.jsx';
 import ImportarExcel from '../components/ImportarExcel.jsx';
 import DetalleArticulo, { nivelStock } from '../components/DetalleArticulo.jsx';
 import { useShopifySync } from '../components/ShopifySync.jsx';
-import { Empty, ErrorCarga, PageHead, Pagination, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, Empty, ErrorCarga, PageHead, Pagination, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
@@ -56,7 +56,7 @@ export default function Articulos() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
   const estado = params.get('estado') || '';
-  const { data, error, loading, reload } = useApi(`/clientes/${clienteId}/articulos${query({ page: paginaDe(params), q, estado })}`);
+  const { data, error, loading, cambiando, reload } = useApi(`/clientes/${clienteId}/articulos${query({ page: paginaDe(params), q, estado })}`);
   const confirmar = useConfirm();
   const avisar = useAvisar();
   const tablaRef = useRef(null);
@@ -139,7 +139,8 @@ export default function Articulos() {
         {FILTROS.map(f => <TarjetaResumen key={f.valor} f={f} data={data} />)}
       </div>
 
-      <section ref={tablaRef} className={`card art-tabla-card ${loading && data ? 'is-loading' : ''}`} aria-label="Catálogo">
+      <section ref={tablaRef} className={`card art-tabla-card ${loading && data && !cambiando ? 'is-loading' : ''}`} aria-label="Catálogo">
+        <CargaFlotante enTarjeta visible={cambiando} titulo="Buscando tus artículos" />
         <div className="tabla-toolbar art-toolbar">
           <label className="buscador">
             <Icon name="search" />

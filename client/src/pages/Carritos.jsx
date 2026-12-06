@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
-import { CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { api, useApi } from '../lib/api.js';
@@ -66,7 +66,7 @@ export default function Carritos() {
   const dias = ['7', '90'].includes(params.get('dias')) ? Number(params.get('dias')) : params.get('dias') === 'todo' ? null : 30;
   const q = params.get('q') || '';
   const query = new URLSearchParams({ page: paginaDe(params), ...(estado ? { estado } : {}), ...(dias ? { dias } : {}), ...(q ? { buscar: q } : {}) });
-  const { data, error, loading, reload, setData } = useApi(`/clientes/${clienteId}/carritos?${query}`);
+  const { data, error, loading, cambiando, cambiaEn, reload, setData } = useApi(`/clientes/${clienteId}/carritos?${query}`);
   useEnVivo(['pedido'], reload);
   const [detalle, setDetalle] = useState(null);
   const [busqueda, setBusqueda] = useState(q);
@@ -100,6 +100,7 @@ export default function Carritos() {
   return (
     <>
       <PageHead icono="shoppingCart" titulo="Carritos Abandonados" sub="Las compras que quedaron a un paso de pagar en tu tienda, y cuánta plata recuperaste mandándoles el link." />
+      <CargaFlotante visible={cambiaEn('dias')} detalle={periodo} />
       <PageHelp titulo="¿Cómo funciona?">
         <p>Cuando alguien completa sus datos en el checkout de tu tienda y no paga, Shopify guarda ese <strong>carrito abandonado</strong>. Cada 1 hora los revisamos solos y, cuando pasaron las horas de espera que elijas (23 hs por defecto), le mandamos <strong>una sola vez</strong> el link para terminar la compra, por mail y por WhatsApp.</p>
         <p>El link abre el checkout con todo lo que había elegido. Si compra en los 7 días siguientes, el carrito pasa a <strong>Recuperado</strong> y suma a la plata recuperada. Si terminó la compra antes de que le escribamos, queda como <strong>Compró solo</strong> y no se le manda nada.</p>
@@ -159,7 +160,8 @@ export default function Carritos() {
       </div>
       </>}
 
-      <div className={`card ${loading && data ? 'is-loading' : ''}`}>
+      <div className={`card ${loading && data && !cambiando ? 'is-loading' : ''}`}>
+        <CargaFlotante enTarjeta visible={cambiando && !cambiaEn('dias')} titulo="Buscando los carritos" />
         <div className="tabla-toolbar">
           <label className="buscador">
             <Icon name="search" />

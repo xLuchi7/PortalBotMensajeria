@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
-import { CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
@@ -33,7 +33,7 @@ export default function VentasBot() {
   const estado = ESTADO[params.get('estado')] ? params.get('estado') : '';
   const dias = ['7', '30', '90'].includes(params.get('dias')) ? Number(params.get('dias')) : null;
   const query = new URLSearchParams({ page: paginaDe(params), ...(estado ? { estado } : {}), ...(dias ? { dias } : {}) });
-  const { data, error, loading, reload } = useApi(`/clientes/${clienteId}/links-compra?${query}`);
+  const { data, error, loading, cambiando, cambiaEn, reload } = useApi(`/clientes/${clienteId}/links-compra?${query}`);
   // Links nuevos del bot y compras que llegan de Shopify (lib/eventos.jsx).
   useEnVivo(['pedido'], reload);
   const [detalle, setDetalle] = useState(null);
@@ -55,6 +55,7 @@ export default function VentasBot() {
   return (
     <>
       <PageHead icono="tagSparkle" titulo="Ventas del Bot" sub="Lo que vendió tu asistente por WhatsApp: carritos que armó él solo y que el cliente pagó en tu tienda." />
+      <CargaFlotante visible={cambiaEn('dias')} detalle={periodo} />
       <PageHelp titulo="¿Qué cuenta como venta?">
         <p>Cuando un cliente decide qué quiere por WhatsApp, el bot le manda un link a tu tienda de Shopify con el carrito <strong>ya armado</strong>. Ahí completa sus datos de envío y paga, sin tener que buscar los productos.</p>
         <p>Cada link queda acá como <strong>Sin comprar</strong>: es una <strong>intención de compra</strong>, alguien que llegó a armar el carrito con el bot. Cuando la persona compra, Shopify nos avisa y pasa a <strong>Pago pendiente</strong> o directo a <strong>Venta pagada</strong>. <strong>Solo las pagadas cuentan como venta del bot.</strong> Si cancelás la orden en Shopify, acá queda <strong>Cancelado</strong>.</p>
@@ -105,7 +106,8 @@ export default function VentasBot() {
         })}
       </div>
 
-      <div className={`card ${loading && data ? 'is-loading' : ''}`}>
+      <div className={`card ${loading && data && !cambiando ? 'is-loading' : ''}`}>
+        <CargaFlotante enTarjeta visible={cambiando && !cambiaEn('dias')} titulo="Buscando las ventas" />
         {error && !data ? <ErrorCarga error={error} onReintentar={reload} />
           : !data ? <TablaCargando columnas={6} />
           : !data.rows.length ? (

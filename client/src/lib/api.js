@@ -72,5 +72,10 @@ export function useApi(path) {
   // `cambiando`: se está pidiendo otra consulta del mismo recurso (otro período, otro
   // filtro) y en pantalla siguen los datos viejos. Un reload de la misma no cuenta.
   const cambiando = state.loading && state.data != null && state.de !== path;
-  return { data: state.data, error: state.error, loading: state.loading, cambiando, reload, setData };
+  // `cambiaEn('dias')`: si lo que cambió es ese parámetro (el período rehace toda la
+  // vista: carga de pantalla entera; un filtro o una página, solo la tabla).
+  const cambiaEn = nombre => cambiando && parametro(state.de, nombre) !== parametro(path, nombre);
+  return { data: state.data, error: state.error, loading: state.loading, cambiando, cambiaEn, reload, setData };
 }
+
+const parametro = (path, nombre) => new URLSearchParams(path?.split('?')[1] || '').get(nombre);

@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import Form from '../components/Form.jsx';
 import Modal from '../components/Modal.jsx';
-import { CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, PageHelp, Pagination, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, PageHelp, Pagination, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useClienteId } from '../lib/auth.jsx';
@@ -469,7 +469,7 @@ function Respuestas({ clienteId, formularios }) {
   const flowId = params.get('formulario') || '';
   const q = new URLSearchParams({ pagina: String(page) });
   if (flowId) q.set('flowId', flowId);
-  const { data, error, reload } = useApi(`/clientes/${clienteId}/whatsapp/formularios-respuestas?${q}`);
+  const { data, error, cambiando, reload } = useApi(`/clientes/${clienteId}/whatsapp/formularios-respuestas?${q}`);
   useEnVivo(['formulario'], reload);
 
   const filtrar = (v) => {
@@ -483,6 +483,7 @@ function Respuestas({ clienteId, formularios }) {
 
   return (
     <section className="card">
+      <CargaFlotante enTarjeta visible={cambiando} titulo="Buscando las respuestas" />
       <div className="tabla-toolbar formulario-filtro">
         <select value={flowId} onChange={e => filtrar(e.target.value)} aria-label="Formulario">
           <option value="">Todos los formularios</option>

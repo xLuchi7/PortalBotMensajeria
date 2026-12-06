@@ -4,7 +4,7 @@ import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Form from '../components/Form.jsx';
 import Modal from '../components/Modal.jsx';
-import { Breadcrumb, CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { Breadcrumb, CargaFlotante, CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { api, useApi } from '../lib/api.js';
@@ -196,7 +196,7 @@ function Detalle({ clienteId, id }) {
   const estado = ENVIO[params.get('estado')] ? params.get('estado') : '';
   const pagina = paginaDe(params);
   const qs = new URLSearchParams({ page: String(pagina), ...(estado ? { estado } : {}) });
-  const { data, error, loading, reload } = useApi(`/clientes/${clienteId}/campanias/${id}?${qs}`);
+  const { data, error, loading, cambiando, reload } = useApi(`/clientes/${clienteId}/campanias/${id}?${qs}`);
   useEnVivo(['campania'], reload);
   if (error && !data) return <ErrorCarga error={error} onReintentar={reload} />;
   const c = data?.campania;
@@ -229,7 +229,8 @@ function Detalle({ clienteId, id }) {
           })}</p></div>
         </div>
       )}
-      <div className={`card ${loading && data ? 'is-loading' : ''}`}>
+      <div className={`card ${loading && data && !cambiando ? 'is-loading' : ''}`}>
+        <CargaFlotante enTarjeta visible={cambiando} titulo="Buscando los contactos" />
         <div className="tabla-toolbar">
           <div className="tabs-mini" role="tablist" aria-label="Filtrar envíos">
             {filtros.map(([v, t, n]) => (

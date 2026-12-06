@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
-import { Empty, ErrorCarga, PageHead, Pagination, Stat, Stats, TablaCargando, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, Empty, ErrorCarga, PageHead, Pagination, Stat, Stats, TablaCargando, useTitulo } from '../components/ui.jsx';
 import { useApi } from '../lib/api.js';
 import { numero, query } from '../lib/format.js';
 
@@ -30,7 +30,7 @@ export default function Logs() {
     q: params.get('q') || '',
     page: params.get('page') || '',
   };
-  const { data, error, loading, reload } = useApi(`/logs${query(filtros)}`);
+  const { data, error, loading, cambiando, reload } = useApi(`/logs${query(filtros)}`);
   const clientes = useApi('/usuarios/clientes-activos');
   const [busqueda, setBusqueda] = useState(filtros.q);
   useEffect(() => setBusqueda(filtros.q), [filtros.q]);
@@ -80,7 +80,8 @@ export default function Logs() {
         </select>
       </div>
 
-      <div className={`card ${loading && data ? 'is-loading' : ''}`}>
+      <div className={`card ${loading && data && !cambiando ? 'is-loading' : ''}`}>
+        <CargaFlotante enTarjeta visible={cambiando} titulo="Buscando los registros" />
         {error && !data ? <ErrorCarga error={error} onReintentar={reload} />
           : !data ? <TablaCargando columnas={6} filas={10} />
           : !data.rows.length ? (

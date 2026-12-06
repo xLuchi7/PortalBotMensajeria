@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
-import { CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
@@ -51,7 +51,7 @@ export default function PedidosShopify() {
   const sinPeriodo = params.get('dias') === 'todo';
   const q = params.get('q') || '';
   const query = new URLSearchParams({ page: paginaDe(params), ...(sinPeriodo ? {} : { dias }), ...(estado ? { estado } : {}), ...(q ? { q } : {}) });
-  const { data, error, loading, reload } = useApi(`/clientes/${clienteId}/pedidos-shopify?${query}`);
+  const { data, error, loading, cambiando, cambiaEn, reload } = useApi(`/clientes/${clienteId}/pedidos-shopify?${query}`);
   // Al terminar cada copia de órdenes (cada 1 h, webhooks o "Actualizar") el servidor avisa 'pedido'.
   useEnVivo(['pedido'], reload);
   const [busqueda, setBusqueda] = useState(q);
@@ -106,6 +106,7 @@ export default function PedidosShopify() {
           </button>
         )}
       </PageHead>
+      <CargaFlotante visible={cambiaEn('dias')} detalle={periodo} />
       <PageHelp titulo="¿De dónde salen estos pedidos?">
         <p>Son los pedidos de tu tienda de Shopify: los de la web, el punto de venta, los manuales y los que llegaron por el bot. Es solo para consultar: el pago, el despacho y los cambios se hacen en Shopify, como siempre.</p>
         <p>Los que tienen la etiqueta <strong>Del bot</strong> salieron de un link de compra que mandó tu asistente por WhatsApp. Los ves con más detalle en <Link to={`/ventas-bot`}>Ventas del Bot</Link>.</p>
@@ -140,7 +141,8 @@ export default function PedidosShopify() {
         <Stat icono="bot" tono="primary" valor={r?.delBot} texto={r?.facturadoBot ? `${plural(r.delBot, 'vino', 'vinieron')} del bot · ${plata(r.facturadoBot)} pagados` : `${plural(r?.delBot, 'vino', 'vinieron')} del bot`} cargando={!r} />
       </Stats>
 
-      <div className={`card ${loading && data ? 'is-loading' : ''}`}>
+      <div className={`card ${loading && data && !cambiando ? 'is-loading' : ''}`}>
+        <CargaFlotante enTarjeta visible={cambiando && !cambiaEn('dias')} titulo="Buscando tus pedidos" />
         <div className="tabla-toolbar">
           <label className="buscador">
             <Icon name="search" />

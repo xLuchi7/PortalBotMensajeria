@@ -4,7 +4,7 @@ import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import AprendizajeForm from '../components/AprendizajeForm.jsx';
 import { MasBuscado } from '../components/Asistente.jsx';
-import { Empty, ErrorCarga, PageHead, Pagination, Stat, Stats, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, Empty, ErrorCarga, PageHead, Pagination, Stat, Stats, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useApi } from '../lib/api.js';
 import { fecha, numero, plural, query } from '../lib/format.js';
 
@@ -65,6 +65,7 @@ export default function Consultas() {
           ))}
         </div>
       </PageHead>
+      <CargaFlotante visible={resumen.cambiando} detalle={periodo} />
 
       {resumen.error && !r ? <ErrorCarga error={resumen.error} onReintentar={resumen.reload} /> : (
         <>
@@ -85,7 +86,8 @@ export default function Consultas() {
         </>
       )}
 
-      <section ref={actividadRef} className={`card consultas-actividad ${act.loading && act.data ? 'is-loading' : ''}`} aria-labelledby="consultas-actividad">
+      <section ref={actividadRef} className={`card consultas-actividad ${act.loading && act.data && !act.cambiando ? 'is-loading' : ''}`} aria-labelledby="consultas-actividad">
+        <CargaFlotante enTarjeta visible={act.cambiando && !resumen.cambiando} titulo="Buscando las consultas" />
         <div className="consultas-actividad-head">
           <div>
             <h2 id="consultas-actividad">Actividad</h2>

@@ -8,7 +8,7 @@ import AprendizajeForm from '../components/AprendizajeForm.jsx';
 import Modal from '../components/Modal.jsx';
 import { AdjuntoMensaje, AdjuntoPrevio, GrabadorVoz, VisorFoto, prepararArchivo, textoMensaje } from '../components/ChatAdjuntos.jsx';
 import { formatoGrabacion } from '../lib/notaVoz.js';
-import { CargaRyu, PageHead, tituloPagina, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CargaRyu, PageHead, tituloPagina, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useCliente } from '../components/Layout.jsx';
@@ -187,6 +187,7 @@ export default function Chats({ modo = 'chats' }) {
         {/* Con la lista vacía (y ningún chat abierto) el cuerpo es una sola columna: el aviso + cómo funciona. */}
         <div className={`bandeja-cuerpo ${vacia && !chatId ? 'is-vacia' : ''}`}>
           <aside className="bandeja-lista" aria-label="Conversaciones">
+            <CargaFlotante enTarjeta visible={lista.cambiando && !cargandoMas} titulo="Buscando los chats" />
             {!datos ? (
               <ListaCargando />
             ) : !datos.rows.length ? null : (

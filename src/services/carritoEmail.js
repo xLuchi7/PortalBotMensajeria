@@ -13,6 +13,8 @@ function plata(valor) {
   return '$' + n.toLocaleString('es-AR', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 }
 
+const { poweredByHtml, poweredByTexto } = require('./marcaEmail');
+
 const FUENTE = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const DISPLAY = "'Sora', 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
@@ -183,6 +185,7 @@ function armarEmail({ tienda, nombre, items = [], total, url }) {
               </td>
             </tr>
           </table>
+          ${poweredByHtml({ color: C.muted, fuente: FUENTE })}
 
         </td>
       </tr>
@@ -201,6 +204,8 @@ function armarEmail({ tienda, nombre, items = [], total, url }) {
     `Terminá tu compra acá: ${url}`,
     '',
     '¿Dudas? Respondé este mail y te ayudamos.',
+    '',
+    poweredByTexto,
   ].join('\n');
 
   const imagenes = visibles

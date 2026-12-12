@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { ejecutar, sql } = require('./db');
 const bot = require('./botService');
+const { poweredByHtml, poweredByTexto } = require('./marcaEmail');
 const { COSTO_BCRYPT, marcaPassword } = require('./usuarioService');
 
 // Links de un solo uso para que el dueño de un negocio active su cuenta
@@ -87,10 +88,11 @@ function armarEmail({ tipo, razonSocial, link }) {
         <tr><td style="padding:0 32px 8px;font-size:12px;line-height:1.5;color:#6b7088">Si el botón no funciona, copiá este link en el navegador:<br><a href="${escapar(link)}" style="color:#5b4cf0;word-break:break-all">${escapar(link)}</a></td></tr>
         <tr><td style="padding:16px 32px 28px;font-size:12px;color:#9a9eb3">${pie}</td></tr>
       </table>
+      ${poweredByHtml()}
     </td></tr>
   </table>
 </body></html>`;
-  const texto = `${titulo}\n\n${cuerpo.replace(/<[^>]+>/g, '')}\n\n${boton}: ${link}\n\n${pie}`;
+  const texto = `${titulo}\n\n${cuerpo.replace(/<[^>]+>/g, '')}\n\n${boton}: ${link}\n\n${pie}\n\n${poweredByTexto}`;
   return { asunto, html, texto };
 }
 

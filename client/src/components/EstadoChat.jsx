@@ -16,7 +16,7 @@ const HUMANO = { label: 'Humano Solicitado', tono: 'rojo', icono: 'user' };
 // El estado del chat, arriba de la conversación: la misma píldora que se ve en la
 // lista, que se despliega para elegirlo a mano o volver al automático (el que
 // calcula el sistema con links de compra, reclamos y consultas).
-export default function EstadoChat({ base, chat, setChat, onCambio }) {
+export default function EstadoChat({ base, chat, setChat, onCambio, soloVer = false }) {
   const avisar = useAvisar();
   const [guardando, setGuardando] = useState(false);
   const manual = chat.estadoManual || '';
@@ -73,7 +73,7 @@ export default function EstadoChat({ base, chat, setChat, onCambio }) {
       etiqueta="Estado del chat"
       titulo={titulo}
       alinear="izq"
-      deshabilitado={guardando}
+      deshabilitado={guardando || soloVer}
       pie={chat.revisionHumana
         ? 'Mientras espere a una persona se va a seguir viendo como Humano Solicitado.'
         : 'Se usa para los filtros y contadores. Elegido a mano queda fijo hasta que vuelvas a Automático.'}

@@ -2,6 +2,7 @@
 // envío). Mismo estilo que el de carritos abandonados (carritoEmail.js): tablas
 // y estilos inline, a nombre de la tienda.
 const { escapar, rotulo, C, FUENTE, DISPLAY, IMAGEN_SHOPIFY } = require('./carritoEmail');
+const { poweredByHtml, poweredByTexto } = require('./marcaEmail');
 
 // Qué dice el mail según la etapa: [asunto, título, título resaltado, texto].
 const CONTENIDO = {
@@ -150,6 +151,7 @@ function armarEmail({ etapa, tienda, nombre, orderName, items = [], url, empresa
               </td>
             </tr>
           </table>
+          ${poweredByHtml({ color: C.muted, fuente: FUENTE })}
         </td>
       </tr>
     </table>
@@ -165,6 +167,8 @@ function armarEmail({ etapa, tienda, nombre, orderName, items = [], url, empresa
     `Seguí tu pedido acá: ${url}`,
     '',
     '¿Dudas? Respondé este mail y te ayudamos.',
+    '',
+    poweredByTexto,
   ].filter(x => x !== null).join('\n');
 
   const imagenes = visibles

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from './api.js';
+import { nivelDe, primeraPantalla, VER, EDITAR } from './permisos.js';
 import { useToast } from '../components/Toasts.jsx';
 
 const AuthContext = createContext(null);
@@ -49,8 +50,9 @@ export function AuthProvider({ children }) {
     setSesion({ cargando: false, usuario: data.usuario, clienteActivo: null, shopifyPendiente: Boolean(data.shopifyPendiente) });
   }, []);
 
-  const login = useCallback(async (email, password) => {
-    const data = await api('/login', { method: 'POST', body: { email, password } });
+  // usuario: el nombre de usuario o el email (los usuarios viejos entran con el email).
+  const login = useCallback(async (usuario, password) => {
+    const data = await api('/login', { method: 'POST', body: { usuario, password } });
     iniciar(data);
     return data;
   }, [iniciar]);
@@ -74,12 +76,28 @@ export function AuthProvider({ children }) {
     setSesion(s => (s.usuario ? { ...s, usuario: { ...s.usuario, ...cambios } } : s));
   }, []);
 
+  // Vuelve a pedir la sesión (cambiaron los perfiles o los permisos de este usuario).
+  const refrescarSesion = useCallback(async () => {
+    try {
+      const data = await api('/sesion');
+      setSesion(s => (data.usuario ? { ...s, usuario: data.usuario, clienteActivo: data.clienteActivo ?? null } : SIN_SESION));
+    } catch { /* sin red: queda la que había */ }
+  }, []);
+
+  // Un 403 por permisos: puede que el perfil haya cambiado recién.
+  useEffect(() => {
+    window.addEventListener('portal:sin-permiso', refrescarSesion);
+    return () => window.removeEventListener('portal:sin-permiso', refrescarSesion);
+  }, [refrescarSesion]);
+
   const clienteId = sesion.usuario
     ? (sesion.usuario.rol === 'admin' ? sesion.clienteActivo : sesion.usuario.clienteId) ?? null
     : null;
+  // null = acceso total (admin o usuario sin perfil).
+  const permisos = sesion.usuario && sesion.usuario.rol !== 'admin' ? sesion.usuario.permisos ?? null : null;
 
   return (
-    <AuthContext.Provider value={{ ...sesion, clienteId, login, iniciar, logout, elegirCliente, actualizarUsuario }}>
+    <AuthContext.Provider value={{ ...sesion, clienteId, permisos, login, iniciar, logout, elegirCliente, actualizarUsuario, refrescarSesion }}>
       {children}
     </AuthContext.Provider>
   );
@@ -95,11 +113,19 @@ export function useClienteId() {
   return useContext(AuthContext).clienteId;
 }
 
+// Qué puede hacer el usuario en una sección: { nivel, ver, editar }.
+export function usePermiso(modulo) {
+  const { permisos } = useContext(AuthContext);
+  const nivel = nivelDe(permisos, modulo);
+  return { nivel, ver: nivel >= VER, editar: nivel >= EDITAR };
+}
+
 // Adónde va cada usuario al entrar.
 export function inicioDe(usuario, shopifyPendiente, clienteActivo = null) {
   if (!usuario) return '/login';
   if (usuario.rol === 'admin') return clienteActivo ? '/dashboard' : '/admin/clientes';
+  const permisos = usuario.permisos ?? null;
   // Vino desde el link de instalación de Shopify: se lo lleva a terminar la conexión.
-  if (shopifyPendiente) return '/integraciones';
-  return '/dashboard';
+  if (shopifyPendiente && nivelDe(permisos, 'integraciones') >= EDITAR) return '/integraciones';
+  return primeraPantalla(permisos);
 }

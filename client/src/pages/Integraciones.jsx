@@ -8,11 +8,12 @@ import EmailConexion from '../components/EmailConexion.jsx';
 import TiendasConexion from '../components/TiendasConexion.jsx';
 import { MetaAdsConexion } from '../components/MetaAds.jsx';
 import MercadoPagoConexion from '../components/MercadoPagoConexion.jsx';
+import ClaudeConexion from '../components/ClaudeConexion.jsx';
 import { ErrorCarga, PageHead, useTitulo } from '../components/ui.jsx';
 import { useAvisar, useToast } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useCliente } from '../components/Layout.jsx';
-import { useAuth, useClienteId } from '../lib/auth.jsx';
+import { useAuth, useClienteId, usePermiso } from '../lib/auth.jsx';
 import { api, useApi } from '../lib/api.js';
 import { plural } from '../lib/format.js';
 import { CONEXION_UN_CLICK, PROXIMAMENTE } from '../lib/integraciones.js';
@@ -37,6 +38,21 @@ function normalizarShop(v) {
 export default function Integraciones() {
   useTitulo('Integraciones');
   const clienteId = useClienteId();
+  // Un perfil sin Integraciones pero con Claude solo ve la tarjeta de Claude.
+  if (!usePermiso('integraciones').ver) return <SoloClaude clienteId={clienteId} />;
+  return <IntegracionesCompleta clienteId={clienteId} />;
+}
+
+function SoloClaude({ clienteId }) {
+  return (
+    <>
+      <PageHead icono="plug" titulo="Integraciones" sub="Conectá Claude a tu negocio para preguntarle por tus datos." />
+      <ClaudeConexion clienteId={clienteId} />
+    </>
+  );
+}
+
+function IntegracionesCompleta({ clienteId }) {
   const [params, setParams] = useSearchParams();
   const { usuario } = useAuth();
   const { cliente } = useCliente();
@@ -154,6 +170,8 @@ export default function Integraciones() {
         <MetaAdsConexion clienteId={clienteId} />
         <MercadoPagoConexion clienteId={clienteId} />
       </div>
+
+      <ClaudeConexion clienteId={clienteId} />
 
       {CONEXION_UN_CLICK && <TiendasConexion clienteId={clienteId} />}
 

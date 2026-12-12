@@ -76,9 +76,24 @@ function datosCliente({ razonSocial, cuit, telefono, email, zonaHoraria, wabaId 
 
 // Alta de un Cliente junto con el usuario de su dueño (email = el del negocio,
 // sin contraseña: la elige con el link de invitación). Devuelve { clienteId, usuarioId }.
-async function altaCliente(datos) {
-  const r = await ejecutar('dbo.usp_Portal_ClienteAlta', datosCliente(datos));
+// Con `admin` ({ usuario, nombre, passwordHash }) el usuario administrador entra ya
+// con su usuario y contraseña; sin passwordHash, con la invitación.
+async function altaCliente(datos, admin = null, limiteUsuarios = 3) {
+  const params = datosCliente(datos);
+  if (admin) {
+    Object.assign(params, {
+      usuario: [sql.NVarChar(40), admin.usuario || null],
+      nombre: [sql.NVarChar(100), admin.nombre || null],
+      passwordHash: [sql.NVarChar(200), admin.passwordHash || null],
+      limiteUsuarios: [sql.Int, limiteUsuarios],
+    });
+  }
+  const r = await ejecutar('dbo.usp_Portal_ClienteAlta', params);
   return r.recordset[0];
+}
+
+async function setLimiteUsuarios(id, limite) {
+  await ejecutar('dbo.usp_Portal_ClienteLimiteUsuarios', { clienteId: [sql.Int, id], limite: [sql.Int, limite] });
 }
 
 // Qué tiene configurado el negocio (pantalla /bienvenida y tarjeta de Inicio).
@@ -164,6 +179,7 @@ module.exports = {
   setBotGeneral,
   setBotChatsNuevos,
   altaCliente,
+  setLimiteUsuarios,
   onboardingEstado,
   actualizarCliente,
   obtenerContexto,

@@ -64,7 +64,7 @@ const CSP = [
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob: https:",
   // Videos que se eligen para subir a Meta Ads: se miran (y se saca la portada) desde blob:.
-  "media-src 'self' blob:",
+  "media-src 'self' blob: https://*.blob.core.windows.net",
   "connect-src 'self' https://graph.facebook.com https://*.facebook.com",
   "frame-src https://www.facebook.com https://web.facebook.com https://*.facebook.com",
   "frame-ancestors 'none'",
@@ -112,6 +112,10 @@ app.use('/', tiendasRoutes.webhookRouter);
 app.use('/assets', express.static(path.join(CLIENT_DIST, 'assets'), { immutable: true, maxAge: '1y' }));
 app.use(express.static(CLIENT_DIST, { index: false }));
 app.use(express.static('public', { index: false })); // favicon, plantilla de Excel
+
+// Conector MCP de Claude + su OAuth (/mcp, /oauth/*, /.well-known/*): con Bearer,
+// sin cookies ni sesión, y con sus propios parsers (el token de OAuth llega como formulario).
+app.use('/', require('./src/routes/mcp'));
 
 // Solo JSON: el frontend nunca manda formularios clásicos (y aceptarlos facilita CSRF).
 app.use(express.json({ limit: '1mb' }));

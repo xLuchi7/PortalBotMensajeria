@@ -60,7 +60,7 @@ const ok = (n, c, x = '') => { console.log(`${c ? 'OK  ' : 'FAIL'} ${n}${c ? '' 
   ok('recargar mantiene cliente', ruta() === '/chats' && (await texto()).includes('Cliente de Prueba'));
 
   // Selector: cambiar a Luma Uruguay
-  await page.click('.selector-cliente > button');
+  await page.$eval('.selector-cliente > button', b => b.click()); // el menú contraído lo tapa
   await page.waitForSelector('.selector-cliente-lista button', { timeout: 3000 });
   await page.type('.selector-cliente-menu input', 'luma');
   await page.screenshot({ path: 'shots/04-selector.png' });
@@ -79,7 +79,8 @@ const ok = (n, c, x = '') => { console.log(`${c ? 'OK  ' : 'FAIL'} ${n}${c ? '' 
   await ir('/clientes/1/editar');
   ok('/clientes/1/editar → /admin/clientes/1/editar', ruta() === '/admin/clientes/1/editar', ruta());
   await ir('/usuarios');
-  ok('/usuarios → /admin/usuarios', ruta() === '/admin/usuarios', ruta());
+  // /usuarios es la pantalla de usuarios y perfiles del negocio elegido (el ABM global sigue en /admin/usuarios).
+  ok('/usuarios → usuarios del negocio', ruta() === '/usuarios' && (await texto()).includes('Perfiles'), ruta());
 
   // Alta con invitación
   await ir('/admin/clientes/nuevo');

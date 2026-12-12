@@ -1,4 +1,5 @@
 const usuarios = require('../services/usuarioService');
+const permisos = require('../services/permisoService');
 
 // Las rutas de /api responden JSON (el frontend en React decide adónde ir); las
 // demás (el flujo de Shopify, que navega el navegador) redirigen como siempre.
@@ -32,26 +33,44 @@ function invalidar(usuarioId) {
   else cache.delete(usuarioId);
 }
 
-async function requireAuth(req, res, next) {
+// Pone al día req.session.usuario con la base. false = la sesión ya no vale
+// (usuario borrado o inactivo, Cliente inactivo o contraseña cambiada).
+async function sincronizarSesion(req) {
   const usuario = req.session.usuario;
-  if (!usuario) return sinSesion(req, res);
+  const estado = await estadoActual(usuario.id);
+  if (!estado || !estado.activo || estado.passwordCambiadaEn !== (req.session.passwordMarca ?? null)) {
+    console.warn(`[auth] Sesión cortada para ${usuario.email}: ${!estado ? 'usuario borrado' : !estado.activo ? 'usuario o Cliente inactivo' : 'cambió la contraseña'}`);
+    return false;
+  }
+  // Rol, Cliente, email o perfil (y sus permisos) cambiados: la sesión se pone al día.
+  const nuevo = usuarios.datosDeSesion(estado);
+  const cambio = ['rol', 'clienteId', 'email', 'razonSocial', 'perfilId', 'perfilNombre'].some(k => (nuevo[k] ?? null) !== (usuario[k] ?? null))
+    || JSON.stringify(nuevo.permisos ?? null) !== JSON.stringify(usuario.permisos ?? null);
+  if (cambio) req.session.usuario = { ...usuario, ...nuevo };
+  return true;
+}
 
-  let estado;
+async function requireAuth(req, res, next) {
+  if (!req.session.usuario) return sinSesion(req, res);
+  let vale;
   try {
-    estado = await estadoActual(usuario.id);
+    vale = await sincronizarSesion(req);
   } catch (err) {
     return next(err);
   }
-
-  if (!estado || !estado.activo || estado.passwordCambiadaEn !== (req.session.passwordMarca ?? null)) {
-    console.warn(`[auth] Sesión cortada para ${usuario.email}: ${!estado ? 'usuario borrado' : !estado.activo ? 'usuario o Cliente inactivo' : 'cambió la contraseña'}`);
-    return req.session.destroy(() => sinSesion(req, res));
-  }
-
-  if (estado.rol !== usuario.rol || estado.clienteId !== usuario.clienteId || estado.email !== usuario.email || estado.razonSocial !== usuario.razonSocial) {
-    req.session.usuario = { ...usuario, rol: estado.rol, clienteId: estado.clienteId, email: estado.email, razonSocial: estado.razonSocial };
-  }
+  if (!vale) return req.session.destroy(() => sinSesion(req, res));
   next();
+}
+
+// Permisos del perfil para /api/clientes/:clienteId/... (montado con
+// router.use('/clientes/:clienteId', ...) después de requireAuth: req.path es lo
+// que sigue al id). El admin y los usuarios sin perfil tienen acceso total.
+function exigirPermiso(req, res, next) {
+  const usuario = req.session.usuario;
+  if (!usuario || usuario.rol === 'admin' || usuario.permisos == null) return next();
+  const ruta = req.path === '/' ? '' : req.path.replace(/\/+$/, '');
+  if (permisos.permitido(usuario.permisos, req.method, ruta)) return next();
+  return res.status(403).json({ ok: false, tipo: 'warning', sinPermiso: true, mensaje: 'Tu Perfil No Tiene Permiso Para Esto' });
 }
 
 function requireAdmin(req, res, next) {
@@ -77,4 +96,4 @@ function resolveClienteAccess(req, res, next) {
   next();
 }
 
-module.exports = { requireAuth, requireAdmin, resolveClienteAccess, invalidar };
+module.exports = { sincronizarSesion, requireAuth, requireAdmin, resolveClienteAccess, exigirPermiso, invalidar, estadoActual };

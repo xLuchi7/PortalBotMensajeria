@@ -11,6 +11,13 @@ export class ApiError extends Error {
   }
 }
 
+// Varios 403 juntos (una pantalla pide varias cosas) → una sola vuelta a pedir la sesión.
+let sinPermisoReloj = null;
+function avisarSinPermiso() {
+  clearTimeout(sinPermisoReloj);
+  sinPermisoReloj = setTimeout(() => window.dispatchEvent(new Event('portal:sin-permiso')), 300);
+}
+
 export async function api(path, { method = 'GET', body, signal } = {}) {
   // X-Requested-With: el servidor lo exige en todo lo que no sea GET. Otro sitio no
   // puede mandarlo sin permiso CORS, así que corta los pedidos falsificados (CSRF).
@@ -35,6 +42,8 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   if (signal?.aborted) throw new DOMException('Pedido cancelado', 'AbortError');
   // Sesión vencida: AuthProvider escucha esto y manda al login.
   if (res.status === 401 && path !== '/login') window.dispatchEvent(new Event('portal:sesion-vencida'));
+  // Sin permiso del perfil: AuthProvider vuelve a pedir la sesión (quizás le cambiaron el perfil).
+  if (res.status === 403 && data?.sinPermiso) avisarSinPermiso();
   if (!res.ok || (data && data.ok === false)) {
     throw new ApiError((data && data.mensaje) || 'Ocurrió Un Error, Probá De Nuevo', res.status, data);
   }

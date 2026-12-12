@@ -12,6 +12,7 @@ import { EventosContext, TIPOS_EVENTO, useEnVivo, useFuenteEventos } from '../li
 import { AvisosProvider, useAvisos } from './Avisos.jsx';
 import Tooltips from './Tooltips.jsx';
 import { useEscalaPantalla } from '../lib/escala.js';
+import { moduloDePantalla, nivelDe, puedeVerPantalla, primeraPantalla, VER, TOTAL } from '../lib/permisos.js';
 
 // Un solo menú para admin y cliente: el admin lo ve con el Cliente que eligió
 // (selector arriba del menú), el cliente siempre con el suyo. Las rutas no
@@ -35,6 +36,8 @@ const GRUPOS = [
     // "Ver detalle" del reporte y, estando en ellas, el ítem Ventas queda encendido.
     { ruta: 'ventas', label: 'Ventas', icono: 'trendingUp', subrutas: ['ventas-bot', 'pedidos-shopify', 'tiendas', 'envios', 'carritos-abandonados'],
       claves: 'reporte resumen bot links compra pedidos shopify ordenes tiendanube mercado libre ml envios seguimiento carritos abandonados recuperar' },
+    { ruta: 'facturas', label: 'Facturas', icono: 'receipt', subrutas: ['facturas/configuracion'],
+      claves: 'facturar factura electronica arca afip cae comprobantes nota de credito anular masivo' },
     { ruta: 'articulos', label: 'Artículos', icono: 'package', claves: 'productos catalogo stock precios' },
   ] },
   { titulo: 'Publicidad', icono: 'difusion', items: [
@@ -49,9 +52,26 @@ const GRUPOS = [
     { ruta: 'plantillas', label: 'Plantillas', icono: 'fileText', claves: 'whatsapp mensajes meta aprobacion' },
     { ruta: 'campanias', label: 'Campañas', icono: 'megaphone', claves: 'envio masivo difusion marketing' },
     { ruta: 'formularios', label: 'Formularios', icono: 'list', claves: 'flows whatsapp encuesta datos' },
+    { ruta: 'saldo', label: 'Saldo de IA', icono: 'wallet', claves: 'tokens creditos recargar recarga consumo mercado pago claude asistente plata' },
+    { ruta: 'usuarios', label: 'Usuarios', icono: 'users', claves: 'equipo perfiles permisos roles vendedor asistente accesos invitar' },
   ] },
 ];
 const ITEMS = GRUPOS.flatMap(g => g.items);
+
+// Pie de todas las pantallas: la firma de Ryu Hub (dragón + 竜) y el año.
+function PieRyu() {
+  return (
+    <footer className="pie-ryu">
+      <span className="pie-ryu-marca">
+        <img src="/brand/ryu-dragon-medio.svg" alt="" width="18" height="18" />
+        <span>Powered by <b>Ryu</b><i>Hub</i></span>
+        <span className="pie-ryu-kanji" lang="ja" aria-hidden="true">竜</span>
+      </span>
+      <span className="pie-ryu-sep" aria-hidden="true">·</span>
+      <span>© {new Date().getFullYear()} Ryu Hub</span>
+    </footer>
+  );
+}
 // Un ítem queda encendido también en sus `subrutas` (las pantallas de detalle que abre).
 const enSubruta = (i, pathname) => (i.subrutas || []).some(r => pathname === `/${r}` || pathname.startsWith(`/${r}/`));
 const claseNav = (i, pathname) => ({ isActive }) => (isActive || enSubruta(i, pathname) ? 'active' : undefined);
@@ -105,6 +125,25 @@ function useContadores(clienteId, pathname, fuente) {
 
 // Revisión humana: cuando aparece un chat nuevo en revisión avisa con un toast
 // (el título de la pestaña no lo muestra: los pendientes están en la barra de arriba).
+// Saldo de IA para la pastilla de la barra (docs/FUNCIONES.md › Saldo de IA). Cada
+// respuesta del bot lo baja: se vuelve a pedir con los avisos de mensaje (agrupados
+// cada 5 s) y al acreditarse una recarga.
+function useSaldo(clienteId, fuente) {
+  const [saldo, setSaldo] = useState(null);
+  const actual = useRef(clienteId);
+  actual.current = clienteId;
+  const pedir = useCallback(async () => {
+    if (!clienteId) return;
+    try {
+      const s = await api(`/clientes/${clienteId}/saldo`);
+      if (actual.current === clienteId) setSaldo(s);
+    } catch { /* sin red o sin las tablas todavía: no se muestra */ }
+  }, [clienteId]);
+  useEffect(() => { setSaldo(null); pedir(); }, [pedir]);
+  useEnVivo(['mensaje', 'saldo'], pedir, { fuente, esperaMs: 5000 });
+  return saldo;
+}
+
 function useAvisoRevision(contadores) {
   const toast = useToast();
   const anterior = useRef(null);
@@ -268,7 +307,7 @@ function GrupoMenu({ titulo, icono, items, grupos, actual = false, numero = () =
 }
 
 export default function Layout() {
-  const { usuario, logout, clienteId } = useAuth();
+  const { usuario, logout, clienteId, permisos, refrescarSesion } = useAuth();
   const location = useLocation();
   const esAdmin = usuario.rol === 'admin';
   useEscalaPantalla();
@@ -293,9 +332,13 @@ export default function Layout() {
   useEffect(() => { window.scrollTo(0, 0); setMasAbierto(false); }, [location.pathname]);
 
   const fuenteEventos = useFuenteEventos(clienteId);
+  // Cambiaron perfiles o usuarios del negocio: el menú y los permisos se ponen al día.
+  useEffect(() => fuenteEventos?.suscribir(e => { if (e.tipo === 'permisos') refrescarSesion(); }), [fuenteEventos, refrescarSesion]);
   const contadores = useContadores(clienteId, location.pathname, fuenteEventos);
-  useAvisoRevision(contadores);
+  // El toast de "pidió hablar con una persona" solo a quien ve Atención Humana.
+  useAvisoRevision(puedeVerPantalla(permisos, 'atencion-humana') ? contadores : null);
   const asistente = useAsistente(cliente, setCliente, clienteId);
+  const saldo = useSaldo(clienteId, fuenteEventos);
   // Los chats que piden una persona ya están en la campanita como Atención Humana.
   const { avisos, contexto: avisosContexto } = useAvisos(clienteId, location.pathname);
 
@@ -311,10 +354,16 @@ export default function Layout() {
   const nombreNegocio = cliente?.razonSocial || (esAdmin ? null : usuario.razonSocial);
   // Logo del negocio (Configuración): solo cuando ya se sabe que es el de este Cliente.
   const logo = cliente?.id === clienteId ? urlLogo(clienteId, cliente.logoVersion) : null;
+  // Solo las secciones que el perfil del usuario puede ver (lib/permisos.js).
+  const visible = i => puedeVerPantalla(permisos, i.ruta);
+  const gruposVisibles = GRUPOS.map(g => ({ ...g, items: g.items.filter(visible) })).filter(g => g.items.length);
   const itemsDe = g => g.items.map(i => ({ ...i, clave: i.ruta, to: `${base}/${i.ruta}`, end: i.ruta === 'meta-ads' }));
+  // Pantalla de solo lectura: el perfil la puede ver pero no cambiar.
+  const moduloActual = clienteId ? moduloDePantalla(location.pathname) : null;
+  const soloLectura = Boolean(moduloActual && moduloActual !== TOTAL && nivelDe(permisos, moduloActual) === VER);
   // Lo que encuentra el buscador de arriba (además de chats y artículos).
   const secciones = [
-    ...(clienteId ? GRUPOS.flatMap(g => g.items.map(i => ({ ...i, to: `${base}/${i.ruta}`, grupo: g.titulo || 'Principal' }))) : []),
+    ...(clienteId ? gruposVisibles.flatMap(g => g.items.map(i => ({ ...i, to: `${base}/${i.ruta}`, grupo: g.titulo || 'Principal' }))) : []),
     ...(esAdmin ? ADMIN.map(i => ({ ...i, grupo: 'Administración' })) : []),
   ];
 
@@ -334,14 +383,14 @@ export default function Layout() {
           {/* El negocio que se está viendo (el estado del asistente va en la barra de arriba). */}
           {clienteId && (
             <div className="sidebar-negocio">
-              <Link to={`${base}/configuracion-ia`} className="sidebar-negocio-link"
+              <Link to={visible({ ruta: 'configuracion-ia' }) ? `${base}/configuracion-ia` : primeraPantalla(permisos)} className="sidebar-negocio-link"
                     aria-label={`${nombreNegocio || 'Tu negocio'} · Ver Configuración IA`}>
                 <span className={`sidebar-negocio-avatar ${logo ? 'con-logo' : ''}`}>
                   {logo ? <img src={logo} alt="" /> : nombreNegocio ? iniciales(nombreNegocio) : '…'}
                 </span>
                 <span className="sidebar-negocio-texto">
                   <strong>{nombreNegocio || 'Cargando…'}</strong>
-                  <small>{esAdmin ? 'Negocio que estás viendo' : 'Ver Mi Negocio'}</small>
+                  <small>{esAdmin ? 'Negocio que estás viendo' : usuario.perfilNombre || 'Ver Mi Negocio'}</small>
                 </span>
               </Link>
               {esAdmin && <SelectorCliente clienteId={clienteId} />}
@@ -360,7 +409,7 @@ export default function Layout() {
           {/* Orden: Dashboard (el grupo sin título) arriba de todo, después Administración
               (solo Ryu) y los grupos del negocio. Sin negocio elegido, Administración es
               lo único que hay, así que no se pliega. */}
-          {clienteId && GRUPOS.filter(g => !g.titulo).map(g => (
+          {clienteId && gruposVisibles.filter(g => !g.titulo).map(g => (
             <GrupoMenu key="principal" titulo={null} grupos={grupos} numero={numero} items={itemsDe(g)} fila={1} />
           ))}
 
@@ -369,7 +418,7 @@ export default function Layout() {
                        items={ADMIN.map(i => ({ ...i, clave: i.to }))} fila={2} />
           )}
 
-          {clienteId && GRUPOS.filter(g => g.titulo).map((g, idx) => (
+          {clienteId && gruposVisibles.filter(g => g.titulo).map((g, idx) => (
             <GrupoMenu key={g.titulo} titulo={g.titulo} icono={g.icono} actual={grupoActual === g.titulo} grupos={grupos} numero={numero} items={itemsDe(g)}
                        fila={(esAdmin ? 3 : 2) + idx} />
           ))}
@@ -387,18 +436,24 @@ export default function Layout() {
 
         <div className="app-columna">
           <BarraSuperior secciones={secciones} clienteId={clienteId} base={base} cliente={cliente} nombreNegocio={nombreNegocio}
-                         asistente={asistente} contadores={contadores} avisos={avisos} usuario={usuario} esAdmin={esAdmin}
-                         logout={logout} pathname={location.pathname} />
+                         asistente={asistente} saldo={saldo} contadores={contadores} avisos={avisos} usuario={usuario} esAdmin={esAdmin}
+                         logout={logout} pathname={location.pathname} fuente={fuenteEventos} />
           {/* Con key: al cambiar de página o de Cliente (admin) la pantalla arranca de cero. */}
           <main className="main" key={`${location.pathname}|${clienteId ?? ''}`}>
+            {soloLectura && (
+              <div className="chip-solo-lectura" data-ayuda="Tu perfil puede ver esta sección pero no cambiar nada. Si necesitás más, pedíselo a quien administra los usuarios.">
+                <Icon name="eye" /> Solo lectura
+              </div>
+            )}
             <EventosContext.Provider value={fuenteEventos}><AvisosProvider value={avisosContexto}><Outlet /></AvisosProvider></EventosContext.Provider>
           </main>
+          <PieRyu />
         </div>
 
         <Tooltips />
 
         {clienteId && (
-          <BarraCelular base={base} numero={numero} pathname={location.pathname}
+          <BarraCelular base={base} numero={numero} pathname={location.pathname} visible={visible}
                         masAbierto={masAbierto} setMasAbierto={setMasAbierto} esAdmin={esAdmin} logout={logout} />
         )}
       </div>
@@ -479,8 +534,9 @@ function SelectorCliente({ clienteId }) {
 
 // ── Celular: barra inferior y hoja "Más" ────────────────────────────────────
 
-function BarraCelular({ base, numero, pathname, masAbierto, setMasAbierto, esAdmin, logout }) {
-  const resto = ITEMS.filter(i => !TABBAR.includes(i.ruta));
+function BarraCelular({ base, numero, pathname, visible, masAbierto, setMasAbierto, esAdmin, logout }) {
+  const tabbar = TABBAR.filter(ruta => visible({ ruta }));
+  const resto = ITEMS.filter(i => !tabbar.includes(i.ruta) && visible(i));
   const masActivo = resto.some(i => pathname.startsWith(`${base}/${i.ruta}`));
   const alertaMas = resto.some(i => numero(i) > 0);
 
@@ -494,7 +550,7 @@ function BarraCelular({ base, numero, pathname, masAbierto, setMasAbierto, esAdm
   return (
     <>
       <nav className="tabbar" aria-label="Menú principal">
-        {TABBAR.map(ruta => {
+        {tabbar.map(ruta => {
           const i = ITEMS.find(x => x.ruta === ruta);
           return (
             <NavLink key={ruta} to={`${base}/${ruta}`} className={claseNav(i, pathname)}>

@@ -235,4 +235,10 @@ async function contadores(clienteId) {
   return { ...r.recordsets[0][0], revisionChats: r.recordsets[1] };
 }
 
-module.exports = { resumen, contadores, PERIODOS };
+// Alertas importantes de la barra de arriba (fechas en UTC: Chats/Escalamientos).
+async function alertas(clienteId) {
+  const r = await ejecutar('dbo.usp_Portal_AlertasImportantes', { clienteId: [sql.Int, clienteId] });
+  return { chats: r.recordsets[0] || [], reclamos: r.recordsets[1] || [], totales: r.recordsets[2]?.[0] || {} };
+}
+
+module.exports = { resumen, contadores, alertas, PERIODOS };

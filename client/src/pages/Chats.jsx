@@ -12,7 +12,7 @@ import { CargaFlotante, CargaRyu, PageHead, tituloPagina, useTitulo } from '../c
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useCliente } from '../components/Layout.jsx';
-import { useAuth, useClienteId } from '../lib/auth.jsx';
+import { useAuth, useClienteId, usePermiso } from '../lib/auth.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
 import { zoom } from '../lib/escala.js';
@@ -677,7 +677,12 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
   const [ensenar, setEnsenar] = useState(null);
   const [soltado, setSoltado] = useState(null); // archivo que se arrastró a la conversación
   const base = `/clientes/${clienteId}/chats/${encodeURIComponent(chat.userId)}`;
-  const puedeEnviar = envioHabilitado && chat.ventanaAbierta && adjuntosHabilitados;
+  // Responder, pausar el bot y cambiar estados: editar en Chats o en Reclamos (perfil).
+  const permisoChats = usePermiso('chats');
+  const permisoReclamos = usePermiso('reclamos');
+  const puedeResponder = permisoChats.editar || permisoReclamos.editar;
+  const puedeEnsenar = usePermiso('ia').editar;
+  const puedeEnviar = puedeResponder && envioHabilitado && chat.ventanaAbierta && adjuntosHabilitados;
 
   const cambiarBot = async (activo) => {
     setGuardandoBot(true);
@@ -727,7 +732,7 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
               <span title="Nombre de su perfil de WhatsApp">“{chat.nombrePerfil}”</span>
             )}
             <span>{chat.cantidad} {plural(chat.cantidad, 'mensaje')}</span>
-            <span className="conv-estado"><EstadoChat base={base} chat={chat} setChat={setChat} onCambio={onCambio} /></span>
+            <span className="conv-estado"><EstadoChat base={base} chat={chat} setChat={setChat} onCambio={onCambio} soloVer={!puedeResponder} /></span>
           </span>
         </div>
         <BotSwitch
@@ -738,6 +743,7 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
           titulo={{ on: 'Bot respondiendo', off: 'Bot pausado' }}
           texto={{ on: 'Contesta automáticamente', off: 'Respondés vos' }}
           ayuda={ayudaBot}
+          bloqueado={!puedeResponder}
         />
       </header>
 
@@ -751,7 +757,7 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
                 <strong>El bot está apagado en general</strong>
                 <span>No responde en ningún chat, tampoco en este.</span>
               </div>
-              <Link to="/configuracion-ia" className="btn btn-sm btn-outline">Encenderlo</Link>
+              {puedeEnsenar && <Link to="/configuracion-ia" className="btn btn-sm btn-outline">Encenderlo</Link>}
             </div>
           )}
           {chat.revisionHumana && (
@@ -765,7 +771,7 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
                 </span>
                 <small>El bot le dijo que espere y quedó pausado. Respondele vos y, cuando termines, elegí cómo sigue.</small>
               </div>
-              <div className="conv-nota-acciones">
+              {puedeResponder && <div className="conv-nota-acciones">
                 {!chat.botActivo && (
                   <button type="button" className="btn btn-sm btn-primary" onClick={() => cambiarBot(true)} disabled={guardandoBot}
                           title="Lo da por atendido y el bot vuelve a contestar en este chat">
@@ -776,7 +782,7 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
                         title="Lo da por atendido y el bot sigue pausado: seguís respondiendo vos">
                   <Icon name="user" /> Atendido, sigo yo
                 </button>
-              </div>
+              </div>}
             </div>
           )}
           {reclamos?.length > 0 && <ReclamosDelChat clienteId={clienteId} reclamos={reclamos} onCambio={onReclamo} />}
@@ -790,7 +796,7 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
                   {(humano.atendidaPor || humano.atendidaEn) && <> · Lo atendió {humano.atendidaPor || 'tu equipo'}{humano.atendidaEn && ` el ${humano.atendidaEn.slice(0, 17)}`}</>}
                 </span>
               </div>
-              <button type="button" className="btn btn-sm btn-outline" onClick={volverAPendiente}><Icon name="refresh" /> Volver a pendiente</button>
+              {puedeResponder && <button type="button" className="btn btn-sm btn-outline" onClick={volverAPendiente}><Icon name="refresh" /> Volver a pendiente</button>}
             </div>
           )}
         </div>
@@ -798,10 +804,12 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
 
       <Hilo mensajes={chat.mensajes} miEmail={usuario.email} clienteId={clienteId}
             onSoltar={puedeEnviar ? setSoltado : null}
-            onEnsenar={(pregunta, respuesta) => setEnsenar({ pregunta, respuesta, origenUserId: chat.userId })} />
+            onEnsenar={puedeEnsenar ? (pregunta, respuesta) => setEnsenar({ pregunta, respuesta, origenUserId: chat.userId }) : null} />
       <AprendizajeForm clienteId={clienteId} inicial={ensenar} onClose={() => setEnsenar(null)} />
 
-      {!envioHabilitado ? (
+      {!puedeResponder ? (
+        <div className="conv-composer-off"><Icon name="eye" /> Tu perfil puede leer esta conversación, pero no responder.</div>
+      ) : !envioHabilitado ? (
         <div className="conv-composer-off"><Icon name="lock" /> {usuario.rol === 'admin'
           ? 'Para responder desde acá falta configurar BOT_URL y BOT_API_TOKEN en el portal.'
           : 'Responder desde el portal todavía no está activado para tu cuenta. Escribinos y lo dejamos andando.'}</div>

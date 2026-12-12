@@ -2,14 +2,19 @@
 // mismo que hacía la página EJS equivalente; en vez de redirect + toast,
 // responde { ok, tipo, mensaje } y el frontend muestra el toast.
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const express = require('express');
 const multer = require('multer');
 const config = require('../config');
-const { requireAuth, requireAdmin, resolveClienteAccess } = require('../middleware/requireAuth');
+const { requireAuth, requireAdmin, resolveClienteAccess, exigirPermiso, sincronizarSesion } = require('../middleware/requireAuth');
+const permisos = require('../services/permisoService');
+const equipo = require('../services/equipoService');
+const mcpOAuth = require('../services/mcpOAuthService');
 const usuarios = require('../services/usuarioService');
 const invitaciones = require('../services/invitacionService');
 const chats = require('../services/chatService');
 const bot = require('../services/botService');
+const blob = require('../services/blobService');
 const escalamientos = require('../services/escalamientoService');
 const pedidos = require('../services/pedidoService');
 const clientes = require('../services/clienteService');
@@ -44,6 +49,9 @@ const tiendanube = require('../services/tiendanubeService');
 const mercadoLibre = require('../services/mercadoLibreService');
 const tiendasSync = require('../services/tiendasSyncService');
 const campanias = require('../services/campaniaService');
+const saldo = require('../services/saldoService');
+const facturacion = require('../services/facturacionService');
+const { rangoDe } = require('../services/rangoFechas');
 const imagenes = require('../services/imagenService');
 const oauthState = require('../services/oauthStateService');
 const { descifrar } = require('../services/cryptoService');
@@ -199,6 +207,11 @@ const esDuplicado = err => err && (err.number === 2627 || err.number === 2601);
 // Lo primero que pide el frontend: quién está logueado y el toast pendiente
 // (los que deja el flujo de Shopify antes de volver al portal).
 router.get('/sesion', h(async (req, res) => {
+  // Al día con la base: el front la pide de nuevo cuando le cambian el perfil.
+  if (req.session.usuario && !(await sincronizarSesion(req))) {
+    await new Promise(r => req.session.destroy(r));
+    return res.set('Cache-Control', 'no-store').json({ usuario: null, clienteActivo: null, flash: null, shopifyPendiente: false });
+  }
   const flash = req.session.flash || null;
   delete req.session.flash;
   res.set('Cache-Control', 'no-store');
@@ -222,15 +235,25 @@ async function fotoDe(usuarioId) {
   }
 }
 
+// Datos de la sesión con el perfil y sus permisos (los mismos que mira requireAuth).
+async function conPerfil(usuario) {
+  const estado = await usuarios.estadoSesion(usuario.id);
+  if (estado) return usuarios.datosDeSesion(estado);
+  const { passwordCambiadaEn, tipo, ...datos } = usuario;
+  return datos;
+}
+
 // Fuerza bruta: se cuentan los intentos fallidos por IP y por email (15 min).
 const fallosPorIp = crearLimite({ max: 10, ventanaMs: 15 * 60 * 1000 });
 const fallosPorEmail = crearLimite({ max: 5, ventanaMs: 15 * 60 * 1000 });
 
 router.post('/login', h(async (req, res) => {
   const body = req.body ?? {};
-  const email = texto(body.email, 200).trim().toLowerCase();
+  // Se entra con el nombre de usuario; el email sigue andando (usuarios viejos, sin usuario).
+  // La clave de los límites es lo tipeado (en el log solo va si es un email: puede ser la contraseña).
+  const email = texto(body.usuario ?? body.email, 200).trim().toLowerCase();
   const password = texto(body.password, 200);
-  if (!email || !password) return falla(res, 400, 'Completá Email Y Contraseña');
+  if (!email || !password) return falla(res, 400, 'Completá Usuario Y Contraseña');
 
   const claveIp = req.ip || 'sin-ip';
   if (fallosPorIp.bloqueado(claveIp) || fallosPorEmail.bloqueado(email)) {
@@ -246,14 +269,15 @@ router.post('/login', h(async (req, res) => {
       fallosPorEmail.sumar(email);
       // A veces se tipea la contraseña en el campo del email: solo se loguea si parece un email.
       logs.warn('login_fallido', { usuario: ES_EMAIL.test(email) ? email : '(no es un email)', detalle: { ip: req.ip } });
-      return falla(res, 401, 'Email o contraseña incorrectos.');
+      return falla(res, 401, 'Usuario o contraseña incorrectos.');
     }
     fallosPorEmail.limpiar(email);
     logs.info('login', { usuario: usuario.email, clienteId: usuario.clienteId ?? null, detalle: { rol: usuario.rol, ip: req.ip } });
     // Sesión nueva al loguearse (evita fijación de sesión); se conserva la
     // tienda de Shopify pendiente si vino desde el link de instalación.
     const shopifyPendiente = req.session.shopifyPendiente;
-    const { passwordCambiadaEn, ...datosUsuario } = usuario;
+    const { passwordCambiadaEn } = usuario;
+    const datosUsuario = await conPerfil(usuario);
     const foto = await fotoDe(usuario.id);
     req.session.regenerate(err => {
       if (err) return falla(res, 500, 'Ocurrió un error, probá de nuevo.');
@@ -334,7 +358,8 @@ router.post('/publico/invitacion/:token', h(async (req, res) => {
   const usuario = await invitaciones.consumir(String(req.params.token || ''), password);
   if (!usuario) return falla(res, 404, LINK_INVALIDO);
 
-  const { passwordCambiadaEn, tipo, ...datosUsuario } = usuario;
+  const { passwordCambiadaEn, tipo } = usuario;
+  const datosUsuario = await conPerfil(usuario);
   logs.info(tipo === 'reset' ? 'password_recuperada' : 'cuenta_activada', { usuario: usuario.email, clienteId: usuario.clienteId ?? null, detalle: { ip: req.ip } });
   // La contraseña cambió: las otras sesiones de ese usuario se cortan ya.
   invalidarSesiones(usuario.id);
@@ -388,6 +413,9 @@ router.get('/publico/seguimiento/:token', h(async (req, res) => {
 
 // De acá para abajo todo requiere login.
 router.use(requireAuth);
+
+// Perfiles: cada endpoint de un Cliente pide un permiso (permisoService.REGLAS).
+router.use('/clientes/:clienteId', exigirPermiso);
 
 // Cambios hechos desde el portal: se avisan a las otras pestañas y usuarios del
 // mismo Cliente (lo que escribe el bot lo avisa el bot).
@@ -457,6 +485,18 @@ router.post('/clientes', requireAdmin, h(async (req, res) => {
   if (!ES_EMAIL.test(datos.email)) return falla(res, 400, 'Revisá El Email');
   if (!(await clientes.zonaHorariaValida(datos.zonaHoraria))) return falla(res, 400, 'Zona Horaria Inválida');
 
+  // Usuario administrador del Cliente: con usuario + contraseña entra ya (sin mail);
+  // sin contraseña, le llega la invitación al email del dueño como antes.
+  const admin = {
+    usuario: usuarios.normalizarUsuario(texto(req.body?.usuario, 40)),
+    nombre: texto(req.body?.nombre, 100).trim().replace(/\s+/g, ' '),
+    password: texto(req.body?.password, 200),
+  };
+  if (admin.usuario && !usuarios.USUARIO_RE.test(admin.usuario)) return falla(res, 400, 'El Usuario Va De 3 A 40 Letras, Números, Punto O Guion, Sin Espacios');
+  if (admin.password && !admin.usuario) return falla(res, 400, 'Poné El Usuario Con El Que Va A Entrar');
+  if (admin.password && admin.password.length < usuarios.PASSWORD_MIN) return falla(res, 400, `La Contraseña Tiene Que Tener Al Menos ${usuarios.PASSWORD_MIN} Caracteres`);
+  const limiteUsuarios = Math.min(50, Math.max(1, parseInt(req.body?.limiteUsuarios, 10) || 3));
+
   // Con teléfono: buscamos su WABA entre las compartidas con el Tech Provider y la
   // suscribimos — si falla no creamos el Cliente, porque sin la suscripción el bot
   // nunca recibiría sus mensajes (ver historial con Luma Uruguay).
@@ -471,10 +511,16 @@ router.post('/clientes', requireAdmin, h(async (req, res) => {
 
   let alta;
   try {
-    alta = await clientes.altaCliente({ ...datos, wabaId });
+    const passwordHash = admin.password ? await bcrypt.hash(admin.password, usuarios.COSTO_BCRYPT) : null;
+    alta = await clientes.altaCliente({ ...datos, wabaId }, admin.usuario || limiteUsuarios !== 3 ? { usuario: admin.usuario, nombre: admin.nombre, passwordHash } : null, limiteUsuarios);
   } catch (err) {
-    if (esDuplicado(err)) return falla(res, 409, mensajeDuplicado(err));
+    if (esDuplicado(err)) return falla(res, 409, /UX_Usuarios_usuario/.test(err.message) ? 'Ese Nombre De Usuario Ya Está Tomado: Probá Otro' : mensajeDuplicado(err));
     throw err;
+  }
+
+  if (admin.password) {
+    logs.info('cliente_alta', { clienteId: alta.clienteId, detalle: { email: datos.email, usuario: admin.usuario, limiteUsuarios, conPassword: true } });
+    return ok(res, `Cliente Creado: Ya Puede Entrar Con El Usuario ${admin.usuario}`, { clienteId: alta.clienteId, usuario: admin.usuario });
   }
 
   const invitacion = await invitaciones.invitar({
@@ -487,6 +533,21 @@ router.post('/clientes', requireAdmin, h(async (req, res) => {
   (invitacion.enviado ? ok : aviso)(res,
     invitacion.enviado ? 'Cliente Creado: Le Mandamos La Invitación Por Mail' : 'Cliente Creado, Pero No Pudimos Mandar El Mail: Copiá El Link',
     { clienteId: alta.clienteId, invitacion });
+}));
+
+// Tope de usuarios del Cliente (por defecto 3): solo el admin de Ryu lo cambia.
+router.put('/clientes/:clienteId/limite-usuarios', requireAdmin, resolveClienteAccess, h(async (req, res) => {
+  const limite = parseInt(req.body?.limite, 10);
+  if (!Number.isInteger(limite) || limite < 1 || limite > 50) return falla(res, 400, 'El Tope Va De 1 A 50 Usuarios');
+  try {
+    await clientes.setLimiteUsuarios(req.clienteId, limite);
+  } catch (err) {
+    if (/Could not find stored procedure/i.test(err.message || '')) return falla(res, 503, 'Falta Correr El SQL De Usuarios');
+    throw err;
+  }
+  logs.info('cliente_limite_usuarios', { clienteId: req.clienteId, detalle: { limite } });
+  eventos.emitir(req.clienteId, 'permisos');
+  ok(res, `Tope Guardado: ${limite} ${limite === 1 ? 'Usuario' : 'Usuarios'}`);
 }));
 
 // Manda (o vuelve a mandar) el link al dueño: si nunca activó su cuenta, el de
@@ -568,6 +629,20 @@ router.get('/perfil/foto', conSqlImagenes(async (req, res) => {
 router.post('/perfil/foto', subirImagen, conSqlImagenes(async (req, res) => {
   const fotoVersion = await imagenes.guardarFoto(req.session.usuario.id, req.file.buffer);
   ok(res, 'Foto Actualizada', { fotoVersion });
+}));
+
+// El nombre visible de cada uno (barra de arriba, lista de Usuarios).
+router.put('/perfil/nombre', h(async (req, res) => {
+  const nombre = texto(req.body?.nombre, 100).trim().replace(/\s+/g, ' ');
+  if (!nombre) return falla(res, 400, 'Poné Tu Nombre');
+  try {
+    await usuarios.cambiarNombre(req.session.usuario.id, nombre);
+  } catch (err) {
+    if (/Could not find stored procedure/i.test(err.message || '')) return falla(res, 503, 'Falta Correr El SQL De Usuarios');
+    throw err;
+  }
+  req.session.usuario = { ...req.session.usuario, nombre };
+  ok(res, 'Nombre Guardado', { nombre });
 }));
 
 router.delete('/perfil/foto', conSqlImagenes(async (req, res) => {
@@ -744,6 +819,350 @@ router.delete('/usuarios/:id', requireAdmin, h(async (req, res) => {
   invalidarSesiones(id);
   eventos.cerrarUsuario(id);
   ok(res, 'Usuario Borrado');
+}));
+
+// ── Equipo: usuarios y perfiles de cada Cliente ─────────────────────────────
+// Lo administra el propio negocio (permiso "usuarios"). Reglas: nadie da ni toca
+// más permisos que los suyos (permisos.cubre), nadie cambia su propio acceso, y
+// siempre queda al menos un usuario activo con acceso total (lo cuida el SQL).
+
+const SIN_SQL_EQUIPO = 'Falta Correr El SQL De Usuarios Y Perfiles';
+const conSqlEquipo = fn => h(async (req, res, next) => {
+  try {
+    await fn(req, res, next);
+  } catch (err) {
+    if (/Could not find stored procedure|Invalid column name 'perfilId'|Invalid object name 'dbo.Perfiles'/i.test(err.message || '')) return falla(res, 503, SIN_SQL_EQUIPO);
+    throw err;
+  }
+});
+
+const misPermisos = req => (req.session.usuario.rol === 'admin' ? null : req.session.usuario.permisos ?? null);
+
+// Avisa a las pestañas abiertas del Cliente que cambiaron los permisos (vuelven a pedir la sesión).
+// Sesiones del portal y conexiones de Claude toman los permisos nuevos al instante.
+function permisosCambiaron(clienteId, usuarioId) {
+  invalidarSesiones(usuarioId);
+  mcpOAuth.olvidarCache();
+  eventos.emitir(clienteId, 'permisos');
+}
+
+function datosPerfil(body) {
+  return {
+    nombre: texto(body.nombre, 60).trim().replace(/\s+/g, ' '),
+    descripcion: texto(body.descripcion, 200).trim(),
+    permisos: permisos.normalizar(body.permisos),
+  };
+}
+
+// perfilId del body: null/'' = acceso total; si no, un entero.
+function perfilDelBody(v) {
+  if (v === null || v === undefined || v === '' || v === 'total') return { ok: true, perfilId: null };
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? { ok: true, perfilId: n } : { ok: false };
+}
+
+router.get('/clientes/:clienteId/equipo', resolveClienteAccess, conSqlEquipo(async (req, res) => {
+  const mios = misPermisos(req);
+  const [{ usuarios: lista, limite }, perfiles] = await Promise.all([equipo.listarUsuarios(req.clienteId), equipo.listarPerfiles(req.clienteId)]);
+  const puedoEditar = permisos.puede(mios, 'usuarios', permisos.EDITAR);
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    modulos: permisos.catalogo(),
+    yo: { id: req.session.usuario.id, perfilId: req.session.usuario.perfilId ?? null, total: mios == null, permisos: mios, puedeEditar: puedoEditar },
+    limite,
+    passwordMin: usuarios.PASSWORD_MIN,
+    usuarios: lista.map(u => ({
+      ...u,
+      // Se puede tocar si no es uno mismo y no tiene más permisos que uno.
+      editable: puedoEditar && u.id !== req.session.usuario.id && permisos.cubre(mios, u.permisos),
+    })),
+    perfiles: perfiles.map(p => ({
+      ...p,
+      asignable: permisos.cubre(mios, p.permisos),
+      editable: puedoEditar && permisos.cubre(mios, p.permisos) && p.id !== req.session.usuario.perfilId,
+    })),
+  });
+}));
+
+// Nombre, usuario y email del body (alta y edición). { ok, datos } | { ok: false, mensaje }
+function datosUsuarioEquipo(body) {
+  const datos = {
+    nombre: texto(body?.nombre, 100).trim().replace(/\s+/g, ' '),
+    usuario: usuarios.normalizarUsuario(texto(body?.usuario, 40)),
+    email: texto(body?.email, 200).trim().toLowerCase(),
+    password: texto(body?.password, 200),
+  };
+  if (!datos.nombre) return { ok: false, mensaje: 'Poné El Nombre De La Persona' };
+  if (!usuarios.USUARIO_RE.test(datos.usuario)) return { ok: false, mensaje: 'El Usuario Va De 3 A 40 Letras, Números, Punto O Guion, Sin Espacios' };
+  if (!ES_EMAIL.test(datos.email)) return { ok: false, mensaje: 'Revisá El Email' };
+  if (datos.password && datos.password.length < usuarios.PASSWORD_MIN) return { ok: false, mensaje: `La Contraseña Tiene Que Tener Al Menos ${usuarios.PASSWORD_MIN} Caracteres` };
+  return { ok: true, datos };
+}
+
+const MENSAJE_ALTA = {
+  perfil_invalido: [400, 'Ese Perfil Ya No Existe'],
+  limite: [409, 'Llegaste Al Tope De Usuarios De Tu Plan: Desactivá O Borrá Uno, O Escribinos Para Sumar Más'],
+  usuario_repetido: [409, 'Ese Nombre De Usuario Ya Está Tomado: Probá Otro'],
+  email_repetido: [409, 'Ese Email Ya Tiene Un Usuario En Ryu Hub'],
+  no_existe: [404, 'Usuario No Encontrado'],
+};
+
+router.get('/clientes/:clienteId/equipo/usuarios/:id/foto', resolveClienteAccess, conSqlImagenes(async (req, res) => {
+  mandarImagen(req, res, await equipo.foto(req.clienteId, Number(req.params.id)));
+}));
+
+router.post('/clientes/:clienteId/equipo/usuarios', resolveClienteAccess, conSqlEquipo(async (req, res) => {
+  const d = datosUsuarioEquipo(req.body);
+  if (!d.ok) return falla(res, 400, d.mensaje);
+  const { nombre, usuario, email, password } = d.datos;
+  // Con contraseña entra ya; sin ella le llega la invitación para elegirla.
+  const conPassword = req.body?.modo !== 'invitacion';
+  if (conPassword && !password) return falla(res, 400, `Poné Una Contraseña De Al Menos ${usuarios.PASSWORD_MIN} Caracteres`);
+  const perfil = perfilDelBody(req.body?.perfilId);
+  if (!perfil.ok) return falla(res, 400, 'Elegí Un Perfil');
+  const mios = misPermisos(req);
+  if (perfil.perfilId == null && mios != null) return falla(res, 403, 'Solo Alguien Con Acceso Total Puede Dar Acceso Total');
+  if (perfil.perfilId != null) {
+    const p = (await equipo.listarPerfiles(req.clienteId)).find(x => x.id === perfil.perfilId);
+    if (!p) return falla(res, 400, 'Ese Perfil Ya No Existe');
+    if (!permisos.cubre(mios, p.permisos)) return falla(res, 403, 'Ese Perfil Tiene Más Permisos Que El Tuyo');
+  }
+  let alta;
+  try {
+    const passwordHash = conPassword ? await bcrypt.hash(password, usuarios.COSTO_BCRYPT) : null;
+    alta = await equipo.alta(req.clienteId, { usuario, nombre, email, passwordHash, perfilId: perfil.perfilId });
+  } catch (err) {
+    if (esDuplicado(err)) return falla(res, 409, /UX_Usuarios_usuario/.test(err.message) ? MENSAJE_ALTA.usuario_repetido[1] : MENSAJE_ALTA.email_repetido[1]);
+    throw err;
+  }
+  if (alta.resultado !== 'ok') return falla(res, ...(MENSAJE_ALTA[alta.resultado] || MENSAJE_ALTA.perfil_invalido));
+  eventos.emitir(req.clienteId, 'permisos');
+  if (conPassword) {
+    logs.info('equipo_alta', { clienteId: req.clienteId, detalle: { usuario, email, perfilId: perfil.perfilId } });
+    return ok(res, `Listo: ${nombre} Ya Puede Entrar Con El Usuario ${usuario}`, { usuario: { id: alta.id, usuario } });
+  }
+  const cliente = await clientes.obtenerCliente(req.clienteId);
+  const invitacion = await invitaciones.invitar({
+    usuario: { id: alta.id, email, razonSocial: cliente?.razonSocial },
+    tipo: 'activar',
+    baseUrl: oauthState.baseUrl(req),
+    creadaPor: req.session.usuario.email,
+  });
+  logs.info('equipo_invitado', { clienteId: req.clienteId, detalle: { email, perfilId: perfil.perfilId, mailEnviado: invitacion.enviado } });
+  (invitacion.enviado ? ok : aviso)(res,
+    invitacion.enviado ? `Le Mandamos La Invitación A ${email}` : 'Usuario Creado, Pero No Pudimos Mandar El Mail: Copiá El Link',
+    { invitacion: { ...invitacion, razonSocial: cliente?.razonSocial } });
+}));
+
+// Carga el usuario del Cliente y controla que se pueda tocar (no uno mismo, no con más permisos).
+async function usuarioEditable(req, res) {
+  const id = parseInt(req.params.id, 10);
+  if (id === req.session.usuario.id) { falla(res, 400, 'No Podés Cambiar Tu Propio Acceso: Pedíselo A Otro Usuario Con Acceso Total'); return null; }
+  const u = await equipo.obtenerUsuario(req.clienteId, id);
+  if (!u) { falla(res, 404, 'Usuario No Encontrado'); return null; }
+  if (!permisos.cubre(misPermisos(req), u.permisos)) { falla(res, 403, 'Ese Usuario Tiene Más Permisos Que Vos'); return null; }
+  return u;
+}
+
+const MENSAJE_EQUIPO = {
+  no_existe: [404, 'Usuario No Encontrado'],
+  perfil_invalido: [400, 'Ese Perfil Ya No Existe'],
+  ultimo_total: [409, 'Tiene Que Quedar Al Menos Un Usuario Activo Con Acceso Total'],
+};
+
+router.put('/clientes/:clienteId/equipo/usuarios/:id', resolveClienteAccess, conSqlEquipo(async (req, res) => {
+  const u = await usuarioEditable(req, res);
+  if (!u) return;
+  // Datos (nombre, usuario, email, contraseña nueva): se mandan juntos desde el modal de Editar.
+  if (req.body?.datos) {
+    const d = datosUsuarioEquipo(req.body.datos);
+    if (!d.ok) return falla(res, 400, d.mensaje);
+    const passwordHash = d.datos.password ? await bcrypt.hash(d.datos.password, usuarios.COSTO_BCRYPT) : null;
+    let resultado;
+    try {
+      resultado = await equipo.actualizarDatos(req.clienteId, u.id, { ...d.datos, passwordHash });
+    } catch (err) {
+      if (esDuplicado(err)) return falla(res, 409, /UX_Usuarios_usuario/.test(err.message) ? MENSAJE_ALTA.usuario_repetido[1] : MENSAJE_ALTA.email_repetido[1]);
+      throw err;
+    }
+    if (resultado !== 'ok') return falla(res, ...(MENSAJE_ALTA[resultado] || MENSAJE_ALTA.no_existe));
+    // Contraseña nueva: requireAuth le corta las sesiones abiertas.
+    permisosCambiaron(req.clienteId, u.id);
+    if (passwordHash) eventos.cerrarUsuario(u.id);
+    logs.info('equipo_datos', { clienteId: req.clienteId, detalle: { usuarioId: u.id, usuario: d.datos.usuario, email: d.datos.email, password: passwordHash ? 'cambiada' : undefined } });
+    return ok(res, passwordHash ? 'Datos Guardados: Tiene Que Entrar Con La Contraseña Nueva' : 'Datos Guardados');
+  }
+  const perfil = req.body?.perfilId === undefined ? { ok: true, perfilId: u.perfilId } : perfilDelBody(req.body.perfilId);
+  if (!perfil.ok) return falla(res, 400, 'Elegí Un Perfil');
+  const activo = req.body?.activo === undefined ? u.activo : req.body.activo === true;
+  const mios = misPermisos(req);
+  if (perfil.perfilId == null && mios != null && u.perfilId != null) return falla(res, 403, 'Solo Alguien Con Acceso Total Puede Dar Acceso Total');
+  if (perfil.perfilId != null && perfil.perfilId !== u.perfilId) {
+    const p = (await equipo.listarPerfiles(req.clienteId)).find(x => x.id === perfil.perfilId);
+    if (!p) return falla(res, 400, 'Ese Perfil Ya No Existe');
+    if (!permisos.cubre(mios, p.permisos)) return falla(res, 403, 'Ese Perfil Tiene Más Permisos Que El Tuyo');
+  }
+  const resultado = await equipo.actualizarUsuario(req.clienteId, u.id, { perfilId: perfil.perfilId, activo });
+  if (resultado !== 'ok') return falla(res, ...(MENSAJE_EQUIPO[resultado] || MENSAJE_EQUIPO.no_existe));
+  permisosCambiaron(req.clienteId, u.id);
+  if (!activo) eventos.cerrarUsuario(u.id);
+  logs.info('equipo_actualizado', { clienteId: req.clienteId, detalle: { email: u.email, perfilId: perfil.perfilId, activo } });
+  ok(res, !activo && u.activo ? 'Usuario Desactivado: Ya No Puede Entrar' : activo && !u.activo ? 'Usuario Reactivado' : 'Acceso Actualizado');
+}));
+
+router.delete('/clientes/:clienteId/equipo/usuarios/:id', resolveClienteAccess, conSqlEquipo(async (req, res) => {
+  const u = await usuarioEditable(req, res);
+  if (!u) return;
+  const resultado = await equipo.borrarUsuario(req.clienteId, u.id);
+  if (resultado !== 'ok') return falla(res, ...(MENSAJE_EQUIPO[resultado] || MENSAJE_EQUIPO.no_existe));
+  invalidarSesiones(u.id);
+  eventos.cerrarUsuario(u.id);
+  mcpOAuth.olvidarCache();
+  logs.info('equipo_borrado', { clienteId: req.clienteId, detalle: { email: u.email } });
+  ok(res, 'Usuario Borrado');
+}));
+
+// Vuelve a mandar el link a quien todavía no activó su cuenta.
+router.post('/clientes/:clienteId/equipo/usuarios/:id/invitacion', resolveClienteAccess, conSqlEquipo(async (req, res) => {
+  const u = await usuarioEditable(req, res);
+  if (!u) return;
+  if (!u.pendiente) return falla(res, 400, 'Ese Usuario Ya Activó Su Cuenta');
+  if (!u.activo) return falla(res, 400, 'Primero Reactivá El Usuario');
+  const invitacion = await invitaciones.invitar({ usuario: u, tipo: 'activar', baseUrl: oauthState.baseUrl(req), creadaPor: req.session.usuario.email });
+  (invitacion.enviado ? ok : aviso)(res,
+    invitacion.enviado ? `Le Mandamos El Link A ${u.email}` : 'No Pudimos Mandar El Mail: Copiá El Link',
+    { invitacion: { ...invitacion, razonSocial: u.razonSocial } });
+}));
+
+async function validarPerfil(req, res, datos) {
+  if (!datos.nombre) { falla(res, 400, 'Ponele Un Nombre Al Perfil'); return false; }
+  if (/^acceso total$/i.test(datos.nombre)) { falla(res, 400, '"Acceso Total" Ya Existe: Elegí Otro Nombre'); return false; }
+  if (!permisos.puede(datos.permisos, permisos.CLAVES)) { falla(res, 400, 'Dale Acceso A Al Menos Una Sección'); return false; }
+  if (!permisos.cubre(misPermisos(req), datos.permisos)) { falla(res, 403, 'No Podés Dar Permisos Que Vos No Tenés'); return false; }
+  return true;
+}
+
+router.post('/clientes/:clienteId/equipo/perfiles', resolveClienteAccess, conSqlEquipo(async (req, res) => {
+  const datos = datosPerfil(req.body ?? {});
+  if (!(await validarPerfil(req, res, datos))) return;
+  let id;
+  try {
+    id = await equipo.guardarPerfil(req.clienteId, datos, req.session.usuario.email);
+  } catch (err) {
+    if (esDuplicado(err)) return falla(res, 409, 'Ya Tenés Un Perfil Con Ese Nombre');
+    throw err;
+  }
+  logs.info('perfil_creado', { clienteId: req.clienteId, detalle: { id, nombre: datos.nombre } });
+  ok(res, `Perfil «${datos.nombre}» Creado`, { id });
+}));
+
+router.put('/clientes/:clienteId/equipo/perfiles/:id', resolveClienteAccess, conSqlEquipo(async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const actual = (await equipo.listarPerfiles(req.clienteId)).find(p => p.id === id);
+  if (!actual) return falla(res, 404, 'Perfil No Encontrado');
+  if (id === req.session.usuario.perfilId) return falla(res, 400, 'No Podés Editar Tu Propio Perfil');
+  if (!permisos.cubre(misPermisos(req), actual.permisos)) return falla(res, 403, 'Ese Perfil Tiene Más Permisos Que El Tuyo');
+  const datos = datosPerfil(req.body ?? {});
+  if (!(await validarPerfil(req, res, datos))) return;
+  try {
+    await equipo.guardarPerfil(req.clienteId, { ...datos, id }, req.session.usuario.email);
+  } catch (err) {
+    if (esDuplicado(err)) return falla(res, 409, 'Ya Tenés Un Perfil Con Ese Nombre');
+    throw err;
+  }
+  permisosCambiaron(req.clienteId);
+  logs.info('perfil_actualizado', { clienteId: req.clienteId, detalle: { id, nombre: datos.nombre } });
+  ok(res, actual.usuarios ? `Perfil Guardado: Ya Aplica A ${actual.usuarios} ${actual.usuarios === 1 ? 'Usuario' : 'Usuarios'}` : 'Perfil Guardado');
+}));
+
+router.delete('/clientes/:clienteId/equipo/perfiles/:id', resolveClienteAccess, conSqlEquipo(async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const actual = (await equipo.listarPerfiles(req.clienteId)).find(p => p.id === id);
+  if (!actual) return falla(res, 404, 'Perfil No Encontrado');
+  if (!permisos.cubre(misPermisos(req), actual.permisos)) return falla(res, 403, 'Ese Perfil Tiene Más Permisos Que El Tuyo');
+  const resultado = await equipo.borrarPerfil(req.clienteId, id);
+  if (resultado === 'en_uso') return falla(res, 409, 'Ese Perfil Tiene Usuarios: Pasalos A Otro Perfil Antes De Borrarlo');
+  if (resultado !== 'ok') return falla(res, 404, 'Perfil No Encontrado');
+  logs.info('perfil_borrado', { clienteId: req.clienteId, detalle: { id, nombre: actual.nombre } });
+  ok(res, 'Perfil Borrado');
+}));
+
+// ── Claude (conector MCP) ───────────────────────────────────────────────────
+// La tarjeta de Integraciones: la URL para pegar en Claude y las conexiones. Cada
+// usuario ve y corta las suyas; quien puede editar Integraciones, las de todos.
+
+router.get('/clientes/:clienteId/claude', resolveClienteAccess, h(async (req, res) => {
+  const mios = misPermisos(req);
+  const todas = permisos.puede(mios, 'integraciones', permisos.EDITAR);
+  let conexiones = [];
+  let sinSql = false;
+  try {
+    conexiones = await mcpOAuth.listarConexiones(req.clienteId, todas ? null : req.session.usuario.id);
+  } catch (err) {
+    if (!/Could not find stored procedure/i.test(err.message || '')) throw err;
+    sinSql = true;
+  }
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    url: `${urlPublica(req)}/mcp`,
+    nivel: permisos.nivel(mios, 'claude'),
+    todas,
+    sinSql,
+    conexiones: conexiones.map(c => ({ ...c, mia: c.usuarioId === req.session.usuario.id })),
+  });
+}));
+
+router.post('/clientes/:clienteId/claude/:id/desconectar', resolveClienteAccess, h(async (req, res) => {
+  const todas = permisos.puede(misPermisos(req), 'integraciones', permisos.EDITAR);
+  const listo = await mcpOAuth.revocarConexion(req.clienteId, parseInt(req.params.id, 10), todas ? null : req.session.usuario.id);
+  if (!listo) return falla(res, 404, 'Esa Conexión Ya No Existe');
+  logs.info('claude_desconectado', { clienteId: req.clienteId, detalle: { id: req.params.id } });
+  ok(res, 'Claude Desconectado: Ya No Puede Entrar');
+}));
+
+// Pantalla "Autorizar a Claude" (/autorizar): qué app pide entrar y a qué negocio.
+function clienteParaClaude(req) {
+  const u = req.session.usuario;
+  return u.rol === 'admin' ? req.session.clienteActivo ?? null : u.clienteId;
+}
+
+router.get('/oauth/solicitud', h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const s = await mcpOAuth.validarSolicitud(req.query);
+  if (s.error) return falla(res, 400, s.descripcion);
+  const clienteId = clienteParaClaude(req);
+  const cliente = clienteId ? await clientes.obtenerCliente(clienteId) : null;
+  const nivel = permisos.nivel(misPermisos(req), 'claude');
+  res.json({
+    ok: true,
+    app: s.app.nombre || 'Claude',
+    cliente: cliente?.razonSocial || null,
+    email: req.session.usuario.email,
+    nivel,
+    motivo: !clienteId ? 'Elegí un negocio en Administración › Clientes antes de conectar Claude.'
+      : nivel < permisos.VER ? 'Tu perfil no tiene permiso para conectar Claude. Pedíselo a quien administra los usuarios de tu negocio.'
+        : null,
+  });
+}));
+
+router.post('/oauth/autorizar', h(async (req, res) => {
+  const b = req.body ?? {};
+  const s = await mcpOAuth.validarSolicitud(b);
+  if (s.error) return falla(res, 400, s.descripcion);
+  if (b.permitir !== true) return res.json({ ok: true, redirect: mcpOAuth.urlDeVuelta(s.redirectUri, { error: 'access_denied', state: s.state }) });
+  const clienteId = clienteParaClaude(req);
+  if (!clienteId) return falla(res, 400, 'Elegí Un Negocio Antes De Conectar Claude');
+  if (permisos.nivel(misPermisos(req), 'claude') < permisos.VER) return falla(res, 403, 'Tu Perfil No Tiene Permiso Para Conectar Claude');
+  const code = await mcpOAuth.crearCodigo({
+    clientId: s.app.clientId,
+    usuarioId: req.session.usuario.id,
+    clienteId,
+    redirectUri: s.redirectUri,
+    codeChallenge: s.codeChallenge,
+    passwordMarca: req.session.passwordMarca ?? null,
+  });
+  logs.info('claude_autorizado', { clienteId, detalle: { app: s.app.nombre || s.app.clientId } });
+  res.json({ ok: true, redirect: mcpOAuth.urlDeVuelta(s.redirectUri, { code, state: s.state }) });
 }));
 
 // ── Mi Negocio ──────────────────────────────────────────────────────────────
@@ -1118,13 +1537,23 @@ router.get('/clientes/:clienteId/adjuntos/:adjuntoId', resolveClienteAccess, h(a
   const id = String(req.params.adjuntoId);
   if (!/^\d{1,18}$/.test(id)) return res.status(404).end();
   const fila = await chats.obtenerAdjunto(req.clienteId, id);
-  if (!fila?.datos) return res.status(404).set('Cache-Control', 'no-store').end();
+  if (!fila?.blobRuta && !fila?.datos) return res.status(404).set('Cache-Control', 'no-store').end();
 
   const enLinea = MOSTRAR_EN_LINEA.test(fila.mime);
   const nombre = fila.nombre || `${fila.tipo}-${fila.id}`;
+  const tipoContenido = enLinea ? fila.mime : (fila.mime === 'application/pdf' ? fila.mime : 'application/octet-stream');
+  const disposicion = `${enLinea ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(nombre)}`;
+
+  // Archivo en Azure Blob Storage: redirige a un link de lectura corto (Azure resuelve el Range).
+  if (fila.blobRuta) {
+    const link = blob.linkLectura(fila.blobRuta, tipoContenido, disposicion);
+    if (!link) return res.status(404).set('Cache-Control', 'no-store').end();
+    return res.set('Cache-Control', 'private, max-age=3000').redirect(302, link);
+  }
+
   res.set({
-    'Content-Type': enLinea ? fila.mime : (fila.mime === 'application/pdf' ? fila.mime : 'application/octet-stream'),
-    'Content-Disposition': `${enLinea ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(nombre)}`,
+    'Content-Type': tipoContenido,
+    'Content-Disposition': disposicion,
     // Un adjunto nunca cambia.
     'Cache-Control': 'private, max-age=31536000, immutable',
     'Content-Security-Policy': "default-src 'none'; sandbox",
@@ -2236,6 +2665,260 @@ router.post('/clientes/:clienteId/email/ryu', resolveClienteAccess, h(async (req
   await emailConfig.usarRyu(req.clienteId, req.body || {});
   if (antes.modo === 'gmail') logs.info('email_gmail_desconectado', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { cuenta: antes.usuario } });
   ok(res, antes.modo === 'gmail' ? 'Listo: Los Mails Salen Desde Ryu Hub' : 'Remitente Guardado', { email: await emailConfig.estado(req.clienteId) });
+}));
+
+// ── Saldo de IA ─────────────────────────────────────────────────────────────
+// docs/FUNCIONES.md › Saldo de IA. El margen y el costo real solo los ve el admin.
+
+const esAdminDe = req => req.session.usuario?.rol === 'admin';
+function saldoPara(req, s) {
+  if (esAdminDe(req)) return s;
+  const { margenPct, costo30Usd, ...resto } = s;
+  return resto;
+}
+
+router.get('/clientes/:clienteId/saldo', resolveClienteAccess, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(saldoPara(req, await memo(req.clienteId, 'saldo', () => saldo.obtener(req.clienteId))));
+}));
+
+router.get('/clientes/:clienteId/saldo/movimientos', resolveClienteAccess, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await saldo.movimientos(req.clienteId, paginaDe(req)));
+}));
+
+const recargasPorCliente = crearLimite({ max: 10, ventanaMs: 15 * 60 * 1000 });
+router.post('/clientes/:clienteId/saldo/recarga', resolveClienteAccess, h(async (req, res) => {
+  if (!saldo.recargaDisponible()) return falla(res, 503, 'Las Recargas Todavía No Están Disponibles');
+  const montoUsd = Math.round(Number(req.body?.montoUsd) * 100) / 100;
+  if (!Number.isFinite(montoUsd) || montoUsd < saldo.MINIMO_USD || montoUsd > saldo.MAXIMO_USD) {
+    return falla(res, 400, `Elegí Entre US$ ${saldo.MINIMO_USD} Y US$ ${saldo.MAXIMO_USD}`);
+  }
+  const clave = String(req.clienteId);
+  if (recargasPorCliente.bloqueado(clave)) return falla(res, 429, 'Demasiados Intentos: Probá En Unos Minutos');
+  recargasPorCliente.sumar(clave);
+  try {
+    const r = await saldo.crearRecarga(req.clienteId, {
+      montoUsd, baseUrl: oauthState.baseUrl(req), appUrl: config.appUrl, email: req.session.usuario.email,
+    });
+    logs.info('saldo_recarga_creada', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { recargaId: r.id, montoUsd, montoArs: r.montoArs } });
+    res.json({ ok: true, url: r.url });
+  } catch (err) {
+    logs.error('saldo_recarga_error', { clienteId: req.clienteId, detalle: err.message });
+    falla(res, 502, 'No Se Pudo Abrir Mercado Pago, Probá De Nuevo');
+  }
+}));
+
+// Vuelta del checkout (?recarga=ID&payment_id=...): acredita sin esperar el webhook.
+router.post('/clientes/:clienteId/saldo/recarga/:id/verificar', resolveClienteAccess, h(async (req, res) => {
+  const pagoId = String(req.body?.pagoId || '');
+  if (!/^\d{1,20}$/.test(pagoId)) return aviso(res, 'Tu Pago Está En Proceso', { estado: 'pendiente' });
+  let r = null;
+  try {
+    r = await saldo.procesarPago(pagoId, { clienteId: req.clienteId, recargaId: Number(req.params.id) });
+  } catch (err) {
+    logs.error('saldo_verificar_error', { clienteId: req.clienteId, detalle: err.message });
+    return falla(res, 502, 'No Pudimos Confirmar El Pago, Se Acredita Solo En Unos Minutos');
+  }
+  if (!r) return falla(res, 404, 'Recarga No Encontrada');
+  if (r.estado === 'acreditada') saldo.avisarAcreditada(r);
+  if (r.estado === 'acreditada' || r.estado === 'ya_acreditada') return ok(res, 'Saldo Acreditado', { estado: 'acreditada' });
+  if (r.estado === 'rechazada') return falla(res, 400, 'Mercado Pago Rechazó El Pago', { estado: 'rechazada' });
+  aviso(res, 'Tu Pago Está En Proceso: Se Acredita Apenas Se Apruebe', { estado: 'pendiente' });
+}));
+
+router.post('/clientes/:clienteId/saldo/ajuste', requireAdmin, resolveClienteAccess, h(async (req, res) => {
+  const montoUsd = Math.round(Number(req.body?.montoUsd) * 100) / 100;
+  const detalle = texto(req.body?.detalle, 300).trim();
+  if (!Number.isFinite(montoUsd) || !montoUsd || Math.abs(montoUsd) > 10000) return falla(res, 400, 'Revisá El Monto');
+  if (!detalle) return falla(res, 400, 'Contá El Motivo Del Ajuste');
+  await saldo.ajustar(req.clienteId, { montoUsd, detalle, email: req.session.usuario.email });
+  logs.info('saldo_ajuste', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { montoUsd, detalle } });
+  eventos.emitir(req.clienteId, 'saldo');
+  ok(res, montoUsd > 0 ? 'Saldo Cargado' : 'Saldo Descontado');
+}));
+
+router.post('/clientes/:clienteId/saldo/config', requireAdmin, resolveClienteAccess, h(async (req, res) => {
+  const margenPct = Number(req.body?.margenPct);
+  const avisoUsd = Number(req.body?.avisoUsd);
+  if (!Number.isFinite(margenPct) || margenPct < 0 || margenPct > 200) return falla(res, 400, 'El Margen Va De 0 A 200 %');
+  if (!Number.isFinite(avisoUsd) || avisoUsd < 0 || avisoUsd > 1000) return falla(res, 400, 'Revisá El Aviso De Saldo Bajo');
+  const cobroActivo = req.body?.cobroActivo === true;
+  await saldo.configurar(req.clienteId, { cobroActivo, margenPct, avisoUsd });
+  logs.info('saldo_config', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { cobroActivo, margenPct, avisoUsd } });
+  eventos.emitir(req.clienteId, 'saldo');
+  ok(res, 'Cobro Guardado');
+}));
+
+// ── Alertas importantes (barra de arriba) ───────────────────────────────────
+// Chats que piden una persona, reclamos sin resolver y pedidos por confirmar, en
+// UN pedido. Cada parte sale solo si el perfil puede ver esa pantalla.
+
+let avisoAlertas = false;
+router.get('/clientes/:clienteId/alertas', resolveClienteAccess, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const mios = misPermisos(req);
+  const ve = modulo => permisos.puede(mios, modulo, permisos.VER);
+  let r;
+  try {
+    r = await memo(req.clienteId, 'alertas', () => inicio.alertas(req.clienteId));
+  } catch (err) {
+    if (!/Could not find stored procedure/i.test(err.message || '')) throw err;
+    if (!avisoAlertas) { avisoAlertas = true; console.warn('[alertas] Falta correr el SQL del 2026-12-11 (usp_Portal_AlertasImportantes).'); }
+    return res.json({ chats: [], reclamos: [], totales: { chats: 0, reclamos: 0, pedidos: 0 }, sinSql: true });
+  }
+  res.json({
+    chats: ve('chats') ? r.chats : [],
+    reclamos: ve('reclamos') ? r.reclamos : [],
+    totales: {
+      chats: ve('chats') ? r.totales.chats || 0 : 0,
+      reclamos: ve('reclamos') ? r.totales.reclamos || 0 : 0,
+      pedidos: ve('ventas') ? r.totales.pedidos || 0 : 0,
+    },
+  });
+}));
+
+// ── Facturas (ARCA) ─────────────────────────────────────────────────────────
+// docs/FUNCIONES.md › Facturas. Cada Cliente factura con su certificado y su
+// punto de venta; el masivo lo arma el front llamando a /emitir de a una venta.
+
+const SIN_SQL_FACTURAS = 'Falta Correr El SQL De Facturación';
+const conSqlFacturas = fn => h(async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    if (facturacion.sinSql(err)) return falla(res, 503, SIN_SQL_FACTURAS);
+    if (err instanceof facturacion.AfipError) return falla(res, 400, err.message);
+    throw err;
+  }
+});
+
+const uploadCertificado = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 64 * 1024, files: 2, fields: 3 },
+});
+function subirCertificadoArchivos(req, res, next) {
+  uploadCertificado.fields([{ name: 'crt', maxCount: 1 }, { name: 'key', maxCount: 1 }, { name: 'pfx', maxCount: 1 }])(req, res, (err) => {
+    if (err) return falla(res, 400, err.code === 'LIMIT_FILE_SIZE' ? 'El Archivo Pesa Demasiado: ¿Es El Certificado?' : 'Revisá Los Archivos');
+    next();
+  });
+}
+
+const FUENTES_VENTA = new Set(['shopify', 'tiendanube', 'mercadolibre', 'bot']);
+function ventaDelBody(body) {
+  const fuente = texto(body?.fuente, 20);
+  const ref = texto(body?.ref, 60).trim();
+  if (!FUENTES_VENTA.has(fuente) || !ref) return null;
+  return { fuente, ref, receptor: body?.receptor && typeof body.receptor === 'object' ? body.receptor : {} };
+}
+
+function rangoFacturas(req) {
+  const hoy = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+  const r = rangoDe(req.query.desde, req.query.hasta);
+  if (r) return r;
+  const desde = new Date(Date.now() - 3 * 3600 * 1000 - 29 * 86400000).toISOString().slice(0, 10);
+  return { desde, hasta: hoy };
+}
+
+// Respuesta de una emisión → toast: aprobada (ok), pendiente (aviso), rechazada (falla 422).
+function responderEmision(req, res, r, accion) {
+  logs.info(`factura_${accion}`, { clienteId: req.clienteId, detalle: { resultado: r.resultado, id: r.id ?? null, comprobante: r.comprobante ?? null, mensaje: r.mensaje || null } });
+  if (r.id) eventos.emitir(req.clienteId, 'factura');
+  if (r.resultado === 'aprobada') return ok(res, `${r.comprobante} Emitida`, { emision: r });
+  if (r.resultado === 'pendiente') return aviso(res, r.mensaje, { emision: r });
+  return falla(res, 422, r.mensaje, { emision: r });
+}
+
+router.get('/clientes/:clienteId/facturas/config', resolveClienteAccess, conSqlFacturas(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ config: await facturacion.obtenerConfig(req.clienteId), catalogos: facturacion.catalogos() });
+}));
+
+router.put('/clientes/:clienteId/facturas/config', resolveClienteAccess, conSqlFacturas(async (req, res) => {
+  const v = facturacion.validarConfig(req.body ?? {});
+  if (!v.ok) return falla(res, 400, v.mensaje);
+  const actual = await facturacion.obtenerConfig(req.clienteId);
+  if (v.datos.habilitada && !actual.certificado) return falla(res, 400, 'Primero Subí El Certificado De ARCA');
+  await facturacion.guardarConfig(req.clienteId, v.datos, req.session.usuario.email);
+  logs.info('facturacion_config', { clienteId: req.clienteId, detalle: { ...v.datos } });
+  ok(res, v.datos.habilitada && !actual.habilitada ? 'Facturación Prendida' : 'Configuración Guardada', { config: await facturacion.obtenerConfig(req.clienteId) });
+}));
+
+// Genera la clave y el pedido (CSR) para subir en ARCA › Administración de Certificados Digitales.
+router.post('/clientes/:clienteId/facturas/certificado/csr', resolveClienteAccess, conSqlFacturas(async (req, res) => {
+  const alias = texto(req.body?.alias, 40).trim().replace(/[^A-Za-z0-9._-]/g, '') || 'ryuhub';
+  const csr = await facturacion.generarCsr(req.clienteId, alias, req.session.usuario.email);
+  logs.info('facturacion_csr', { clienteId: req.clienteId, detalle: { alias } });
+  ok(res, 'Pedido Generado: Descargalo Y Subilo En ARCA', { csr, config: await facturacion.obtenerConfig(req.clienteId) });
+}));
+
+router.get('/clientes/:clienteId/facturas/certificado/csr', resolveClienteAccess, conSqlFacturas(async (req, res) => {
+  const csr = await facturacion.csrPendiente(req.clienteId);
+  if (!csr) return falla(res, 404, 'No Hay Un Pedido Pendiente');
+  res.set({ 'Content-Type': 'application/pkcs10', 'Content-Disposition': 'attachment; filename="pedido-arca.csr"', 'Cache-Control': 'no-store' });
+  res.send(csr);
+}));
+
+router.post('/clientes/:clienteId/facturas/certificado', resolveClienteAccess, subirCertificadoArchivos, conSqlFacturas(async (req, res) => {
+  const crt = req.files?.crt?.[0]?.buffer;
+  const key = req.files?.key?.[0]?.buffer;
+  const pfx = req.files?.pfx?.[0]?.buffer;
+  if (!crt && !pfx) return falla(res, 400, 'Subí El Certificado (.crt) O El .pfx');
+  const config = await facturacion.subirCertificado(req.clienteId, { crt, key, pfx, password: texto(req.body?.password, 200) }, req.session.usuario.email);
+  logs.info('facturacion_certificado', { clienteId: req.clienteId, detalle: { sujeto: config.certificado?.sujeto, vence: config.certificado?.vence } });
+  ok(res, 'Certificado Guardado', { config });
+}));
+
+router.delete('/clientes/:clienteId/facturas/certificado', resolveClienteAccess, conSqlFacturas(async (req, res) => {
+  await facturacion.borrarCertificado(req.clienteId, req.session.usuario.email);
+  logs.info('facturacion_certificado_borrado', { clienteId: req.clienteId });
+  ok(res, 'Certificado Borrado: Ahora Facturás Con Ryu Hub (Quedó Apagada Hasta Que La Prendas)', { config: await facturacion.obtenerConfig(req.clienteId) });
+}));
+
+// Prueba la conexión: servidores de ARCA, login con el certificado y último número.
+router.get('/clientes/:clienteId/facturas/estado', resolveClienteAccess, conSqlFacturas(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await facturacion.estado(req.clienteId));
+}));
+
+router.get('/clientes/:clienteId/facturas/ventas', resolveClienteAccess, conSqlFacturas(async (req, res) => {
+  const fuente = FUENTES_VENTA.has(req.query.fuente) ? req.query.fuente : null;
+  const estado = ['sin', 'facturadas', 'rechazadas'].includes(req.query.estado) ? req.query.estado : null;
+  res.set('Cache-Control', 'no-store');
+  res.json(await facturacion.listarVentas(req.clienteId, { ...rangoFacturas(req), fuente, estado, q: texto(req.query.q, 100).trim(), page: paginaDe(req) }));
+}));
+
+router.post('/clientes/:clienteId/facturas/previa', resolveClienteAccess, conSqlFacturas(async (req, res) => {
+  const v = ventaDelBody(req.body);
+  if (!v) return falla(res, 400, 'Venta Inválida');
+  res.json(await facturacion.previa(req.clienteId, v.fuente, v.ref, v.receptor));
+}));
+
+router.post('/clientes/:clienteId/facturas/emitir', resolveClienteAccess, conSqlFacturas(async (req, res) => {
+  const v = ventaDelBody(req.body);
+  if (!v) return falla(res, 400, 'Venta Inválida');
+  responderEmision(req, res, await facturacion.facturarVenta(req.clienteId, v, req.session.usuario.email), 'emitida');
+}));
+
+router.get('/clientes/:clienteId/facturas/comprobantes', resolveClienteAccess, conSqlFacturas(async (req, res) => {
+  const resultado = ['Aprobada', 'Rechazada', 'Pendiente', 'Anulada'].includes(req.query.resultado) ? req.query.resultado : null;
+  res.set('Cache-Control', 'no-store');
+  res.json(await facturacion.listarComprobantes(req.clienteId, { ...rangoFacturas(req), resultado, q: texto(req.query.q, 100).trim(), page: paginaDe(req) }));
+}));
+
+router.get('/clientes/:clienteId/facturas/comprobantes/:id', resolveClienteAccess, conSqlFacturas(async (req, res) => {
+  const c = await facturacion.comprobante(req.clienteId, Number(req.params.id));
+  if (!c) return falla(res, 404, 'Comprobante No Encontrado');
+  res.set('Cache-Control', 'no-store');
+  res.json({ comprobante: c });
+}));
+
+router.post('/clientes/:clienteId/facturas/comprobantes/:id/anular', resolveClienteAccess, conSqlFacturas(async (req, res) => {
+  responderEmision(req, res, await facturacion.anular(req.clienteId, Number(req.params.id), req.session.usuario.email), 'anulada');
+}));
+
+router.post('/clientes/:clienteId/facturas/comprobantes/:id/reintentar', resolveClienteAccess, conSqlFacturas(async (req, res) => {
+  responderEmision(req, res, await facturacion.reintentar(req.clienteId, Number(req.params.id), req.session.usuario.email), 'reintentada');
 }));
 
 // ── Errores ─────────────────────────────────────────────────────────────────

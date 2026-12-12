@@ -331,7 +331,7 @@ export default function Login() {
     setError(null);
     pulso(1);
     try {
-      await login(datos.get('email'), datos.get('password'));
+      await login(datos.get('usuario'), datos.get('password'));
     } catch (err) {
       setError(err.message);
       setEnviando(false);
@@ -387,10 +387,11 @@ export default function Login() {
 
         <Form onSubmit={enviar} onInput={alEscribir} onFocus={() => pulso(0.55)}>
           <label>
-            Email
+            Usuario
             <div className="input-icon-wrap">
-              <span className="input-icon"><Icon name="mail" /></span>
-              <input type="email" name="email" required autoFocus={enfocar} autoComplete="username" placeholder="vos@tunegocio.com" />
+              <span className="input-icon"><Icon name="user" /></span>
+              <input type="text" name="usuario" required autoFocus={enfocar} autoComplete="username" autoCapitalize="none" spellCheck={false}
+                     placeholder="tu usuario (o tu email)" maxLength={200} />
             </div>
           </label>
           <label>

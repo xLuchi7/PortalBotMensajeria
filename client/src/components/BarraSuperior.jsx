@@ -4,9 +4,12 @@ import Icon from './Icon.jsx';
 import { api } from '../lib/api.js';
 import { useAvisar } from './Toasts.jsx';
 import { useConfirm } from './Confirm.jsx';
-import { fecha, iniciales, plata } from '../lib/format.js';
+import { dolares, fecha, iniciales, plata } from '../lib/format.js';
 import { urlFoto } from '../lib/imagen.js';
 import { ListaAvisos } from './Avisos.jsx';
+import AlertasImportantes from './AlertasImportantes.jsx';
+import { useAuth } from '../lib/auth.jsx';
+import { nivelDe, puedeVerPantalla, VER, EDITAR } from '../lib/permisos.js';
 
 // Barra de arriba de todas las pantallas: busca (Ctrl+K), estado del
 // asistente con su interruptor, pendientes y menú del usuario. En el celular
@@ -76,7 +79,7 @@ export function DragonVivo({ className = '' }) {
   );
 }
 
-export default function BarraSuperior({ secciones, clienteId, base, cliente, nombreNegocio, asistente, contadores, avisos = [], usuario, esAdmin, logout, pathname }) {
+export default function BarraSuperior({ secciones, clienteId, base, cliente, nombreNegocio, asistente, saldo, contadores, avisos = [], usuario, esAdmin, logout, pathname, fuente }) {
   const [buscandoCelu, setBuscandoCelu] = useState(false);
   // La campanita se abre también desde la pastilla de problemas (pantallas anchas).
   const botonProblemas = useRef(null);
@@ -99,12 +102,13 @@ export default function BarraSuperior({ secciones, clienteId, base, cliente, nom
         <DragonVivo />
       </Link>
       {clienteId && (
-        <Link to={`${base}/configuracion-ia`} className="barra-negocio">{nombreNegocio || 'Cargando…'}</Link>
+        <LinkNegocio base={base} nombreNegocio={nombreNegocio} />
       )}
 
       <Buscador secciones={secciones} clienteId={clienteId} base={base} asistente={clienteId ? asistente : null}
                 pathname={pathname} celu={buscandoCelu} cerrarCelu={() => setBuscandoCelu(false)} />
       {clienteId && <BotonProblemas ref={botonProblemas} avisos={avisos} abierto={campana.abierto} abrir={() => campana.setAbierto(a => !a)} />}
+      {clienteId && <AlertasImportantes clienteId={clienteId} base={base} avisos={avisos} fuente={fuente} pathname={pathname} />}
 
       <div className="barra-acciones">
         {/* Celu: una pastilla que ocupa el lugar libre y abre el buscador a todo el ancho. */}
@@ -113,6 +117,7 @@ export default function BarraSuperior({ secciones, clienteId, base, cliente, nom
           <span>Buscar…</span>
         </button>
         <div className="barra-dock">
+          {clienteId && <Saldo saldo={saldo} base={base} />}
           {clienteId && <Asistente asistente={asistente} cargando={!cliente} />}
           {clienteId && <span className="barra-separador" aria-hidden="true" />}
           {clienteId && <Pendientes base={base} contadores={contadores} avisos={avisos} pathname={pathname} desplegable={campana} />}
@@ -123,6 +128,12 @@ export default function BarraSuperior({ secciones, clienteId, base, cliente, nom
       </div>
     </header>
   );
+}
+
+function LinkNegocio({ base, nombreNegocio }) {
+  const { permisos } = useAuth();
+  const to = puedeVerPantalla(permisos, 'configuracion-ia') ? `${base}/configuracion-ia` : '/';
+  return <Link to={to} className="barra-negocio">{nombreNegocio || 'Cargando…'}</Link>;
 }
 
 // ── Problemas ─────────────────────────────────────────────────────────────────
@@ -144,17 +155,40 @@ function BotonProblemas({ ref, avisos, abierto, abrir }) {
   );
 }
 
+// ── Saldo de IA ─────────────────────────────────────────────────────────────
+
+// Billetera + lo que queda para que responda el asistente (docs/FUNCIONES.md › Saldo de IA).
+// Verde; ámbar si está bajo; bermellón si se terminó; gris si el cobro está apagado.
+function Saldo({ saldo, base }) {
+  const { permisos } = useAuth();
+  if (!saldo) return null;
+  const quedan = saldo.respuestasRestantes;
+  const ayuda = saldo.estado === 'agotado' ? 'Se terminó el saldo: el asistente no responde hasta que recargues'
+    : saldo.estado === 'sin_cobro' ? 'Saldo de IA (el cobro todavía no está activo)'
+    : saldo.estado === 'bajo' ? 'Te queda poco saldo: recargá para que el asistente siga respondiendo'
+    : quedan != null ? `Saldo de IA: alcanza para unas ${quedan.toLocaleString('es-AR')} respuestas más` : 'Saldo de IA';
+  const contenido = <><Icon name="wallet" /><strong>{dolares(Math.max(saldo.saldoUsd, 0))}</strong></>;
+  const clase = `barra-saldo is-${saldo.estado}`;
+  const label = `Saldo de IA: ${dolares(saldo.saldoUsd)}. ${ayuda}`;
+  return puedeVerPantalla(permisos, 'saldo')
+    ? <Link to={`${base}/saldo`} className={clase} title={ayuda} aria-label={label}>{contenido}</Link>
+    : <span className={clase} title={ayuda} aria-label={label}>{contenido}</span>;
+}
+
 // ── Asistente ───────────────────────────────────────────────────────────────
 
 function Asistente({ asistente, cargando }) {
   const { on, guardando, alternar } = asistente;
+  // Prender o apagar el bot es de Configuración IA (editar); si no, solo se ve el estado.
+  const { permisos } = useAuth();
+  const puede = nivelDe(permisos, 'ia') >= EDITAR;
   const estado = cargando ? 'is-cargando' : on ? 'is-on' : 'is-off';
   const texto = cargando ? 'Cargando…' : guardando ? 'Guardando…' : on ? 'Respondiendo' : 'Apagado';
   return (
-    <button type="button" role="switch" aria-checked={on} className={`barra-asistente ${estado}`}
-            disabled={cargando || guardando} onClick={alternar}
+    <button type="button" role="switch" aria-checked={on} className={`barra-asistente ${estado} ${puede ? '' : 'is-solo-ver'}`}
+            disabled={cargando || guardando || !puede} onClick={alternar}
             aria-label={on ? 'Asistente respondiendo. Apagar el asistente' : 'Asistente apagado. Prender el asistente'}
-            title={on ? 'Tocá para apagar el asistente' : 'Tocá para prender el asistente'}>
+            title={!puede ? 'Tu perfil no puede prender ni apagar el asistente' : on ? 'Tocá para apagar el asistente' : 'Tocá para prender el asistente'}>
       <span className="barra-asistente-icono" aria-hidden="true"><Icon name="bot" /></span>
       <span className="barra-asistente-texto">
         <strong>Asistente</strong>
@@ -179,7 +213,8 @@ const PENDIENTES = [
 function Pendientes({ base, contadores, avisos = [], pathname, desplegable }) {
   const { ref, abierto, setAbierto } = desplegable;
   useEffect(() => { setAbierto(false); }, [pathname, setAbierto]);
-  const filas = PENDIENTES.map(p => ({ ...p, n: contadores?.[p.clave] || 0 })).filter(p => p.n > 0);
+  const { permisos } = useAuth();
+  const filas = PENDIENTES.filter(p => puedeVerPantalla(permisos, p.ruta)).map(p => ({ ...p, n: contadores?.[p.clave] || 0 })).filter(p => p.n > 0);
   const pendientes = filas.reduce((s, p) => s + p.n, 0);
   const total = pendientes + avisos.length;
   const problema = avisos.some(a => a.tipo === 'error');
@@ -255,7 +290,7 @@ function MenuUsuario({ usuario, esAdmin, logout, pathname, base, clienteId, nomb
   return (
     <div className="barra-desplegable" ref={ref}>
       <button type="button" className={`barra-usuario ${abierto ? 'is-abierto' : ''}`} onClick={() => setAbierto(a => !a)}
-              aria-haspopup="true" aria-expanded={abierto} aria-label={`Tu cuenta: ${usuario.email}`}>
+              aria-haspopup="true" aria-expanded={abierto} aria-label={`Tu cuenta: ${usuario.nombre || usuario.usuario || usuario.email}`}>
         <Avatar usuario={usuario} />
       </button>
       {abierto && (
@@ -263,7 +298,7 @@ function MenuUsuario({ usuario, esAdmin, logout, pathname, base, clienteId, nomb
           <div className="barra-panel-cabeza usuario-cabeza">
             <Avatar usuario={usuario} grande />
             <span>
-              <strong title={usuario.email}>{usuario.email}</strong>
+              <strong title={usuario.email}>{usuario.nombre || usuario.usuario || usuario.email}</strong>
               <span className={`usuario-rol ${esAdmin ? 'is-admin' : ''}`}>
                 {esAdmin ? 'Administrador' : nombreNegocio ? `Equipo de ${nombreNegocio}` : 'Usuario del negocio'}
               </span>
@@ -296,7 +331,7 @@ function Avatar({ usuario, grande = false }) {
   const foto = urlFoto(usuario.fotoVersion);
   return (
     <span className={`barra-avatar ${grande ? 'is-grande' : ''} ${foto ? 'con-foto' : ''}`}>
-      {foto ? <img src={foto} alt="" /> : iniciales(usuario.email)}
+      {foto ? <img src={foto} alt="" /> : iniciales(usuario.nombre || usuario.email)}
     </span>
   );
 }
@@ -364,8 +399,16 @@ function Buscador({ secciones, clienteId, base, asistente, pathname, celu, cerra
   const secuencia = useRef(0);
   const termino = q.trim();
   // "#1024" busca directo en pedidos.
-  const alcance = clienteId ? (termino.startsWith('#') ? 'pedidos' : elegido) : 'secciones';
-  const alcances = clienteId ? ALCANCES : [];
+  // Solo busca donde el perfil puede ver (chats, ventas, artículos).
+  const { permisos } = useAuth();
+  const habilitado = {
+    chats: nivelDe(permisos, 'chats') >= VER,
+    pedidos: nivelDe(permisos, 'ventas') >= VER,
+    articulos: nivelDe(permisos, 'articulos') >= VER,
+  };
+  const pedidoDirecto = termino.startsWith('#') && habilitado.pedidos;
+  const alcance = clienteId ? (pedidoDirecto ? 'pedidos' : elegido) : 'secciones';
+  const alcances = clienteId ? ALCANCES.filter(a => !a.datos || habilitado[a.id]) : [];
   const buscaDatos = Boolean(clienteId) && termino.length >= 2 && alcance !== 'secciones';
   const claveDatos = `${alcance}|${termino}`;
 
@@ -406,7 +449,7 @@ function Buscador({ secciones, clienteId, base, asistente, pathname, celu, cerra
     setDatos(d => ({ ...d, cargando: true }));
     const t = setTimeout(async () => {
       const qs = `q=${encodeURIComponent(termino)}`;
-      const quiere = tipo => alcance === 'todo' || alcance === tipo;
+      const quiere = tipo => habilitado[tipo] && (alcance === 'todo' || alcance === tipo);
       const pedir = (tipo, url) => (quiere(tipo) ? api(url) : Promise.resolve(null));
       const [chats, pedidos, articulos] = await Promise.allSettled([
         pedir('chats', `/clientes/${clienteId}/chats?${qs}`),
@@ -426,33 +469,40 @@ function Buscador({ secciones, clienteId, base, asistente, pathname, celu, cerra
       });
     }, 220);
     return () => clearTimeout(t);
-  }, [termino, alcance, buscaDatos, clienteId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [termino, alcance, buscaDatos, clienteId, habilitado.chats, habilitado.pedidos, habilitado.articulos]);
 
   const acciones = useMemo(() => {
     if (!clienteId) return [];
     const lista = [];
-    if (asistente?.listo) lista.push({
+    if (asistente?.listo && nivelDe(permisos, 'ia') >= EDITAR) lista.push({
       key: 'accion-asistente', icono: 'power',
       label: asistente.on ? 'Apagar el asistente' : 'Prender el asistente',
       detalle: asistente.on ? 'Deja de responder los chats' : 'Vuelve a responder los chats',
       claves: 'bot asistente prender apagar pausar encender',
       run: () => asistente.alternar(),
     });
-    lista.push(
+    const ventas = nivelDe(permisos, 'ventas');
+    if (ventas >= EDITAR) lista.push(
       { key: 'accion-actualizar-pedidos', icono: 'refresh', label: 'Traer los pedidos nuevos de Shopify', detalle: 'Actualiza la lista sin esperar a la próxima hora',
         claves: 'actualizar sincronizar pedidos ordenes shopify',
         run: async () => {
           try { avisar(await api(`/clientes/${clienteId}/pedidos-shopify/actualizar`, { method: 'POST' })); } catch (err) { avisar(err); }
         } },
+    );
+    if (ventas >= VER) lista.push(
       { key: 'accion-pedidos-pendientes', icono: 'clock', label: 'Pedidos con el pago pendiente', detalle: 'Pedidos Shopify',
         claves: 'pedidos pago pendiente cobrar deben', to: `${base}/pedidos-shopify?estado=pendiente&dias=todo` },
       { key: 'accion-pedidos-bot', icono: 'tagSparkle', label: 'Pedidos que vendió el bot', detalle: 'Pedidos Shopify',
         claves: 'pedidos bot ventas link compra', to: `${base}/pedidos-shopify?estado=bot&dias=todo` },
+    );
+    if (habilitado.articulos) lista.push(
       { key: 'accion-agotados', icono: 'package', label: 'Artículos agotados', detalle: 'Artículos',
         claves: 'articulos agotados sin stock reponer', to: `${base}/articulos?estado=agotados` },
     );
     return lista;
-  }, [clienteId, asistente, base, avisar]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clienteId, asistente, base, avisar, permisos]);
 
   // Grupos en el orden en que se muestran; la lista plana es para las flechas.
   const grupos = useMemo(() => {

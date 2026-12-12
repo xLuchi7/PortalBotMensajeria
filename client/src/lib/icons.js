@@ -104,6 +104,13 @@ export default {
 
   // Pedidos: ticket de la orden con el borde de abajo cortado (no confundir con
   // truck, que es Envíos, ni con shoppingBag, que es la tienda).
+  shieldCheck: wrap('<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>'),
+  building: wrap('<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M9 21v-4h6v4M8 7h2M14 7h2M8 11h2M14 11h2"/>'),
+  printer: wrap('<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/>'),
+  flask: wrap('<path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3"/><path d="M7.5 15h9"/>'),
+  zap: wrap('<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/>'),
+  rotateCcw: wrap('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'),
+  activity: wrap('<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>'),
   receipt: wrap(
     duo('<path d="M6 2.75h12a1 1 0 0 1 1 1V21l-2.33-1.5L14.33 21 12 19.5 9.67 21 7.33 19.5 5 21V3.75a1 1 0 0 1 1-1Z"/>') +
     '<path d="M6 2.75h12a1 1 0 0 1 1 1V21l-2.33-1.5L14.33 21 12 19.5 9.67 21 7.33 19.5 5 21V3.75a1 1 0 0 1 1-1Z"/><path d="M8.75 7.5h6.5"/><path d="M8.75 11h6.5"/><path d="M8.75 14.5h3.5"/>'

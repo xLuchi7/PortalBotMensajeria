@@ -99,7 +99,7 @@ export function Flujo({ pasos, nombre }) {
           <linearGradient id={`vrf-${id}`} x1="0" y1="0" x2="1" y2="0">
             <stop offset="0%" style={{ stopColor: 'var(--oro)', stopOpacity: 0.55 }} />
             <stop offset="50%" style={{ stopColor: 'var(--oro)', stopOpacity: 0.8 }} />
-            <stop offset="100%" style={{ stopColor: 'var(--jade)' }} />
+            <stop offset="100%" style={{ stopColor: 'var(--estado-bien)' }} />
           </linearGradient>
           <linearGradient id={`vrf-luz-${id}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#fff" stopOpacity="0.22" />

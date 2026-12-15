@@ -1,24 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import Form from '../components/Form.jsx';
 import Modal from '../components/Modal.jsx';
-import { CargaFlotante, CargaRyu, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CargaRyu, Empty, ErrorCarga, PageHead, Pagination, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useAuth, useClienteId } from '../lib/auth.jsx';
 import { useEnVivo } from '../lib/eventos.jsx';
 import { dolares, fecha, plata } from '../lib/format.js';
 import { nivelDe, EDITAR } from '../lib/permisos.js';
+import { ESTADO_SALDO, costoPorRespuesta, diasRestantes, marcaAviso, nivelSaldo, respuestasCon, textoDias } from '../lib/saldo.js';
 
 // Saldo de IA (docs/FUNCIONES.md › Saldo de IA): lo que queda para que responda el
-// asistente, recargas con Mercado Pago y el historial. El admin además prende el
-// cobro, cambia el margen y carga saldo a mano.
+// asistente, cuánto dura, el consumo de los últimos 30 días, recargas con Mercado
+// Pago y el historial. El admin además prende el cobro, cambia el margen y carga
+// saldo a mano.
 const ESTADO_MOV = {
   acreditada: ['Acreditada', 'badge-activo'],
   pendiente: ['Pendiente', 'badge-pendiente'],
   rechazada: ['Rechazada', 'badge-inactivo'],
 };
+
+const AYUDA = (
+  <>
+    <p>Cada vez que el asistente responde un mensaje usa inteligencia artificial, y eso tiene un costo según lo largo de la conversación.
+      Ese costo se descuenta de tu saldo, en dólares. Una respuesta típica cuesta unos centavos de dólar.</p>
+    <p>Recargás con Mercado Pago (en pesos, a la cotización del día) y el saldo se acredita apenas se aprueba el pago.
+      Si se termina, el asistente deja de responder y los chats nuevos pasan a <strong>Atención Humana</strong> hasta que recargues.</p>
+  </>
+);
+
+const numero = n => Math.abs(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function Saldo() {
   useTitulo('Saldo de IA');
@@ -54,43 +67,20 @@ export default function Saldo() {
   return (
     <>
       <PageHead icono="wallet" titulo="Saldo de IA"
-                sub="Lo que queda para que el asistente responda. Cada respuesta descuenta lo que cuesta; recargás cuando quieras." />
-
-      <PageHelp titulo="¿Cómo funciona el saldo?">
-        <p>Cada vez que el asistente responde un mensaje usa inteligencia artificial, y eso tiene un costo según lo largo de la conversación.
-          Ese costo se descuenta de tu saldo, en dólares. Una respuesta típica cuesta unos centavos de dólar.</p>
-        <p>Recargás con Mercado Pago (en pesos, a la cotización del día) y el saldo se acredita apenas se aprueba el pago.
-          Si se termina, el asistente deja de responder y los chats nuevos pasan a <strong>Atención Humana</strong> hasta que recargues.</p>
-      </PageHelp>
+                sub="El crédito que usa tu asistente para responder. Se carga por adelantado y cada respuesta descuenta unos centavos."
+                ayuda={{ titulo: '¿Cómo funciona el saldo?', contenido: AYUDA }} />
 
       {resumen.error && !s ? <div className="card"><ErrorCarga error={resumen.error} onReintentar={resumen.reload} /></div> : (
-        <>
-          {s?.estado === 'agotado' && (
-            <div className="alert alert-error"><Icon name="alertTriangle" /> Se terminó el saldo: el asistente no está respondiendo. Recargá para que vuelva a atender.</div>
-          )}
-          {s?.estado === 'bajo' && (
-            <div className="alert alert-warning"><Icon name="alertTriangle" /> Te queda poco saldo. Recargá antes de que el asistente deje de responder.</div>
-          )}
-
-          <Stats>
-            <Stat icono="wallet" tono={s?.estado === 'agotado' ? 'danger' : s?.estado === 'bajo' ? 'warning' : 'success'} cargando={!s}
-                  valor={s ? dolares(Math.max(s.saldoUsd, 0)) : '…'} texto="Saldo disponible" />
-            <Stat icono="messages" tono="primary" cargando={!s}
-                  valor={s?.respuestasRestantes != null ? `≈ ${s.respuestasRestantes.toLocaleString('es-AR')}` : '—'} texto="Respuestas que alcanzan" />
-            <Stat icono="clock" tono="info" cargando={!s} valor={s ? dolares(s.consumoHoyUsd) : '…'} texto="Consumido hoy" />
-            <Stat icono="trendingUp" tono="primary" cargando={!s}
-                  valor={s ? dolares(s.consumo30Usd) : '…'} texto={s ? `Últimos 30 días · ${s.respuestas30.toLocaleString('es-AR')} respuestas` : 'Últimos 30 días'} />
-          </Stats>
-
-          <div className="saldo-grilla">
-            {puedeRecargar && <Recargar saldo={s} clienteId={clienteId} alPagar={recargar} />}
-            {esAdmin && s && <AdminSaldo saldo={s} clienteId={clienteId} alGuardar={recargar} />}
-          </div>
-        </>
+        <div className={`saldo-tablero ${puedeRecargar ? '' : 'is-sin-recarga'}`}>
+          <Resumen s={s} consumo={movs.data?.consumo} />
+          {puedeRecargar && <Recargar saldo={s} clienteId={clienteId} alPagar={recargar} />}
+        </div>
       )}
 
-      <div className={`card ${movs.loading && movs.data && !movs.cambiando ? 'is-loading' : ''}`}>
-        <h3 className="saldo-tabla-titulo">Recargas y movimientos</h3>
+      {esAdmin && s && <AdminSaldo saldo={s} clienteId={clienteId} alGuardar={recargar} />}
+
+      <section className={`card saldo-movs ${movs.loading && movs.data && !movs.cambiando ? 'is-loading' : ''}`}>
+        <Cabeza icono="receipt" titulo="Recargas y movimientos" texto="Lo que entró a tu saldo: recargas, ajustes y regalos." />
         <CargaFlotante enTarjeta visible={movs.cambiando} titulo="Buscando tus movimientos" />
         {movs.error && !movs.data ? <ErrorCarga error={movs.error} onReintentar={movs.reload} />
           : !movs.data ? <TablaCargando columnas={4} />
@@ -106,13 +96,13 @@ export default function Saldo() {
                       const [estado, clase] = ESTADO_MOV[m.estado] || [m.estado, 'badge-neutral'];
                       return (
                         <tr key={m.id}>
-                          <td><span className="cell-fecha">{f.dia}<small>{f.hora}</small></span></td>
-                          <td>
+                          <td className="saldo-mov-fecha"><span className="cell-fecha">{f.dia}<small>{f.hora}</small></span></td>
+                          <td className="saldo-mov-texto">
                             {m.tipo === 'recarga' ? `Recarga con Mercado Pago${m.montoArs != null ? ` (${plata(m.montoArs)})` : ''}` : m.detalle || 'Ajuste'}
                             {m.tipo === 'recarga' && m.detalle && <small className="saldo-mov-detalle">{m.detalle}</small>}
                           </td>
-                          <td className={`col-num saldo-monto ${m.estado !== 'acreditada' ? `is-sin-acreditar is-${m.estado}` : m.montoUsd < 0 ? 'is-negativo' : ''}`}>{m.montoUsd > 0 ? '+' : ''}{dolares(m.montoUsd)}</td>
-                          <td className="col-center"><span className={`badge ${clase}`}>{estado}</span></td>
+                          <td className={`col-num saldo-monto saldo-mov-monto ${m.estado !== 'acreditada' ? `is-sin-acreditar is-${m.estado}` : m.montoUsd < 0 ? 'is-negativo' : ''}`}>{m.montoUsd > 0 ? '+' : ''}{dolares(m.montoUsd)}</td>
+                          <td className="col-center saldo-mov-estado"><span className={`badge ${clase}`}>{estado}</span></td>
                         </tr>
                       );
                     })}
@@ -122,10 +112,137 @@ export default function Saldo() {
               <Pagination page={movs.data.page} totalPages={movs.data.totalPages} />
             </>
           )}
-      </div>
+      </section>
     </>
   );
 }
+
+// ── Resumen: saldo, batería, cuánto dura, consumo de 30 días y uso ─────────────
+
+function Resumen({ s, consumo }) {
+  if (!s) {
+    return (
+      <section className="card saldo-resumen is-cargando" aria-busy="true">
+        <div className="saldo-resumen-cuerpo">
+          <div className="saldo-principal">
+            <span className="skeleton" style={{ width: 140, height: 14 }} />
+            <span className="skeleton" style={{ width: 220, height: 54, marginTop: 18 }} />
+            <span className="skeleton" style={{ width: '100%', height: 10, marginTop: 22 }} />
+            <span className="skeleton" style={{ width: '80%', height: 44, marginTop: 22 }} />
+          </div>
+          <div className="saldo-evolucion"><span className="skeleton" style={{ width: '100%', height: 150 }} /></div>
+        </div>
+      </section>
+    );
+  }
+  const [nombre, nota] = ESTADO_SALDO[s.estado] || ESTADO_SALDO.ok;
+  const nivel = nivelSaldo(s);
+  const aviso = marcaAviso(s);
+  const dias = textoDias(diasRestantes(s));
+  const porRespuesta = costoPorRespuesta(s);
+  const promedioDia = s.consumo30Usd / 30;
+
+  return (
+    <section className={`card saldo-resumen is-${s.estado}`}>
+      <div className="saldo-resumen-cuerpo">
+        <div className="saldo-principal">
+          <div className="saldo-arriba">
+            <span className="saldo-etiqueta"><Icon name="wallet" /> Saldo disponible</span>
+            <span className="saldo-estado">{s.estado === 'agotado' ? <Icon name="alertTriangle" /> : s.estado === 'bajo' ? <Icon name="clock" /> : null}{nombre}</span>
+          </div>
+          <div className="saldo-monto-grande" aria-label={dolares(s.saldoUsd)}>
+            <small>US$</small>{s.saldoUsd < 0 ? '-' : ''}{numero(s.saldoUsd)}
+          </div>
+          <p className="saldo-nota-estado">{nota}</p>
+
+          {s.estado !== 'sin_cobro' && (
+            <div className="saldo-bateria">
+              <span className="saldo-bateria-barra" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(nivel)} aria-label="Nivel del saldo">
+                <i style={{ width: `${nivel}%` }} />
+                {aviso != null && <b style={{ left: `${aviso}%` }} />}
+              </span>
+              {s.avisoUsd > 0 && <span className="saldo-bateria-texto">Te avisamos cuando baja de {dolares(s.avisoUsd)}</span>}
+            </div>
+          )}
+
+          <div className="saldo-principal-pie">
+            <div className="saldo-equivale">
+              <div className="saldo-equivale-item is-jade">
+                <span className="saldo-equivale-icono"><Icon name="bot" /></span>
+                <span><strong>{s.respuestasRestantes != null ? `~${s.respuestasRestantes.toLocaleString('es-AR')}` : '—'}</strong><small>respuestas más del asistente</small></span>
+              </div>
+              <div className="saldo-equivale-item is-oro">
+                <span className="saldo-equivale-icono"><Icon name="clock" /></span>
+                <span><strong>{dias || '—'}</strong><small>al ritmo de los últimos 30 días</small></span>
+              </div>
+            </div>
+            <div className="saldo-metricas">
+              <Metrica icono="activity" titulo="Gastado hoy" valor={dolares(s.consumoHoyUsd)} texto="desde las 0 h" />
+              <Metrica icono="calendar" titulo="Últimos 30 días" valor={dolares(s.consumo30Usd)} texto={`${dolares(promedioDia)} por día`} />
+              <Metrica icono="messages" titulo="Respuestas" valor={s.respuestas30.toLocaleString('es-AR')} texto="últimos 30 días" />
+              <Metrica icono="tagSparkle" titulo="Cada respuesta" valor={porRespuesta ? `US$ ${porRespuesta.toLocaleString('es-AR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}` : '—'} texto="en promedio" />
+            </div>
+          </div>
+        </div>
+
+        <div className="saldo-evolucion">
+          <div className="saldo-evolucion-titulo">
+            <strong>Consumo de los últimos 30 días</strong>
+            <span>{dolares(promedioDia)} por día en promedio</span>
+          </div>
+          <BarrasConsumo consumo={consumo} />
+        </div>
+      </div>
+
+    </section>
+  );
+}
+
+function Metrica({ icono, titulo, valor, texto }) {
+  return (
+    <div className="saldo-metrica">
+      <span className="saldo-metrica-icono"><Icon name={icono} /></span>
+      <span><small>{titulo}</small><strong>{valor}</strong><em>{texto}</em></span>
+    </div>
+  );
+}
+
+// Clave "AAAA-MM-DD" de un día local.
+const claveDia = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+// Barras del consumo por día (lo cobrado). Los días sin uso quedan en cero; hoy va
+// marcado con el sello, como en el resto de los gráficos.
+function BarrasConsumo({ consumo }) {
+  const dias = useMemo(() => {
+    const porDia = new Map((consumo || []).map(d => [String(d.fecha).slice(0, 10), d]));
+    const hoy = new Date();
+    return Array.from({ length: 30 }, (_, i) => {
+      const d = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - (29 - i));
+      const k = claveDia(d);
+      const v = porDia.get(k);
+      return { k, d, usd: v?.usd || 0, respuestas: v?.respuestas || 0, hoy: i === 29 };
+    });
+  }, [consumo]);
+  if (!consumo) return <span className="skeleton saldo-barras-esqueleto" />;
+  const max = Math.max(...dias.map(d => d.usd), 0.01);
+  const ddmm = d => d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+  if (!dias.some(d => d.usd > 0)) return <p className="saldo-barras-vacio">Todavía no hay consumo en estos 30 días.</p>;
+  return (
+    <>
+      <div className="saldo-barras" role="img" aria-label={`Consumo por día. Máximo ${dolares(max)}`}>
+        {dias.map(d => (
+          <span key={d.k} className={`saldo-barra ${d.hoy ? 'is-hoy' : ''}`}
+                title={`${d.hoy ? 'Hoy' : ddmm(d.d)}: ${dolares(d.usd)} · ${d.respuestas.toLocaleString('es-AR')} respuestas`}>
+            <i style={{ height: `${Math.max(d.usd > 0 ? 3 : 0, (d.usd / max) * 100)}%` }} />
+          </span>
+        ))}
+      </div>
+      <div className="saldo-barras-eje"><span>{ddmm(dias[0].d)}</span><span>Máx. {dolares(max)}</span><span>Hoy</span></div>
+    </>
+  );
+}
+
+// ── Recargar ────────────────────────────────────────────────────────────────
 
 function Recargar({ saldo, clienteId, alPagar }) {
   const avisar = useAvisar();
@@ -133,19 +250,30 @@ function Recargar({ saldo, clienteId, alPagar }) {
   const [yendo, setYendo] = useState(false);
   const [pagando, setPagando] = useState(null); // US$ del modal de pago abierto
 
-  if (!saldo) return <section className="card saldo-recargar"><TablaCargando filas={2} columnas={4} /></section>;
+  if (!saldo) {
+    return (
+      <section className="card saldo-recarga" aria-busy="true">
+        <span className="skeleton" style={{ width: 160, height: 18 }} />
+        <span className="skeleton" style={{ width: '100%', height: 150, marginTop: 20 }} />
+        <span className="skeleton" style={{ width: '100%', height: 46, marginTop: 16 }} />
+      </section>
+    );
+  }
   if (!saldo.recargaDisponible) {
     return (
-      <section className="card saldo-recargar">
-        <Cabeza icono="wallet" titulo="Recargar saldo" texto="Las recargas online todavía no están habilitadas." />
+      <section className="card saldo-recarga">
+        <Cabeza icono="zap" titulo="Cargar saldo" texto="Las recargas online todavía no están habilitadas." />
         <p className="saldo-nota">Escribinos y te cargamos saldo por transferencia.</p>
       </section>
     );
   }
 
   const montoUsd = Math.round(Number(monto) * 100) / 100;
+  const valido = montoUsd >= saldo.minimoUsd && montoUsd <= saldo.maximoUsd;
   // Con tarjeta habilitada (Public Key + cotización) se abre el modal para elegir; si no, directo a Mercado Pago.
   const conTarjeta = Boolean(saldo.publicKeyTarjeta && saldo.cotizacionArs);
+  const despues = Math.max(saldo.saldoUsd, 0) + (valido ? montoUsd : 0);
+  const respuestasDespues = respuestasCon(saldo, despues);
 
   const irAMercadoPago = async () => {
     setYendo(true);
@@ -155,7 +283,7 @@ function Recargar({ saldo, clienteId, alPagar }) {
     } catch (err) { avisar(err); setYendo(false); }
   };
   const ir = () => {
-    if (!(montoUsd >= saldo.minimoUsd && montoUsd <= saldo.maximoUsd)) {
+    if (!valido) {
       avisar({ ok: false, tipo: 'warning', mensaje: `Elegí Entre US$ ${saldo.minimoUsd} Y US$ ${saldo.maximoUsd}` });
       return;
     }
@@ -164,29 +292,46 @@ function Recargar({ saldo, clienteId, alPagar }) {
   };
 
   return (
-    <section className="card saldo-recargar">
-      <Cabeza icono="wallet" titulo="Recargar saldo"
-              texto={`Elegí cuánto cargar. Pagás en pesos ${conTarjeta ? 'con tarjeta o Mercado Pago' : 'con Mercado Pago'}, a la cotización del día.`} />
+    <section className="card saldo-recarga">
+      <Cabeza icono="zap" titulo="Cargar saldo" texto="Elegí un monto. Pagás en pesos, a la cotización del día." />
       <Form onSubmit={ir}>
         <div className="saldo-paquetes" role="radiogroup" aria-label="Monto a recargar">
-          {saldo.paquetes.map(p => (
-            <button key={p} type="button" role="radio" aria-checked={Number(monto) === p}
-                    className={`saldo-paquete ${Number(monto) === p ? 'is-elegido' : ''}`} onClick={() => setMonto(p)}>
-              {dolares(p)}
-            </button>
-          ))}
+          {saldo.paquetes.map(p => {
+            const resp = respuestasCon(saldo, p);
+            return (
+              <button key={p} type="button" role="radio" aria-checked={Number(monto) === p}
+                      className={`saldo-paquete ${Number(monto) === p ? 'is-elegido' : ''}`} onClick={() => setMonto(p)}>
+                <strong>{dolares(p).replace(',00', '')}</strong>
+                {resp != null && <small>~{resp.toLocaleString('es-AR')} respuestas</small>}
+              </button>
+            );
+          })}
         </div>
         <label className="saldo-otro">
-          Otro monto (US$)
-          <input type="number" min={saldo.minimoUsd} max={saldo.maximoUsd} step="1" value={monto}
-                 onChange={e => setMonto(e.target.value)} required />
+          <span>Otro monto</span>
+          <span className="saldo-otro-campo">
+            <b>US$</b>
+            <input type="number" min={saldo.minimoUsd} max={saldo.maximoUsd} step="1" value={monto}
+                   onChange={e => setMonto(e.target.value)} required aria-label="Otro monto en dólares" />
+          </span>
         </label>
-        {conTarjeta && montoUsd >= saldo.minimoUsd && montoUsd <= saldo.maximoUsd && (
-          <p className="saldo-nota saldo-total-pesos">Total: <strong>{plata(Math.ceil(montoUsd * saldo.cotizacionArs))}</strong></p>
-        )}
-        <button type="submit" className="btn btn-primary" disabled={yendo}>
+
+        <div className="saldo-total">
+          <div className="saldo-total-fila">
+            <span>Total a pagar</span>
+            <strong>{saldo.cotizacionArs && valido ? plata(Math.ceil(montoUsd * saldo.cotizacionArs)) : valido ? dolares(montoUsd) : '—'}</strong>
+          </div>
+          {valido && (
+            <div className="saldo-total-despues">
+              Después de recargar: <strong>{dolares(despues)}</strong>{respuestasDespues != null && <> · ~{respuestasDespues.toLocaleString('es-AR')} respuestas</>}
+            </div>
+          )}
+          {saldo.cotizacionArs && <small>US$ 1 = {plata(saldo.cotizacionArs)}</small>}
+        </div>
+
+        <button type="submit" className="btn btn-primary saldo-pagar" disabled={yendo}>
           {yendo ? <><span className="spinner-sm" /> Abriendo Mercado Pago…</>
-            : conTarjeta ? <><Icon name="wallet" /> Pagar</>
+            : conTarjeta ? <><Icon name="lock" /> Pagar</>
             : <><Icon name="externalLink" /> Pagar con Mercado Pago</>}
         </button>
         <p className="saldo-nota saldo-seguro"><Icon name="lock" /> Tarjeta de crédito o débito, dinero en cuenta o QR. Lo procesa Mercado Pago.</p>
@@ -228,7 +373,7 @@ function coloresDelTema() {
     inputBackgroundColor: v('--laca-panel-2'),
     formBackgroundColor: 'transparent',
     outlinePrimaryColor: v('--laca-borde-fuerte'),
-    errorColor: v('--rosado'),
+    errorColor: v('--estado-error-texto'),
     buttonTextColor: v('--oro-tinta'),
     borderRadiusMedium: '10px',
     borderRadiusLarge: '14px',

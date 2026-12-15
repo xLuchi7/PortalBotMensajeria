@@ -85,7 +85,8 @@ function validar(body) {
     }
     campos.push(campo);
   }
-  return { datos: { nombre, categoria, titulo, intro, botonEnviar, mensaje, botonAbrir, campos } };
+  // reclamo: cada respuesta abre un reclamo (lo hace el bot al recibirla).
+  return { datos: { nombre, categoria, reclamo: body?.reclamo === true, titulo, intro, botonEnviar, mensaje, botonAbrir, campos } };
 }
 
 // Definición del portal → Flow JSON de Meta (una pantalla, sin servidor propio:
@@ -259,12 +260,13 @@ async function vistaPrevia(clienteId, flowId) {
   return url;
 }
 
-async function respuestas(clienteId, { flowId = null, desde = 0, cantidad = 50 } = {}) {
+async function respuestas(clienteId, { flowId = null, desde = 0, cantidad = 50, soloSinAtender = false } = {}) {
   const r = await ejecutarBot('dbo.usp_Portal_FlowRespuestasListar', {
     clienteId: [sql.Int, clienteId],
     flowId: [sql.NVarChar(50), flowId ? String(flowId) : null],
     desde: [sql.Int, desde],
     cantidad: [sql.Int, cantidad],
+    soloSinAtender: [sql.Bit, soloSinAtender],
   });
   const filas = r.recordsets[0].map(f => ({
     id: f.id,
@@ -273,9 +275,35 @@ async function respuestas(clienteId, { flowId = null, desde = 0, cantidad = 50 }
     userId: f.userId,
     contacto: f.contacto || null,
     fecha: f.fecha,
+    atendidaEn: f.atendidaEn || null,
+    atendidaPor: f.atendidaPor || null,
+    reclamo: f.escalamientoId ? { id: f.escalamientoId, estado: f.reclamoEstado || 'pendiente' } : null,
     campos: camposRespuesta(parsear(f.definicion), parsear(f.respuesta)),
   }));
-  return { filas, total: r.recordsets[1][0]?.total ?? 0 };
+  const t = r.recordsets[1][0] || {};
+  return { filas, total: t.total ?? 0, sinAtender: t.sinAtender ?? 0 };
+}
+
+// Marca una respuesta (id) o todas las sin atender (id null, de flowId si viene)
+// como atendidas, o una sola de nuevo como sin atender. Devuelve cuántas cambiaron.
+async function atender(clienteId, { id = null, flowId = null, atendida = true, usuario = null } = {}) {
+  const r = await ejecutarBot('dbo.usp_Portal_FlowRespuestaAtender', {
+    clienteId: [sql.Int, clienteId],
+    id: [sql.BigInt, id],
+    flowId: [sql.NVarChar(50), flowId ? String(flowId) : null],
+    atendida: [sql.Bit, atendida],
+    usuario: [sql.NVarChar(200), usuario],
+  });
+  return r.recordset[0]?.cambiadas ?? 0;
+}
+
+// Prende o apaga "cada respuesta abre un reclamo". Solo toca la definición que
+// guarda el portal (Meta no la conoce), así que sirve también para los publicados.
+async function cambiarReclamo(clienteId, flowId, activo, usuario) {
+  const r = await ejecutarBot('dbo.usp_Portal_FlowObtener', { clienteId: [sql.Int, clienteId], flowId: [sql.NVarChar(50), String(flowId)] });
+  const d = parsear(r.recordset[0]?.definicion);
+  if (!d) throw new ErrorFlow('Formulario No Encontrado');
+  await guardarDefinicion(clienteId, flowId, { ...d, reclamo: activo === true }, usuario);
 }
 
 // Lo manda el bot (mensaje con botón que abre el formulario; dentro de las 24 h).
@@ -309,6 +337,8 @@ module.exports = {
   quitar,
   vistaPrevia,
   respuestas,
+  atender,
+  cambiarReclamo,
   enviar,
   publicados,
 };

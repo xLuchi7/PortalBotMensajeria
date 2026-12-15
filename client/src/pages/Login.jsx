@@ -6,6 +6,7 @@ import Guardian from '../components/Guardian.jsx';
 import { CargaRyu } from '../components/ui.jsx';
 import { inicioDe, useAuth } from '../lib/auth.jsx';
 import { linkContacto } from '../lib/contacto.js';
+import { rgbDe } from '../lib/paleta.js';
 
 // Fondo: laca negra con el dibujo de olas japonesas (seigaiha) casi apagado (CSS)
 // y, en este canvas, brasas que flotan de abajo hacia arriba (las que salen por arriba
@@ -51,10 +52,11 @@ export function Fondo({ anclaRef, pulsoRef }) {
     const luz = document.createElement('canvas');
     const lctx = luz.getContext('2d');
     const conMouse = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-    const oro = sprite(64, '242, 205, 120');
-    const roja = sprite(64, '229, 98, 58');
+    // Brasas de oro y del sello; el halo es sombra (negro), no un color de la paleta.
+    const oro = sprite(64, rgbDe('--oro'));
+    const roja = sprite(64, rgbDe('--sello'));
     const halo = sprite(128, '0, 0, 0');
-    const dibujo = seigaiha('rgba(250, 230, 170, 0.85)');
+    const dibujo = seigaiha(`rgba(${rgbDe('--oro-claro')}, 0.85)`);
     let w = 0, h = 0, patron = null, brasas = [], cuadro = 0, mouse = null, tarjeta = null, antes = 0;
     const destellos = [];
 

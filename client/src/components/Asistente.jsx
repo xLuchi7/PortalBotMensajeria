@@ -397,8 +397,8 @@ function Grafico({ serie, periodo, metricas, kpis, moneda, inicial = 'chats' }) 
           <svg width={ancho} height={ALTO} role="img" aria-label={`${m.label} por día, ${periodo}`}>
             <defs>
               <linearGradient id="grafico-degrade" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#f7e3a6" />
-                <stop offset="100%" stopColor="#a87d32" />
+                <stop offset="0%" style={{ stopColor: 'var(--oro-claro)' }} />
+                <stop offset="100%" style={{ stopColor: 'var(--oro-hondo)' }} />
               </linearGradient>
             </defs>
             {[0, 1, 2, 3, 4].map(i => (
@@ -492,7 +492,11 @@ function horasMinutos(min) {
 // Cuánto queda para que WhatsApp cierre la ventana de 24 hs de ese chat.
 function Queda({ minutos }) {
   const clase = minutos <= 120 ? 'is-urgente' : minutos <= 360 ? 'is-pronto' : '';
-  return <span className={`queda ${clase}`}>quedan {horasMinutos(Math.max(1, minutos))}</span>;
+  return (
+    <span className={`queda ${clase}`}>
+      <Icon name={clase === 'is-urgente' ? 'alertTriangle' : 'clock'} />quedan {horasMinutos(Math.max(1, minutos))}
+    </span>
+  );
 }
 
 function Avatar({ item }) {
@@ -519,7 +523,7 @@ function Atencion({ atencion, base, botApagado, moneda }) {
     <section className="card inicio-card atencion-card">
       <div className="inicio-card-head">
         <h3>Necesita tu atención</h3>
-        {total > 0 && <span className="atencion-total">{total}</span>}
+        {total > 0 && <span className="atencion-total"><Icon name="clock" />{total}</span>}
       </div>
 
       {total === 0 ? (

@@ -2,28 +2,70 @@
 name: Ryu Hub
 description: El panel de laca donde cada comercio ve y controla lo que su asistente de WhatsApp hace por él.
 colors:
+  laca: "#0b0a0c"
+  laca-hoja: "#121013"
+  laca-panel: "#17151a"
+  laca-tarjeta: "#18161b"
+  laca-flotante: "#1c191f"
+  laca-panel-2: "#1f1c22"
+  laca-luz: "#ffecc8"
+  laca-borde: "rgba(255, 236, 200, 0.09)"
+  laca-borde-fuerte: "rgba(255, 236, 200, 0.16)"
+  laca-texto: "#f5efe4"
+  laca-marfil: "#d8cfbf"
+  laca-sub: "#b9b0a1"
+  laca-muted: "#8f8779"
+  papel: "#ffffff"
   oro: "#e8c36a"
   oro-claro: "#f7e3a6"
   oro-hondo: "#a87d32"
   oro-tinta: "#1b1407"
+  jade: "#92cdaf"
+  jade-claro: "#c5e8d4"
+  jade-hondo: "#4a9073"
+  porcelana: "#9ccfe6"
+  porcelana-claro: "#cfeefc"
+  porcelana-hondo: "#568fa7"
+  plata: "#dfe1e4"
+  plata-clara: "#f7f8fa"
+  plata-honda: "#9b9fa3"
+  oro-rosa: "#f8bdb4"
+  oro-rosa-claro: "#ffe0da"
+  oro-rosa-hondo: "#c8847e"
+  accion: "#e8c36a"
+  accion-claro: "#f7e3a6"
+  accion-tinta: "#1b1407"
+  activo: "#e8c36a"
+  activo-texto: "#f7e3a6"
+  activo-velo: "rgba(232, 195, 106, 0.10)"
+  foco: "#e8c36a"
+  foco-anillo: "rgba(232, 195, 106, 0.32)"
+  estado-bien: "#92cdaf"
+  estado-bien-texto: "#92cdaf"
+  estado-bien-velo: "rgba(146, 205, 175, 0.12)"
+  estado-espera: "#9ccfe6"
+  estado-espera-texto: "#9ccfe6"
+  estado-espera-velo: "rgba(156, 207, 230, 0.14)"
+  estado-pendiente: "#e8c36a"
+  estado-pendiente-texto: "#f7e3a6"
+  estado-pendiente-velo: "rgba(232, 195, 106, 0.13)"
+  estado-error: "#f0583c"
+  estado-error-texto: "#ff8a70"
+  estado-error-hondo: "#a8301a"
+  estado-error-velo: "rgba(240, 88, 60, 0.14)"
+  serie-1: "#e8c36a"
+  serie-2: "#8f8779"
+  serie-3: "#92cdaf"
+  serie-costo: "#f0583c"
+  canal-bot: "#92cdaf"
+  canal-tiendanube: "#2f8fd0"
+  canal-shopify: "#a87d32"
+  canal-mercadolibre: "#c45f9a"
   bermellon: "#f0583c"
   bermellon-texto: "#ff8a70"
   bermellon-claro: "#ffb4a3"
-  laca-marco: "#0b0a0c"
-  laca-hoja: "#121013"
-  laca-panel: "#17151a"
-  laca-tarjeta: "#18161b"
-  laca-panel-alto: "#1f1c22"
-  laca-flotante: "#1c191f"
-  laca-borde: "rgba(255, 236, 200, 0.09)"
-  laca-borde-fuerte: "rgba(255, 236, 200, 0.16)"
-  laca-texto: "#f5efe4"
-  laca-sub: "#b9b0a1"
-  laca-muted: "#8f8779"
-  marfil: "#d8cfbf"
-  oro-apagado: "#a08d66"
-  verde-bien: "#86efac"
-  celeste-espera: "#7dd3fc"
+  bermellon-hondo: "#a8301a"
+  sello: "#f0583c"
 typography:
   display:
     fontFamily: "Sora, Manrope, system-ui, sans-serif"
@@ -85,8 +127,8 @@ spacing:
   xl: "2.8rem"
 components:
   button-primary:
-    backgroundColor: "{colors.oro}"
-    textColor: "{colors.oro-tinta}"
+    backgroundColor: "{colors.accion}"
+    textColor: "{colors.accion-tinta}"
     typography: "{typography.body}"
     rounded: "{rounded.sm}"
     padding: "0.6rem 1.1rem"
@@ -109,8 +151,8 @@ components:
     rounded: "{rounded.md}"
     padding: "1.15rem 1.25rem"
   kpi-destacado:
-    backgroundColor: "{colors.oro}"
-    textColor: "{colors.oro-tinta}"
+    backgroundColor: "{colors.accion}"
+    textColor: "{colors.accion-tinta}"
     rounded: "{rounded.md}"
   nav-item:
     textColor: "{colors.laca-sub}"
@@ -118,14 +160,17 @@ components:
     padding: "0.5rem 0.75rem"
     height: "40px"
   nav-item-active:
-    backgroundColor: "rgba(232, 195, 106, 0.1)"
-    textColor: "{colors.oro-claro}"
+    backgroundColor: "{colors.activo-velo}"
+    textColor: "{colors.activo-texto}"
   badge:
     rounded: "{rounded.pill}"
     padding: "0.3rem 0.8rem"
   badge-error:
-    backgroundColor: "rgba(240, 88, 60, 0.14)"
-    textColor: "{colors.bermellon-texto}"
+    backgroundColor: "{colors.estado-error-velo}"
+    textColor: "{colors.estado-error-texto}"
+  badge-pendiente:
+    backgroundColor: "{colors.estado-pendiente-velo}"
+    textColor: "{colors.estado-pendiente-texto}"
   tooltip:
     backgroundColor: "{colors.laca-flotante}"
     textColor: "{colors.laca-texto}"
@@ -152,7 +197,7 @@ El mundo se movió de un violeta sobre blanco ("La vidriera de noche") a Laca. S
 
 **Key Characteristics:**
 - Negro cálido de laca, nunca negro puro ni grises fríos.
-- Oro para lo valioso y lo activo; bermellón para la firma de marca y para los errores.
+- Oro para lo valioso y lo activo; metales apagados (jade, porcelana, plata, oro rosa) para estados y datos; bermellón para la firma de marca, y el error con su propio rol.
 - Sora para títulos y números; Manrope para todo lo demás; Noto Serif JP solo para el 竜.
 - Paneles con velo de luz arriba y borde cálido translúcido; profundidad por sombra oscura, brillo de oro solo en lo lleno.
 - Animación viva en la marca (Login, dragón del menú, cabecera): se anima igual con "reducir movimiento", por decisión del negocio.
@@ -160,39 +205,80 @@ El mundo se movió de un violeta sobre blanco ("La vidriera de noche") a Laca. S
 
 ## Colors
 
-Una laca de tres capas de negro cálido, un acento de oro con su tinta y un bermellón de sello; los estados usan tonos claros sobre velos translúcidos.
+Una laca de negros cálidos, un oro con su tinta, cuatro metales apagados para los estados y los datos, y un bermellón de sello. Todo sale del `:root` "Paleta Laca" al principio de `styles.css`.
 
-### Primary
-- **Oro** (#e8c36a): el acento único. Lo activo (ítem del menú, pestaña elegida, preset del período), el botón principal, las barras y líneas de gráficos, los focos (`outline` de 2px). Lleno solo en una pieza por pantalla (el primer número del pulso, el botón principal).
-- **Oro Claro** (#f7e3a6): el oro como texto sobre laca: títulos de tarjeta en hover, montos destacados (la ganancia en la dona), links dentro de modales, texto de pastillas de aviso. Es también el extremo luminoso de los degradés de oro.
-- **Oro Hondo** (#a87d32): el extremo oscuro de los degradés de oro y el color de los resplandores (sombras de oro, velo arriba del fondo).
-- **Tinta de Oro** (#1b1407): el texto sobre cualquier superficie llena de oro (botón principal, KPI destacado, total de atención). Nunca blanco sobre oro.
+### Dos capas, dos casas
+- **Primitivos** (`laca-*`, `papel`, `oro-*`, `jade-*`, `porcelana-*`, `plata-*`, `oro-rosa-*`, `bermellon-*`): los valores, y nada más. Un componente no los nombra cuando hay un rol que dice lo mismo.
+- **Roles** (`accion`, `activo`, `foco`, `estado-*`, `serie-*`, `canal-*`, `sello`): lo que usan los componentes. Hay un solo tema, así que los `laca-*` de superficie y de texto hacen de roles neutros sin otra capa encima.
+- **La casa** es el sistema reusable: lacas, oro, metales, estados, bordes cálidos. Otro producto la copia entera.
+- **El sello** es la firma de Ryu: bermellón, el 竜, las olas seigaiha. Para otra marca se cambia solo esa sección.
+- Blanco y negro translúcidos (`rgba(255,255,255,…)`, `rgba(0,0,0,…)`) son luz y sombra (velos de panel, filos, sombras), no colores de la paleta.
 
-### Secondary
-- **Bermellón** (#f0583c): el sello. El 竜 del menú y del Login, el ojo del dragón, la Publicidad en la dona y en la cascada de ganancia, y **todo error** (borde, ícono, barra de la card de error).
-- **Bermellón Texto** (#ff8a70): el bermellón legible como texto chico sobre laca (pérdida en el pulso, badge de cancelado, motivo de reclamo, salir de la sesión).
-- **Bermellón Claro** (#ffb4a3): el avatar de tono bermellón y detalles del Login.
+### Casa: lacas y texto
+- **Laca** (#0b0a0c): el marco. Menú lateral, barra de arriba, fondo del Login y del 竜.
+- **Laca Hoja** (#121013): el fondo del contenido, con un resplandor de oro arriba a la derecha y un toque de sello abajo a la izquierda (radiales al 9% y 3,5%).
+- **Laca Panel** (#17151a) / **Laca Tarjeta** (#18161b) / **Laca Panel 2** (#1f1c22): modales y bandeja, tarjetas del Dashboard, y lo elevado (opciones de los desplegables, paneles de la barra).
+- **Laca Flotante** (#1c191f): tooltips y encabezado/total fijos de las tablas de detalle (opacos).
+- **Laca Luz** (#ffecc8): la luz cálida de los bordes. Nunca se usa llena: **Laca Borde** es la luz al 9% y **Laca Borde Fuerte** al 16% (`color-mix` sobre transparente).
+- **Laca Texto** (#f5efe4): texto principal. **Laca Marfil** (#d8cfbf): texto de apoyo cálido y detalles del Login. **Laca Sub** (#b9b0a1): texto secundario y del menú. **Laca Muted** (#8f8779): ayudas, subtítulos y la serie secundaria de los gráficos.
+- **Papel** (#fff): blanco puro solo para títulos y números cortos, nunca texto largo.
+- Los rótulos de grupo del menú no tienen color propio: son una mezcla de oro hondo y laca muted (`color-mix`).
 
-### Neutral
-- **Laca Marco** (#0b0a0c): menú lateral, barra de arriba, fondo del Login y del 竜.
-- **Laca Hoja** (#121013): el fondo del contenido, con un resplandor de oro arriba a la derecha y un toque de bermellón abajo a la izquierda (radiales al 9% y 3,5%).
-- **Laca Panel** (#17151a) / **Laca Tarjeta** (#18161b) / **Laca Panel Alto** (#1f1c22): modales, tarjetas del Dashboard y superficies elevadas (opciones de select, paneles de la barra).
-- **Laca Flotante** (#1c191f): tooltips y encabezado/total fijos de las tablas de detalle (opacos: lo que pasa por debajo no se ve).
-- **Laca Borde** (rgba(255, 236, 200, 0.09)) y **Laca Borde Fuerte** (rgba(255, 236, 200, 0.16)): bordes cálidos de paneles y campos.
-- **Laca Texto** (#f5efe4): texto principal, marfil cálido. **Laca Sub** (#b9b0a1): texto secundario y del menú. **Laca Muted** (#8f8779): ayudas y subtítulos. **Marfil** (#d8cfbf): detalles del Login. **Oro Apagado** (#a08d66): los rótulos de grupo del menú.
+### Casa: oro
+- **Oro** (#e8c36a): el acento único. Es `accion` (el botón principal, lleno), `activo` (ítem del menú, pestaña, preset del período, con `activo-velo` al 10% y `activo-texto` oro claro), `foco` (contorno de 2px, `foco-anillo` al 32%) y la serie principal de los gráficos. Lleno solo en una pieza por pantalla.
+- **Oro Claro** (#f7e3a6): el oro como texto sobre laca: títulos de tarjeta en hover, montos destacados, texto de lo pendiente. Extremo luminoso de los degradés de oro.
+- **Oro Hondo** (#a87d32): extremo oscuro de los degradés, color de los resplandores y del canal Shopify.
+- **Tinta de Oro** (#1b1407): `accion-tinta`, el texto sobre cualquier oro lleno. Nunca blanco sobre oro.
+
+### Casa: metales
+Misma luz y croma parejos en OKLCH, apagados para no gritar al lado del oro. Cada metal tiene su claro y su hondo, derivados con las mismas proporciones de L/C.
+- **Jade** (#92cdaf / claro #c5e8d4 / hondo #4a9073): lo logrado. Estado bien, lo que hizo el asistente, la ganancia y lo cobrado.
+- **Porcelana** (#9ccfe6 / claro #cfeefc / hondo #568fa7): lo que está en camino. Estado espera.
+- **Plata** (#dfe1e4 / clara #f7f8fa / honda #9b9fa3): el metal neutro, para lo que no es estado: roles de usuario, nivel "info" de los registros, stock libre, links que no compraron, el arranque del flujo "charla → pago".
+- **Oro Rosa** (#f8bdb4 / claro #ffe0da / hondo #c8847e): lo recuperado (carritos, rescates).
+
+### Casa: series y canales
+- **Series de gráficos:** `serie-1` oro, `serie-2` laca muted, `serie-3` jade; `serie-costo` (= `estado-error`) para lo que cuesta plata: publicidad y pérdida.
+- **Canales de venta** (categorías de datos, no la marca de cada uno): `canal-bot` jade, `canal-tiendanube` #2f8fd0, `canal-shopify` oro hondo, `canal-mercadolibre` #c45f9a. Validados para apilar de noche (banda de luz pareja, daltonismo) y con ≥ 4,5:1 sobre laca (Tiendanube 5,10 sobre tarjeta, Mercado Libre 4,66), así que un solo valor sirve de relleno y de texto. Los viejos `--azul` y `--magenta` se fundieron en ellos; el canal del bot es jade (el #2eae6b anterior estaba muerto: Ventas ya lo pisaba con jade).
+
+### Sello
+- **Bermellón** (#f0583c): `sello`. El 竜 del menú y del Login, el ojo del dragón, "hoy" en gráficos y calendario.
+- **Bermellón Texto** (#ff8a70), **Bermellón Claro** (#ffb4a3, avatar de tono bermellón, brasas del Login), **Bermellón Hondo** (#a8301a).
+- **Olas** (`sello-olas`, trama seigaiha de 64×32 en oro al 7,5%; `sello-olas-ancha`, 96×48 al 3,5%) y **marca-ciclo** (7s, el ciclo de luz del dragón del menú).
+- Las brasas (`Brasas.jsx`) leen `--oro` y `--sello` con `rgbDe` de `lib/paleta.js`: cambian solas con el sello.
 
 ### Estados
-- **Verde Bien** (#86efac) sobre rgba(134, 239, 172, 0.12): entregado, resuelto, conectado, ventas del bot, "Todo al día".
-- **Celeste Espera** (#7dd3fc) sobre rgba(125, 211, 252, 0.14): por confirmar, en proceso, intenciones de compra.
-- **Oro** sobre rgba(232, 195, 106, 0.13): pendiente, "queda poco".
-- **Bermellón Texto** sobre rgba(240, 88, 60, 0.14): urgente, cancelado, error.
+Texto en el tono claro sobre un velo translúcido del mismo tono.
+- **Bien:** jade #92cdaf sobre velo jade 12%. Entregado, resuelto, conectado, compró, atendido, ventas del bot, "Todo al día", ganancia.
+- **Espera:** porcelana #9ccfe6 sobre velo 14%. Por confirmar, confirmado/en proceso, intenciones de compra, por cobrar y por despachar en Ventas (reemplazó a la plata/"nácar" que había ahí).
+- **Pendiente:** oro claro sobre velo de oro 13%, con ícono de reloj (o alerta si es un aviso). Pendiente, queda poco, espera respuesta, necesita tu atención.
+- **Error:** `estado-error-texto` #ff8a70 sobre velo 14% (`estado-error` #f0583c para borde e ícono, `estado-error-hondo` #a8301a). Urgente, cancelado, reclamado, error, pérdida, publicidad.
+
+Contraste WCAG medido (texto sobre su velo apoyado en tarjeta / hoja; y sobre tarjeta / hoja lisas):
+
+| Estado | Sobre su velo (tarjeta / hoja) | Liso (tarjeta / hoja) |
+|---|---|---|
+| Bien (jade) | 7,81 / 8,39 | 9,90 / 10,43 |
+| Espera (porcelana) | 7,91 / 8,52 | 10,67 / 11,25 |
+| Pendiente (oro claro) | 10,74 / 11,55 | 14,10 / 14,87 |
+| Error (#ff8a70) | 6,62 / 7,05 | 7,80 / 8,22 |
+
+Todos pasan AA, y AAA salvo el error sobre su velo (6,6: AA de sobra para texto chico). Los contadores de la barra de pestañas del celular (velo opaco) dan 8,97–9,44; el delta "bien" sobre el oro lleno, 5,4.
+
+**Un solo jade.** El jade quiere decir "lo logrado" en todo el portal: el estado bien, lo que hizo el asistente, la ganancia y lo cobrado. El jade de Rentabilidad (línea de ganancia, ventas del bot) y el del estado dicen lo mismo, así que no chocan. El jade nunca se usa para una categoría ajena.
 
 ### Named Rules
 **The Gold Is Value Rule.** El oro marca lo que vale: el dato importante, lo activo, la acción principal. Si todo brilla en oro, nada vale; lleno, una sola pieza por pantalla.
 
-**The Seal Rule.** El bermellón es el sello de la marca y la voz de los errores. No se usa como decoración ni para "resaltar": si aparece, es la firma (竜, dragón) o algo salió mal o cuesta plata (publicidad, pérdida).
+**The Seal Rule.** El bermellón es el sello de la marca. No se usa como decoración ni para "resaltar": si aparece, es la firma (竜, dragón, "hoy"). Los errores y lo que cuesta plata (publicidad, pérdida) van en `estado-error` y `serie-costo`, que hoy tienen el mismo valor.
 
-**The No Amber Rule.** "Por confirmar" y "en proceso" van en celeste, nunca en ámbar ni naranja: el ámbar se confunde con el oro.
+**The No Amber Rule.** "Por confirmar" y "en proceso" van en porcelana, nunca en ámbar ni naranja: el ámbar se confunde con el oro.
+
+**The Pending Veil Rule.** Lo pendiente va siempre en velo de oro con su ícono (reloj, o alerta si es un aviso), nunca en oro lleno y nunca sin ícono. El oro lleno sigue siendo una sola pieza por pantalla (el KPI destacado o el botón principal). Se aplica en `badge-pendiente`/`badge-warning` (ícono por máscara CSS con `--icono-reloj`/`--icono-alerta`), los chips de "queda", el total de "Necesita tu atención", el filtro y el chip de pendiente de la bandeja y el reloj de "esperando respuesta" (que reemplazó al punto de oro), el estado de Pedidos (`SelectorEstado`, con ícono por estado) y los contadores de la barra de pestañas del celular (velo opaco, ya no oro lleno). El "Pendiente" de reclamos y de humano solicitado pasó del rojo al oro.
+
+**The House and Seal Rule.** La casa (lacas, oro, metales, estados, bordes cálidos) es reusable; el sello (bermellón, el 竜, las olas seigaiha, las brasas que leen `--oro`/`--sello` por `rgbDe` de `lib/paleta.js`) es la firma de Ryu y es lo único que se cambia para otra marca. El error vive en la casa con valor propio aunque hoy sea igual al bermellón; la publicidad y los costos usan `serie-costo` (= error); "hoy" en gráficos y calendario y el 竜 usan `--sello`.
+
+**The No Loose Hex Rule.** En la capa Laca no hay hex ni rgba de colores de la paleta fuera del `:root`: lo que haga falta se deriva con `color-mix` desde los tokens. Excepciones conocidas, que son deuda y no paleta: el `:root` viejo del tema de día y las reglas base de esa época que `.tema-noche`/`.vista-laca` pisan.
 
 ## Typography
 
@@ -209,7 +295,7 @@ Una laca de tres capas de negro cálido, un acento de oro con su tinta y un berm
 - **Title** (700, 0.98rem, -0.015em): títulos de tarjeta; pasan a oro claro en hover.
 - **Numeral** (700, clamp(1.6rem, 2.2vw, 2.15rem), 1.05, -0.045em, cifras tabulares): números del pulso, KPIs, centro de la dona (32px), montos de la cascada.
 - **Body** (400, 15px, 1.5): todo el texto corrido; ayudas largas a un máximo de 720–820px.
-- **Label** (600, 0.68rem, 0.14em, MAYÚSCULAS): solo los rótulos de grupo del menú lateral, en oro apagado.
+- **Label** (600, 0.68rem, 0.14em, MAYÚSCULAS): solo los rótulos de grupo del menú lateral, en una mezcla de oro hondo y laca muted.
 
 ### Named Rules
 **The Sora Speaks Numbers Rule.** Todo número grande nuevo (tarjeta, KPI, total) va en Sora con cifras tabulares: se suma a la lista de selectores al principio de styles.css.
@@ -260,7 +346,7 @@ Firmes y cálidos; el principal es una pieza de oro.
 
 ### Chips y pastillas
 - **Período / segmentados:** contenedor rgba(255,255,255,0.05) con filo interior; la opción activa lleva degradé de oro translúcido, filo de oro claro y texto blanco u oro claro.
-- **Badges de estado:** píldora con velo translúcido del tono y texto en el tono claro (ver Estados).
+- **Badges de estado:** píldora con velo translúcido del tono y texto en el tono claro (ver Estados); la de pendiente y la de aviso llevan su ícono (reloj, alerta) por máscara CSS.
 - **Bandeja de pendientes (cabecera):** un solo panel partido por filetes; cada pendiente es número grande en Sora en su tono + frase en dos renglones + flecha.
 
 ### Cards / Containers
@@ -273,11 +359,11 @@ Firmes y cálidos; el principal es una pieza de oro.
 ### Inputs / Fields
 - **Style:** fondo rgba(255,255,255,0.05), borde Laca Borde Fuerte, radio 10px, padding 0.65rem 0.8rem.
 - **Focus:** borde de oro y anillo de oro translúcido; en modales el hover ya entibia el borde a oro al 45%.
-- **Error:** siempre en bermellón (borde, ícono en círculo bermellón con halo, título + detalle).
+- **Error:** siempre en `estado-error` (borde, ícono en círculo con halo) y `estado-error-texto` (título + detalle).
 - **Fechas:** nunca el `<input type="date">` nativo; se usa el calendario de rango propio (semana de lunes a domingo, días fuera de rango apagados, rango en velo de oro, puntas llenas de oro).
 
 ### Navigation
-- **Menú lateral:** Laca Marco con olas seigaiha al pie. Ítems de 40px de alto, radio 11px, Manrope 500 0.88rem en Laca Sub; hover con velo cálido al 4% y el ícono crece a 1.1. **Activo:** luz de oro que nace del ícono (radial al 20%) sobre un velo de oro, filo fino de oro y texto oro claro 600, sin barrita lateral.
+- **Menú lateral:** Laca con olas seigaiha al pie. Ítems de 40px de alto, radio 11px, Manrope 500 0.88rem en Laca Sub; hover con velo cálido al 4% y el ícono crece a 1.1. **Activo:** luz de oro que nace del ícono (radial al 20%) sobre un velo de oro, filo fino de oro y texto oro claro 600, sin barrita lateral.
 - **Marca:** dragón + "Ryu Hub" + 竜 en bermellón; el ciclo de 7s cruza una luz por el dragón, enciende "Ryu" y "Hub" y prende la firma.
 - **Barra de arriba:** 64px, misma laca que el menú, sin línea entre ellos. Buscador (Ctrl+K), avisos, interruptor del asistente, campana en oro y usuario, separados por filetes.
 - **Celular:** el menú se oculta y la barra lleva marca + negocio (el nombre sale por debajo de 480px).
@@ -286,13 +372,13 @@ Firmes y cálidos; el principal es una pieza de oro.
 Toda pantalla abre con `<PageHead icono titulo sub>` (`ui.jsx`): a la izquierda el sello de la sección (46px, radio 14px, velo de oro con halo, el **mismo ícono que tiene en el menú**), al lado el título (Sora 800) y la bajada; las acciones a la derecha; abajo, la estela de oro que se desvanece hacia la derecha (igual que las secciones del Dashboard). En celular el sello baja a 38px y se alinea arriba. Nunca un título suelto sin sello.
 
 ### Bandeja (Chats, Atención Humana, Reclamos)
-Un solo panel de laca: filtros arriba (buscador, segmentado "quién responde", chips de estado quietos que toman el velo y el filo de su tono al elegirlos), la lista a la izquierda y la conversación a la derecha. Cada chat es una fila, no una tarjeta: el abierto lleva velo y filo de oro; el que espera respuesta, punto de oro y texto más fuerte; el bot pausado, "Bot pausado" en bermellón texto; los mensajes sin leer, cuenta en píldora de velo de oro (Sora) al final del renglón y nombre en negrita. La lista se carga sola al bajar; al final, una línea apagada dice cuántos son. Lo que hay que saber del chat (humano solicitado, reclamos, atendido, bot apagado) va en notas apoyadas arriba del hilo, no en franjas. Mensajes: cliente en laca alta, bot con velo de oro, tu equipo con velo verde. Sin chat abierto, el sello de la sección y un panel de laca con lo que se puede hacer (opciones, no pasos: sin números): tres renglones con filetes que arrancan después del ícono; el bot en oro, atenderlo vos en bermellón, responder en celeste. Estilos en la sección "Bandeja" al final de styles.css.
+Un solo panel de laca: filtros arriba (buscador, segmentado "quién responde", chips de estado quietos que toman el velo y el filo de su tono al elegirlos), la lista a la izquierda y la conversación a la derecha. Cada chat es una fila, no una tarjeta: el abierto lleva velo y filo de oro; el que espera respuesta, reloj en velo de oro y texto más fuerte; el bot pausado, "Bot pausado" en `estado-error-texto`; los mensajes sin leer, cuenta en píldora de velo de oro (Sora) al final del renglón y nombre en negrita. La lista se carga sola al bajar; al final, una línea apagada dice cuántos son. Lo que hay que saber del chat (humano solicitado, reclamos, atendido, bot apagado) va en notas apoyadas arriba del hilo, no en franjas. Mensajes: cliente en laca alta, bot con velo de oro, tu equipo con velo jade. Sin chat abierto, el sello de la sección y un panel de laca con lo que se puede hacer (opciones, no pasos: sin números): tres renglones con filetes que arrancan después del ícono; el bot en oro, atenderlo vos en bermellón, responder en porcelana. Estilos en la sección "Bandeja" al final de styles.css.
 
 ### Carga Ryu
 El loader de la marca (`CargaRyu` en `ui.jsx`): el dragón en sombra (17%) y una luz de oro con estela que lo recorre en contra del reloj, de la cola a la cabeza, en 1.5 s; cuando pasa por la cabeza se enciende el ojo bermellón. Tres tamaños: chico (24px, en línea con el texto), normal (48px, adentro de una card) y grande (76px, pantalla entera). Aparece con 120 ms de demora para no parpadear. Regla: esqueleto cuando se sabe qué forma tiene lo que viene (tablas, listas, KPIs, la conversación); Carga Ryu cuando no (pantalla entera, gráficos, "cargando más", esperas de servicios de afuera con un texto que diga qué se espera). Nunca los dos juntos: si una carga con esqueleto tarda mucho, lo que se agrega es un texto, no el dragón encima. Los botones con "Guardando…" siguen con la ruedita chica.
 
 ### Selector de estado
-En vez del <select> nativo (`SelectorEstado.jsx`): píldora en el tono del estado (velo 13%, filo 34%, ícono + nombre + flecha), que abre un menú de laca como los paneles de la barra de arriba: cada opción con su ícono en tono, el nombre y una línea de ayuda; la actual con velo de su tono y tilde. Teclado: flechas, Inicio/Fin, Esc. Un estado final (ej. Resuelto) es la misma píldora quieta (`EstadoFijo`). Hoy en los reclamos del chat; los <select> de estado que queden (Pedidos) pasan a este.
+En vez del <select> nativo (`SelectorEstado.jsx`): píldora en el tono del estado (velo 13%, filo 34%, ícono + nombre + flecha), que abre un menú de laca como los paneles de la barra de arriba: cada opción con su ícono en tono, el nombre y una línea de ayuda; la actual con velo de su tono y tilde. Teclado: flechas, Inicio/Fin, Esc. Un estado final (ej. Resuelto) es la misma píldora quieta (`EstadoFijo`). Hoy en los reclamos del chat y en el estado de Pedidos, con un ícono por estado (el pendiente con su reloj en velo de oro).
 
 ### Tooltips
 Laca flotante con filo de oro al 28%, radio 11px, Manrope 500 0.78rem, flecha a juego, entrada de 0.14s. Reemplazan al `title` nativo en todo el portal (adentro de un `<dialog>` queda el nativo).
@@ -301,10 +387,10 @@ Laca flotante con filo de oro al 28%, radio 11px, Manrope 500 0.78rem, flecha a 
 Laca Panel con resplandor de oro hondo arriba a la derecha, borde blanco al 9%, radio 20px, padding 1.6rem, título blanco 700 1.2rem, acciones separadas por un filete. Las tablas de detalle tienen encabezado y Total fijos y opacos.
 
 ### Gráficos
-- **Series:** oro (principal), laca muted (secundaria), verde (tercera); publicidad y costos que duelen en bermellón.
+- **Series:** `serie-1` oro (principal), `serie-2` laca muted (secundaria), `serie-3` jade (tercera); publicidad y costos que duelen en `serie-costo` (= error). Canales de venta con `canal-*`; "hoy" marcado con `--sello`.
 - **Barras y líneas:** degradé de oro con resplandor (drop-shadow de oro al 45%), más intenso en hover.
-- **Dona "a dónde fue cada dólar":** el centro siempre dice "Te quedó / % / monto", con el monto en oro claro (bermellón si es pérdida).
-- **Cascada de ganancia:** la facturación arranca entera; cada costo baja desde donde terminó el anterior; Publicidad en bermellón; el resultado cierra en oro.
+- **Dona "a dónde fue cada dólar":** el centro siempre dice "Te quedó / % / monto", con el monto en oro claro (en error si es pérdida).
+- **Cascada de ganancia:** la facturación arranca entera; cada costo baja desde donde terminó el anterior; Publicidad en `serie-costo`; el resultado cierra en oro.
 
 ### Firma: el Guardián y las brasas
 El Login lleva al guardián (dragón dorado y bermellón, imagen WebP) con ojos y perla que reaccionan al escribir, y un fondo de olas seigaiha casi apagadas que las brasas flotantes revelan al pasar. La cabecera del Dashboard repite ese mundo en calmo (`Brasas.jsx`). No se usan en otras pantallas.
@@ -313,7 +399,9 @@ El Login lleva al guardián (dragón dorado y bermellón, imagen WebP) con ojos 
 
 ### Do:
 - **Do** usar el oro (#e8c36a) para lo activo y lo valioso, y llenar de oro como mucho una pieza por pantalla, siempre con Tinta de Oro (#1b1407) encima.
-- **Do** mostrar todo error en bermellón (#f0583c para borde e ícono, #ff8a70 para texto sobre laca).
+- **Do** mostrar todo error con `--estado-error` (#f0583c, borde e ícono) y `--estado-error-texto` (#ff8a70, texto sobre laca).
+- **Do** usar roles en los componentes (`accion`, `activo`, `foco`, `estado-*`, `serie-*`, `canal-*`, `sello`) y derivar con `color-mix` desde tokens; nunca un hex suelto fuera del `:root`.
+- **Do** poner lo pendiente en velo de oro con su ícono (reloj o alerta).
 - **Do** poner los números grandes en Sora con cifras tabulares.
 - **Do** dar hover de luz a las tarjetas no clickeables (borde a oro al 26%, sombra más honda, título en oro claro) sin moverlas.
 - **Do** pulir cada pantalla que se toque: todas ya van en Laca (`.tema-noche` en todo el portal), pero las que no son el Dashboard llevan `.vista-laca`, una capa de arreglos genéricos al final de styles.css que pisa los colores fijos viejos (blancos, violeta #5b4cf0). Al rediseñar una vista, sus reglas salen de esa capa y pasan a su sección. Es deuda del rediseño, no un tema alternativo.
@@ -323,8 +411,10 @@ El Login lleva al guardián (dragón dorado y bermellón, imagen WebP) con ojos 
 ### Don't:
 - **Don't** usar superficies blancas, grises fríos, negro puro (#000) ni blanco puro para texto largo.
 - **Don't** volver al violeta (#5b4cf0) ni a la versión todo gris ("demasiado sobria") ni a un color distinto por sección.
-- **Don't** usar ámbar o naranja para "por confirmar": va en celeste (#7dd3fc).
+- **Don't** usar ámbar o naranja para "por confirmar": va en porcelana (#9ccfe6).
 - **Don't** usar el bermellón como decoración o para resaltar algo bueno.
+- **Don't** llenar de oro lo pendiente ni mostrarlo sin ícono.
+- **Don't** usar el jade para una categoría ajena a "lo logrado".
 - **Don't** poner luz que siga al mouse ni franjas de luz periódicas en pantallas de trabajo.
 - **Don't** agregar franjas de aviso que ocupen espacio: los avisos van al botón de avisos de la barra de arriba.
 - **Don't** marcar activo o error con una barrita de color a un costado.

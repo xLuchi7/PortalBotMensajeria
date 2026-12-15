@@ -2718,8 +2718,35 @@ router.get('/clientes/:clienteId/whatsapp/formularios-respuestas', resolveClient
   const flowId = /^\d{5,30}$/.test(String(req.query.flowId || '')) ? String(req.query.flowId) : null;
   const pagina = Math.max(1, parseInt(req.query.pagina, 10) || 1);
   const porPagina = 25;
-  const r = await flows.respuestas(req.clienteId, { flowId, desde: (pagina - 1) * porPagina, cantidad: porPagina });
+  const soloSinAtender = req.query.estado === 'sin-atender';
+  const r = await flows.respuestas(req.clienteId, { flowId, desde: (pagina - 1) * porPagina, cantidad: porPagina, soloSinAtender });
   res.json({ ...r, pagina, porPagina });
+}));
+
+// { id, atendida } una respuesta, o { todas: true, flowId? } todas las sin atender.
+router.post('/clientes/:clienteId/whatsapp/formularios-respuestas/atender', resolveClienteAccess, h(async (req, res) => {
+  const b = req.body || {};
+  const id = /^\d{1,18}$/.test(String(b.id ?? '')) ? String(b.id) : null;
+  const flowId = /^\d{5,30}$/.test(String(b.flowId || '')) ? String(b.flowId) : null;
+  if (!id && b.todas !== true) return falla(res, 400, 'Falta La Respuesta');
+  const atendida = id ? b.atendida !== false : true;
+  const n = await flows.atender(req.clienteId, { id, flowId: id ? null : flowId, atendida, usuario: req.session.usuario.email });
+  if (n) eventos.emitir(req.clienteId, 'formulario');
+  if (!id) return ok(res, n ? `${n} ${n === 1 ? 'Respuesta Atendida' : 'Respuestas Atendidas'}` : 'No Había Respuestas Sin Atender', { cambiadas: n });
+  ok(res, atendida ? 'Respuesta Atendida' : 'Respuesta Sin Atender', { cambiadas: n });
+}));
+
+router.put('/clientes/:clienteId/whatsapp/formularios/:flowId/reclamo', resolveClienteAccess, h(async (req, res) => {
+  if (!/^\d{5,30}$/.test(String(req.params.flowId))) return falla(res, 404, 'Formulario No Encontrado');
+  const activo = req.body?.activo === true;
+  try {
+    await flows.cambiarReclamo(req.clienteId, req.params.flowId, activo, req.session.usuario.email);
+  } catch (err) {
+    return fallaFlow(res, err);
+  }
+  logs.info('formulario_reclamo', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { flowId: req.params.flowId, activo } });
+  eventos.emitir(req.clienteId, 'formulario');
+  ok(res, activo ? 'Las Respuestas Abren Un Reclamo' : 'Las Respuestas Ya No Abren Reclamos');
 }));
 
 // Desde el chat: { flowId } (el bot lo manda; solo dentro de las 24 h).
@@ -3066,6 +3093,8 @@ router.get('/logs', requireAdmin, h(async (req, res) => {
     clienteId: parseInt(req.query.clienteId, 10) || null,
     evento: texto(req.query.evento, 100).trim(),
     q: texto(req.query.q, 100).trim(),
+    desde: texto(req.query.desde, 10),
+    hasta: texto(req.query.hasta, 10),
   }));
 }));
 

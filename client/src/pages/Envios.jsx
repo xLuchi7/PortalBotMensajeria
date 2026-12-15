@@ -384,7 +384,7 @@ function Plantillas({ clienteId, cfg }) {
               </button>
             )}
             {p.existe && p.estado !== 'APPROVED' && (
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => api(`/clientes/${clienteId}/envios/plantillas?fresco=1`).then(setData).catch(avisar)}>
+              <button type="button" className="btn btn-outline btn-sm btn-actualizar" onClick={() => api(`/clientes/${clienteId}/envios/plantillas?fresco=1`).then(setData).catch(avisar)}>
                 <Icon name="refresh" /> Actualizar
               </button>
             )}

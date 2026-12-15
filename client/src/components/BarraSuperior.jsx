@@ -8,6 +8,7 @@ import { dolares, fecha, iniciales, plata } from '../lib/format.js';
 import { urlFoto } from '../lib/imagen.js';
 import { ListaAvisos } from './Avisos.jsx';
 import AlertasImportantes from './AlertasImportantes.jsx';
+import { ESTADO_SALDO, diasRestantes, marcaAviso, nivelSaldo, textoDias } from '../lib/saldo.js';
 import { useAuth } from '../lib/auth.jsx';
 import { nivelDe, puedeVerPantalla, VER, EDITAR } from '../lib/permisos.js';
 
@@ -48,22 +49,21 @@ export function useAsistente(cliente, setCliente, clienteId) {
   return { listo: Boolean(cliente), on, guardando, alternar };
 }
 
-// Desplegable simple: se cierra al tocar afuera o con Escape. `otro` es un
-// botón de afuera que también lo abre (no cuenta como "tocar afuera").
-function useDesplegable(otro) {
+// Desplegable simple: se cierra al tocar afuera o con Escape.
+function useDesplegable() {
   const ref = useRef(null);
   const [abierto, setAbierto] = useState(false);
   useEffect(() => {
     if (!abierto) return undefined;
     const afuera = e => {
-      if (ref.current?.contains(e.target) || otro?.current?.contains(e.target)) return;
+      if (ref.current?.contains(e.target)) return;
       setAbierto(false);
     };
     const tecla = e => { if (e.key === 'Escape') setAbierto(false); };
     document.addEventListener('mousedown', afuera);
     document.addEventListener('keydown', tecla);
     return () => { document.removeEventListener('mousedown', afuera); document.removeEventListener('keydown', tecla); };
-  }, [abierto, otro]);
+  }, [abierto]);
   return { ref, abierto, setAbierto };
 }
 
@@ -81,9 +81,7 @@ export function DragonVivo({ className = '' }) {
 
 export default function BarraSuperior({ secciones, clienteId, base, cliente, nombreNegocio, asistente, saldo, contadores, avisos = [], usuario, esAdmin, logout, pathname, fuente }) {
   const [buscandoCelu, setBuscandoCelu] = useState(false);
-  // La campanita se abre también desde la pastilla de problemas (pantallas anchas).
-  const botonProblemas = useRef(null);
-  const campana = useDesplegable(botonProblemas);
+  const campana = useDesplegable();
   useEffect(() => { setBuscandoCelu(false); }, [pathname]);
 
   // Sin línea de borde: la barra se despega del contenido con una sombra solo
@@ -107,8 +105,6 @@ export default function BarraSuperior({ secciones, clienteId, base, cliente, nom
 
       <Buscador secciones={secciones} clienteId={clienteId} base={base} asistente={clienteId ? asistente : null}
                 pathname={pathname} celu={buscandoCelu} cerrarCelu={() => setBuscandoCelu(false)} />
-      {clienteId && <BotonProblemas ref={botonProblemas} avisos={avisos} abierto={campana.abierto} abrir={() => campana.setAbierto(a => !a)} />}
-      {clienteId && <AlertasImportantes clienteId={clienteId} base={base} avisos={avisos} fuente={fuente} pathname={pathname} />}
 
       <div className="barra-acciones">
         {/* Celu: una pastilla que ocupa el lugar libre y abre el buscador a todo el ancho. */}
@@ -116,12 +112,18 @@ export default function BarraSuperior({ secciones, clienteId, base, cliente, nom
           <Icon name="search" />
           <span>Buscar…</span>
         </button>
+        {/* Una cápsula con el estado del negocio (alertas, saldo, asistente), un
+            filete y lo personal (campana, usuario). */}
         <div className="barra-dock">
-          {clienteId && <Saldo saldo={saldo} base={base} />}
-          {clienteId && <Asistente asistente={asistente} cargando={!cliente} />}
+          {clienteId && (
+            <div className="barra-estado">
+              <AlertasImportantes clienteId={clienteId} base={base} avisos={avisos} fuente={fuente} pathname={pathname} />
+              <Saldo saldo={saldo} base={base} />
+              <Asistente asistente={asistente} cargando={!cliente} />
+            </div>
+          )}
           {clienteId && <span className="barra-separador" aria-hidden="true" />}
           {clienteId && <Pendientes base={base} contadores={contadores} avisos={avisos} pathname={pathname} desplegable={campana} />}
-          {clienteId && <span className="barra-separador" aria-hidden="true" />}
           <MenuUsuario usuario={usuario} esAdmin={esAdmin} logout={logout} pathname={pathname}
                        base={base} clienteId={clienteId} nombreNegocio={nombreNegocio} />
         </div>
@@ -136,43 +138,59 @@ function LinkNegocio({ base, nombreNegocio }) {
   return <Link to={to} className="barra-negocio">{nombreNegocio || 'Cargando…'}</Link>;
 }
 
-// ── Problemas ─────────────────────────────────────────────────────────────────
-
-// En pantallas anchas los avisos también se ven afuera de la campanita: una
-// pastilla "N problemas" al lado del buscador que abre el panel de la campana
-// (ahí están, en la sección Problemas). En pantallas chicas no se muestra.
-function BotonProblemas({ ref, avisos, abierto, abrir }) {
-  if (!avisos.length) return null;
-  const errores = avisos.filter(a => a.tipo === 'error').length;
-  const tono = errores ? 'error' : avisos.some(a => a.tipo === 'aviso') ? 'aviso' : 'info';
-  const texto = errores ? `${errores} ${errores === 1 ? 'problema' : 'problemas'}` : `${avisos.length} ${avisos.length === 1 ? 'aviso' : 'avisos'}`;
-  return (
-    <button type="button" ref={ref} className={`barra-avisos is-${tono} ${abierto ? 'is-abierto' : ''}`} onClick={abrir}
-            aria-haspopup="true" aria-expanded={abierto} aria-label={`${texto}. Ver los avisos`}>
-      <span className="barra-avisos-icono" aria-hidden="true"><Icon name="alertTriangle" /></span>
-      <span className="barra-avisos-texto">{texto}</span>
-    </button>
-  );
-}
-
 // ── Saldo de IA ─────────────────────────────────────────────────────────────
 
-// Billetera + lo que queda para que responda el asistente (docs/FUNCIONES.md › Saldo de IA).
-// Verde; ámbar si está bajo; bermellón si se terminó; gris si el cobro está apagado.
+// Billetera + monto con su batería abajo (llena = 4 veces el aviso de saldo bajo).
+// Pasando el mouse (o con el foco) se abre el detalle: lo que alcanza, a qué ritmo y
+// el aviso. Tocarla lleva a /saldo (docs/FUNCIONES.md › Saldo de IA).
 function Saldo({ saldo, base }) {
   const { permisos } = useAuth();
   if (!saldo) return null;
-  const quedan = saldo.respuestasRestantes;
-  const ayuda = saldo.estado === 'agotado' ? 'Se terminó el saldo: el asistente no responde hasta que recargues'
-    : saldo.estado === 'sin_cobro' ? 'Saldo de IA (el cobro todavía no está activo)'
-    : saldo.estado === 'bajo' ? 'Te queda poco saldo: recargá para que el asistente siga respondiendo'
-    : quedan != null ? `Saldo de IA: alcanza para unas ${quedan.toLocaleString('es-AR')} respuestas más` : 'Saldo de IA';
-  const contenido = <><Icon name="wallet" /><strong>{dolares(Math.max(saldo.saldoUsd, 0))}</strong></>;
-  const clase = `barra-saldo is-${saldo.estado}`;
-  const label = `Saldo de IA: ${dolares(saldo.saldoUsd)}. ${ayuda}`;
-  return puedeVerPantalla(permisos, 'saldo')
-    ? <Link to={`${base}/saldo`} className={clase} title={ayuda} aria-label={label}>{contenido}</Link>
-    : <span className={clase} title={ayuda} aria-label={label}>{contenido}</span>;
+  const puedeVer = puedeVerPantalla(permisos, 'saldo');
+  const [nombre, nota] = ESTADO_SALDO[saldo.estado] || ESTADO_SALDO.ok;
+  const nivel = nivelSaldo(saldo);
+  const dias = textoDias(diasRestantes(saldo));
+  const monto = dolares(Math.max(saldo.saldoUsd, 0));
+  const label = `Saldo de IA: ${dolares(saldo.saldoUsd)}. ${nombre}`;
+  const contenido = (
+    <>
+      <Icon name="wallet" />
+      <span className="barra-saldo-cuerpo">
+        <strong>{monto}</strong>
+        {saldo.estado !== 'sin_cobro' && <span className="barra-saldo-nivel" aria-hidden="true"><i style={{ width: `${nivel}%` }} /></span>}
+      </span>
+    </>
+  );
+  return (
+    <div className="barra-saldo-item">
+      {puedeVer
+        ? <Link to={`${base}/saldo`} className={`barra-saldo is-${saldo.estado}`} aria-label={label}>{contenido}</Link>
+        : <span className={`barra-saldo is-${saldo.estado}`} tabIndex={0} aria-label={label}>{contenido}</span>}
+      <div className={`barra-saldo-panel is-${saldo.estado}`} role="tooltip">
+        <div className="barra-saldo-panel-cabeza">
+          <span>Saldo de IA</span>
+          <span className="barra-saldo-panel-chip">{nombre}</span>
+        </div>
+        <strong className="barra-saldo-panel-monto">{dolares(saldo.saldoUsd)}</strong>
+        {saldo.estado !== 'sin_cobro' && (
+          <span className="barra-saldo-panel-nivel" aria-hidden="true">
+            <i style={{ width: `${nivel}%` }} />
+            {marcaAviso(saldo) != null && <b style={{ left: `${marcaAviso(saldo)}%` }} />}
+          </span>
+        )}
+        <p className="barra-saldo-panel-nota">{nota}</p>
+        <ul className="barra-saldo-panel-datos">
+          {saldo.respuestasRestantes != null && <li><span>Alcanza para</span><strong>~{saldo.respuestasRestantes.toLocaleString('es-AR')} respuestas</strong></li>}
+          {dias && <li><span>Al ritmo de los últimos 30 días</span><strong>{dias}</strong></li>}
+          <li><span>Gastado hoy</span><strong>{dolares(saldo.consumoHoyUsd)}</strong></li>
+          {saldo.avisoUsd > 0 && <li><span>Aviso de saldo bajo</span><strong>{dolares(saldo.avisoUsd)}</strong></li>}
+        </ul>
+        {puedeVer
+          ? <Link to={`${base}/saldo`} className="barra-saldo-panel-boton">Ver detalle y recargar <Icon name="arrowRight" /></Link>
+          : <p className="barra-saldo-panel-pie">Para recargar, avisale a quien administra la cuenta.</p>}
+      </div>
+    </div>
+  );
 }
 
 // ── Asistente ───────────────────────────────────────────────────────────────
@@ -183,17 +201,14 @@ function Asistente({ asistente, cargando }) {
   const { permisos } = useAuth();
   const puede = nivelDe(permisos, 'ia') >= EDITAR;
   const estado = cargando ? 'is-cargando' : on ? 'is-on' : 'is-off';
-  const texto = cargando ? 'Cargando…' : guardando ? 'Guardando…' : on ? 'Respondiendo' : 'Apagado';
+  const texto = cargando ? 'Cargando…' : guardando ? 'Guardando…' : on ? 'Asistente' : 'Asistente apagado';
   return (
     <button type="button" role="switch" aria-checked={on} className={`barra-asistente ${estado} ${puede ? '' : 'is-solo-ver'}`}
             disabled={cargando || guardando || !puede} onClick={alternar}
             aria-label={on ? 'Asistente respondiendo. Apagar el asistente' : 'Asistente apagado. Prender el asistente'}
             title={!puede ? 'Tu perfil no puede prender ni apagar el asistente' : on ? 'Tocá para apagar el asistente' : 'Tocá para prender el asistente'}>
       <span className="barra-asistente-icono" aria-hidden="true"><Icon name="bot" /></span>
-      <span className="barra-asistente-texto">
-        <strong>Asistente</strong>
-        <small>{texto}</small>
-      </span>
+      <span className="barra-asistente-texto">{texto}</span>
       <span className="barra-asistente-switch" aria-hidden="true"><i /></span>
     </button>
   );
@@ -202,14 +217,15 @@ function Asistente({ asistente, cargando }) {
 // ── Pendientes ──────────────────────────────────────────────────────────────
 
 const PENDIENTES = [
-  { clave: 'revision', ruta: 'atencion-humana', icono: 'headset', titulo: 'Atención Humana', uno: 'Un chat pide hablar con una persona', varios: 'chats piden hablar con una persona', tono: 'alerta' },
-  { clave: 'escalamientos', ruta: 'reclamos', icono: 'flag', titulo: 'Reclamos', uno: 'Un reclamo sin resolver', varios: 'reclamos sin resolver', tono: 'alerta' },
+  { clave: 'revision', ruta: 'atencion-humana', icono: 'headset', titulo: 'Atención Humana', uno: 'Un chat pide hablar con una persona', varios: 'chats piden hablar con una persona', tono: '' },
+  { clave: 'escalamientos', ruta: 'reclamos', icono: 'flag', titulo: 'Reclamos', uno: 'Un reclamo sin resolver', varios: 'reclamos sin resolver', tono: '' },
   { clave: 'pedidos', ruta: 'pedidos', icono: 'receipt', titulo: 'Pedidos', uno: 'Un pedido por confirmar', varios: 'pedidos por confirmar', tono: 'info' },
   { clave: 'chats', ruta: 'chats', icono: 'messages', titulo: 'Chats', uno: 'Un chat espera tu respuesta', varios: 'chats esperan tu respuesta', tono: '' },
 ];
 
 // La campanita junta los avisos (conexiones caídas, datos que faltan: Avisos.jsx)
-// y lo que te espera en los chats. Con un error se pone bermellón y late.
+// y lo que te espera en los chats. El número va en velo de oro; en error si hay
+// un problema de conexión.
 function Pendientes({ base, contadores, avisos = [], pathname, desplegable }) {
   const { ref, abierto, setAbierto } = desplegable;
   useEffect(() => { setAbierto(false); }, [pathname, setAbierto]);
@@ -218,7 +234,6 @@ function Pendientes({ base, contadores, avisos = [], pathname, desplegable }) {
   const pendientes = filas.reduce((s, p) => s + p.n, 0);
   const total = pendientes + avisos.length;
   const problema = avisos.some(a => a.tipo === 'error');
-  const urgente = problema || filas.some(p => p.tono === 'alerta');
   const cerrar = () => setAbierto(false);
 
   // La campana suena una vez cuando entra algo nuevo.
@@ -236,13 +251,13 @@ function Pendientes({ base, contadores, avisos = [], pathname, desplegable }) {
               aria-haspopup="true" aria-expanded={abierto}
               aria-label={total ? `Avisos y pendientes: ${total}${problema ? ', hay problemas' : ''}` : 'Pendientes: nada te espera'}>
         <Icon name="bell" />
-        {total > 0 && <span key={total} className={`barra-boton-numero ${urgente ? 'is-alerta' : ''}`}>{total > 99 ? '99+' : total}</span>}
+        {total > 0 && <span key={total} className={`barra-boton-numero ${problema ? 'is-alerta' : ''}`} aria-hidden="true">{total > 99 ? '99+' : total}</span>}
       </button>
       {abierto && (
         <div className="barra-panel barra-panel-pendientes">
           <div className="barra-panel-cabeza">
             <strong>Lo que te espera</strong>
-            <span className={`barra-panel-total ${urgente ? 'is-alerta' : ''}`}>{total ? `${total > 99 ? '99+' : total} ${total === 1 ? 'pendiente' : 'pendientes'}` : 'Al día'}</span>
+            <span className={`barra-panel-total ${problema ? 'is-alerta' : ''}`}>{total ? `${total > 99 ? '99+' : total} ${total === 1 ? 'pendiente' : 'pendientes'}` : 'Al día'}</span>
           </div>
           {avisos.length > 0 && (
             <>

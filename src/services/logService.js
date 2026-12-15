@@ -16,6 +16,7 @@ const MAX_LOTE = 200;
 const MAX_COLA = 5000;         // si la base está caída no crece sin límite
 const MAX_DETALLE = 16000;
 const DIAS_RETENCION = 7;
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const PURGA_MS = 60 * 60 * 1000;
 
 const consolaOriginal = { warn: console.warn.bind(console), error: console.error.bind(console) };
@@ -153,7 +154,7 @@ const PAGE_SIZE = 50;
 const ORIGENES = ['bot', 'portal'];
 const NIVELES = ['info', 'warn', 'error'];
 
-async function listar({ page = 1, origen, nivel, clienteId, evento, q } = {}) {
+async function listar({ page = 1, origen, nivel, clienteId, evento, q, desde, hasta } = {}) {
   await flush(); // que se vea lo último sin esperar al próximo lote
   const r = await ejecutarBot('dbo.usp_Portal_LogsListar', {
     origen: [sql.NVarChar(20), ORIGENES.includes(origen) ? origen : null],
@@ -161,6 +162,8 @@ async function listar({ page = 1, origen, nivel, clienteId, evento, q } = {}) {
     clienteId: [sql.Int, Number.isInteger(clienteId) ? clienteId : null],
     evento: [sql.NVarChar(100), evento ? String(evento).slice(0, 100) : null],
     q: [sql.NVarChar(200), q ? String(q).replace(/[%_[\]]/g, '').slice(0, 200) : null],
+    desde: [sql.Date, FECHA.test(desde || '') ? desde : null],
+    hasta: [sql.Date, FECHA.test(hasta || '') ? hasta : null],
     offset: [sql.Int, (page - 1) * PAGE_SIZE],
     pageSize: [sql.Int, PAGE_SIZE],
   });

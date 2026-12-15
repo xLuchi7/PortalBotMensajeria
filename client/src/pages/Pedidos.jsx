@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
+import SelectorEstado, { EstadoFijo } from '../components/SelectorEstado.jsx';
 import { CargaFlotante, CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
@@ -12,6 +13,16 @@ import { fecha, plata, plural } from '../lib/format.js';
 
 const ESTADOS_FINALES = ['entregado', 'cancelado', 'solucionado'];
 const ESTADO_LABEL = { pendiente: 'Pendiente', confirmado: 'Confirmado', entregado: 'Entregado', cancelado: 'Cancelado', reclamado: 'Reclamado', solucionado: 'Solucionado' };
+// Cada estado con su tono y su ícono (el estado nunca depende solo del color).
+const ESTADO_OPCION = {
+  pendiente: { tono: 'oro', icono: 'clock', ayuda: 'Todavía no lo confirmaste.' },
+  confirmado: { tono: 'celeste', icono: 'package', ayuda: 'Confirmado, en camino al cliente.' },
+  entregado: { tono: 'verde', icono: 'truck', ayuda: 'Es final: después no se puede cambiar.' },
+  cancelado: { tono: 'rojo', icono: 'x', ayuda: 'Es final: después no se puede cambiar.', separado: true },
+  reclamado: { tono: 'rojo', icono: 'alertTriangle', ayuda: 'El cliente reclamó algo de este pedido.' },
+  solucionado: { tono: 'verde', icono: 'check', ayuda: 'Es final: después no se puede cambiar.' },
+};
+const opcionEstado = valor => ({ valor, label: ESTADO_LABEL[valor], ...ESTADO_OPCION[valor] });
 
 // Lo que Shopify nos cuenta del pedido (webhook orders/updated): [texto, tono del badge].
 const PAGO = {
@@ -195,17 +206,13 @@ export default function Pedidos() {
 }
 
 function EstadoPedido({ pedido: p, onCambiar, deshabilitado }) {
-  if (ESTADOS_FINALES.includes(p.estado)) {
-    return <span className={`badge badge-${p.estado}`}>{ESTADO_LABEL[p.estado]}</span>;
-  }
-  const opciones = p.estado === 'reclamado'
+  if (ESTADOS_FINALES.includes(p.estado)) return <EstadoFijo opcion={opcionEstado(p.estado)} />;
+  const opciones = (p.estado === 'reclamado'
     ? ['reclamado', 'solucionado']
-    : ['pendiente', 'confirmado', 'entregado', 'cancelado'];
+    : ['pendiente', 'confirmado', 'entregado', 'cancelado']).map(opcionEstado);
   return (
-    <select value={p.estado} onChange={e => onCambiar(e.target.value)} disabled={deshabilitado}
-            className={`badge-select badge-${p.estado}`} aria-label={`Estado del pedido #${p.id}`}>
-      {opciones.map(o => <option key={o} value={o}>{ESTADO_LABEL[o]}</option>)}
-    </select>
+    <SelectorEstado opciones={opciones} valor={p.estado} onCambiar={onCambiar}
+                    etiqueta={`Estado del pedido #${p.id}`} deshabilitado={deshabilitado} alinear="izq" />
   );
 }
 

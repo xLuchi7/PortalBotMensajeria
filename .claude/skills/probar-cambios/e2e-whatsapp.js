@@ -76,44 +76,45 @@ const espera = ms => new Promise(r => setTimeout(r, ms));
   // Plantillas
   await page.goto(URL + '/plantillas', { waitUntil: 'networkidle2' });
   const txt = await page.$eval('main', el => el.innerText);
-  check(/Aviso de atención humana/.test(txt) && /Carrito abandonado/.test(txt) && /En revisión/.test(txt), 'plantillas del sistema listadas en revisión');
-  check(/Todavía no creaste plantillas/.test(txt), 'sin plantillas propias');
+  check(/Aviso de atención humana/.test(txt) && /Carrito abandonado/.test(txt) && /En revisión/.test(txt), 'avisos automáticos listados en revisión');
+  check(/Tus plantillas/.test(txt), 'sección Tus plantillas');
   await page.screenshot({ path: 'shots/wa-4-plantillas.png', fullPage: true });
 
-  // Nueva desde modelo "Promoción"
-  await (await page.waitForFunction(() => [...document.querySelectorAll('button')].find(b => /Nueva plantilla/.test(b.innerText)))).click();
-  await (await page.waitForFunction(() => [...document.querySelectorAll('.plantillas-modelo')].find(b => /Promoción/.test(b.innerText)))).click();
-  await page.waitForSelector('.plantilla-editor');
-  const preview = await page.$eval('.plantilla-preview', el => el.innerText);
-  check(/María/.test(preview) && /20%/.test(preview) && /Quiero ver/.test(preview), 'preview con ejemplos y botón');
-  await page.screenshot({ path: 'shots/wa-5-editor.png' });
+  // Asistente: Tipo → Mensaje → Ejemplos → Botones → Revisar
+  const tocar = (sel, re) => page.waitForFunction((s, r) => [...document.querySelectorAll(s)].find(b => new RegExp(r).test(b.innerText) && !b.disabled), {}, sel, re.source).then(h => h.click());
+  await tocar('button', /Nueva plantilla/);
+  await tocar('.pa-modelo', /Promoción/);
+  await page.waitForSelector('.pa-texto textarea');
+  const preview = await page.$eval('.pa-vista', el => el.innerText);
+  check(/María/.test(preview) && /20%/.test(preview) && /Quiero ver/.test(preview), 'vista previa con ejemplos y botón');
+  await page.screenshot({ path: 'shots/wa-5-mensaje.png' });
 
-  // Agregar variable → aparece el ejemplo {{3}} requerido
-  await (await page.waitForFunction(() => [...document.querySelectorAll('button')].find(b => /Agregar variable/.test(b.innerText)))).click();
-  const hay3 = await page.$$eval('.plantilla-editor label', ls => ls.some(l => /\{\{3\}\}/.test(l.innerText)));
-  check(hay3, 'agregar variable suma el ejemplo {{3}}');
-  // Enviar sin el ejemplo 3: el form pide completarlo (no llama a la API)
-  await (await page.waitForFunction(() => [...document.querySelectorAll('button[type=submit]')].find(b => /Mandar a revisión/.test(b.innerText)))).click();
-  await espera(300);
-  const t2 = await page.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.innerText).join(' | '));
-  check(/Falta Completar/i.test(t2), 'valida el ejemplo faltante (' + t2.replace(/\s+/g, ' ').slice(0, 80) + ')');
-  // Sacar la variable del cuerpo: reemplazar el textarea
-  await page.$eval('.plantilla-editor textarea', (el) => {
-    const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
-    set.call(el, '¡Hola {{1}}! 🎉 Esta semana tenés {{2}} de descuento. ¿Te muestro lo nuevo?');
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await (await page.waitForFunction(() => [...document.querySelectorAll('button[type=submit]')].find(b => /Mandar a revisión/.test(b.innerText)))).click();
+  // Insertar dato: suma {{3}} y pide su ejemplo
+  await page.$eval('.pa-texto textarea', (el) => { el.focus(); const i = el.value.indexOf(' ¿'); el.setSelectionRange(i, i); });
+  await page.click('.pa-barra-dato');
+  await tocar('.pa-datos-menu button', /Otro dato/);
+  check(await page.$eval('.pa-texto textarea', el => /\{\{3\}\}/.test(el.value)), 'insertar dato suma {{3}}');
+  await tocar('.pa-pie .btn-primary', /Siguiente/);
+  check((await page.$$('.pa-ejemplo')).length === 3, 'paso ejemplos con 3 datos');
+  check(await page.$eval('.pa-pie .btn-primary', b => b.disabled), 'no deja seguir sin el ejemplo {{3}}');
+  await page.type('.pa-ejemplo:nth-child(3) input', 'en toda la tienda');
+  await tocar('.pa-pie .btn-primary', /Siguiente/);
+  await page.waitForSelector('.pa-boton');
+  await tocar('.pa-pie .btn-primary', /Siguiente/);
+  check(await page.$eval('.pa-nombre input', el => el.value === 'Promoción'), 'nombre sugerido del modelo, en lenguaje normal');
+  await tocar('.pa-pie .btn-primary', /Mandar a revisión/);
+  await page.waitForSelector('.pa-listo', { timeout: 5000 }).then(() => check(true, 'pantalla de listo')).catch(() => check(false, 'pantalla de listo'));
+  await tocar('.pa-listo .btn-primary', /Listo/);
   await page.waitForFunction(() => !document.querySelector('dialog[open]'), { timeout: 5000 }).catch(() => {});
   await espera(500);
   const txt2 = await page.$eval('main', el => el.innerText);
-  check(/promo_descuento/.test(txt2), 'plantilla creada aparece en Tus plantillas');
+  check(/Promocion/.test(txt2), 'plantilla creada aparece en Tus plantillas');
   await page.screenshot({ path: 'shots/wa-6-creada.png', fullPage: true });
 
   // Borrar
-  await (await page.waitForFunction(() => [...document.querySelectorAll('.plantilla')].find(p => /promo_descuento/.test(p.innerText))?.querySelector('button'))).click();
+  await (await page.waitForFunction(() => [...document.querySelectorAll('.pl-tarjeta')].find(p => /Promocion/.test(p.innerText))?.querySelector('.icon-btn.danger'))).click();
   await (await page.waitForFunction(() => [...document.querySelectorAll('dialog[open] button')].find(b => /^Borrar$/.test(b.innerText.trim())))).click();
-  await page.waitForFunction(() => !/promo_descuento/.test(document.querySelector('main').innerText), { timeout: 5000 })
+  await page.waitForFunction(() => !/Promocion/.test(document.querySelector('main').innerText), { timeout: 5000 })
     .then(() => check(true, 'borrada')).catch(() => check(false, 'borrada'));
 
   // Menú tiene Plantillas

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Form from '../components/Form.jsx';
-import Modal from '../components/Modal.jsx';
+import CampaniaAsistente from '../components/CampaniaAsistente.jsx';
+import { useCliente } from '../components/Layout.jsx';
 import { Breadcrumb, CargaFlotante, CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
@@ -47,12 +48,16 @@ const pct = (n, total) => (total ? Math.round((n / total) * 100) : 0);
 export default function Campanias() {
   useTitulo('Campañas');
   const clienteId = useClienteId();
+  const { cliente } = useCliente();
   const [params, setParams] = useSearchParams();
   const ver = params.get('ver') === 'bajas' ? 'bajas' : 'campanias';
   const detalle = /^\d+$/.test(params.get('campania') || '') ? Number(params.get('campania')) : null;
   const { data, error, reload } = useApi(`/clientes/${clienteId}/campanias`);
   useEnVivo(['campania'], reload);
-  const [nueva, setNueva] = useState(false);
+  // ?plantilla=nombre (el botón «Mandar» de Plantillas): abre la campaña nueva con esa plantilla.
+  const plantillaInicial = params.get('plantilla') || '';
+  const [nueva, setNueva] = useState(Boolean(plantillaInicial));
+  const cerrarNueva = () => { setNueva(false); if (plantillaInicial) ir({}); };
 
   const ir = (cambios) => {
     const n = new URLSearchParams();
@@ -117,9 +122,7 @@ export default function Campanias() {
         </>
       )}
 
-      <Modal open={nueva} onClose={() => setNueva(false)} wide>
-        {nueva && <Editor clienteId={clienteId} onCerrar={() => setNueva(false)} onCreada={(id) => { setNueva(false); reload(); ir({ campania: String(id) }); }} />}
-      </Modal>
+      {nueva && <CampaniaAsistente clienteId={clienteId} plantillaInicial={plantillaInicial} negocio={cliente?.razonSocial} onCerrar={cerrarNueva} onCreada={(id) => { setNueva(false); reload(); ir({ campania: String(id) }); }} />}
     </>
   );
 }
@@ -267,194 +270,6 @@ function Detalle({ clienteId, id }) {
           )}
       </div>
     </>
-  );
-}
-
-// Hora Argentina dentro de 1 h, redondeada, para el campo "programar".
-function enUnaHora() {
-  const d = new Date(Date.now() - 3 * 3600e3 + 3600e3);
-  d.setUTCMinutes(0, 0, 0);
-  return d.toISOString().slice(0, 16);
-}
-
-function Editor({ clienteId, onCerrar, onCreada }) {
-  const avisar = useAvisar();
-  const { data, error, reload } = useApi(`/clientes/${clienteId}/campanias/plantillas`);
-  const [f, setF] = useState({ nombre: '', plantilla: '', variables: [], audiencia: { tipo: 'todos', dias: 30, numeros: '' }, cuando: 'ahora', fecha: enUnaHora() });
-  const [previa, setPrevia] = useState(null);
-  const [enviando, setEnviando] = useState(false);
-
-  const plantillas = data?.plantillas || [];
-  const aptas = plantillas.filter(p => !p.noApta);
-  const elegida = plantillas.find(p => `${p.nombre}|${p.idioma}` === f.plantilla) || null;
-
-  // Variables al elegir plantilla: la primera, el nombre del contacto.
-  const elegir = (clave) => {
-    const p = plantillas.find(x => `${x.nombre}|${x.idioma}` === clave);
-    setF(x => ({ ...x, plantilla: clave, variables: Array.from({ length: p?.variables || 0 }, (_, i) => (i === 0 ? { tipo: 'nombre', valor: 'cliente' } : { tipo: 'texto', valor: '' })) }));
-  };
-  const cambiarVar = (i, cambios) => setF(x => ({ ...x, variables: x.variables.map((v, j) => (j === i ? { ...v, ...cambios } : v)) }));
-  const cambiarAud = (cambios) => setF(x => ({ ...x, audiencia: { ...x.audiencia, ...cambios } }));
-
-  // A cuántos les llega (con un respiro mientras se escribe).
-  const claveAud = JSON.stringify(f.audiencia);
-  useEffect(() => {
-    let vivo = true;
-    const t = setTimeout(() => {
-      api(`/clientes/${clienteId}/campanias/previa`, { method: 'POST', body: { audiencia: f.audiencia } })
-        .then(r => { if (vivo) setPrevia(r); })
-        .catch(() => { if (vivo) setPrevia(null); });
-    }, 400);
-    return () => { vivo = false; clearTimeout(t); };
-  }, [claveAud, clienteId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const ejemplo = useMemo(() => {
-    if (!elegida) return '';
-    return elegida.cuerpo.replace(/\{\{\s*(\d+)\s*\}\}/g, (m, n) => {
-      const v = f.variables[Number(n) - 1];
-      if (!v) return m;
-      return v.tipo === 'nombre' ? 'Ana' : (v.valor || m);
-    });
-  }, [elegida, f.variables]);
-
-  const enviar = async () => {
-    if (!elegida) return avisar(new Error('Elegí Una Plantilla'));
-    setEnviando(true);
-    try {
-      const r = await api(`/clientes/${clienteId}/campanias`, {
-        method: 'POST',
-        body: {
-          nombre: f.nombre,
-          plantilla: elegida.nombre,
-          idioma: elegida.idioma,
-          variables: f.variables,
-          audiencia: f.audiencia,
-          cuando: f.cuando === 'ahora' ? 'ahora' : f.fecha,
-        },
-      });
-      avisar(r);
-      onCreada(r.id);
-    } catch (err) { avisar(err); }
-    setEnviando(false);
-  };
-
-  if (error && !data) return <ErrorCarga error={error} onReintentar={reload} />;
-  if (!data) return <div style={{ padding: '2rem' }}><span className="spinner" /></div>;
-  if (!data.conectado) {
-    return (
-      <>
-        <h3>Nueva campaña</h3>
-        <Empty icono="message" titulo="Primero conectá tu WhatsApp">Las campañas salen de tu número. <Link to="/integraciones#whatsapp" onClick={onCerrar}>Conectalo en un click</Link>.</Empty>
-      </>
-    );
-  }
-
-  return (
-    <Form onSubmit={enviar}>
-      <h3>Nueva campaña</h3>
-      {data.error && <div className="alert alert-warning">{data.error}</div>}
-      <div className="plantilla-editor">
-        <div>
-          <label>Nombre (solo lo ves vos)
-            <input type="text" value={f.nombre} onChange={e => setF(x => ({ ...x, nombre: e.target.value }))} required maxLength={100} placeholder="Ej. Promo fin de mes" />
-          </label>
-
-          <label>Plantilla
-            <select value={f.plantilla} onChange={e => elegir(e.target.value)} required>
-              <option value="">Elegí una plantilla aprobada…</option>
-              {aptas.map(p => <option key={`${p.nombre}|${p.idioma}`} value={`${p.nombre}|${p.idioma}`}>{p.nombre} ({p.idioma}{p.categoria === 'MARKETING' ? ', marketing' : ''})</option>)}
-            </select>
-          </label>
-          {!aptas.length && (
-            <p className="field-hint">No tenés plantillas que sirvan para campañas. <Link to="/plantillas" onClick={onCerrar}>Creá una</Link> (sin foto en el encabezado) y esperá que Meta la apruebe.</p>
-          )}
-          {plantillas.length > aptas.length && (
-            <details className="ayuda">
-              <summary>¿Por qué no aparecen algunas plantillas?</summary>
-              <ul>{plantillas.filter(p => p.noApta).map(p => <li key={`${p.nombre}|${p.idioma}`}><strong>{p.nombre}</strong>: {p.noApta}</li>)}</ul>
-            </details>
-          )}
-
-          {f.variables.map((v, i) => (
-            <div key={i} className="campania-variable">
-              <span className="campania-variable-n">{`{{${i + 1}}}`}</span>
-              <select value={v.tipo} onChange={e => cambiarVar(i, { tipo: e.target.value, valor: e.target.value === 'nombre' ? 'cliente' : '' })} aria-label={`Variable ${i + 1}`}>
-                <option value="nombre">Nombre del contacto</option>
-                <option value="texto">Texto fijo</option>
-              </select>
-              <input type="text" value={v.valor} onChange={e => cambiarVar(i, { valor: e.target.value })} maxLength={v.tipo === 'nombre' ? 60 : 200}
-                     required={v.tipo === 'texto'} aria-label={v.tipo === 'nombre' ? `Si no sabemos el nombre (variable ${i + 1})` : `Texto de la variable ${i + 1}`}
-                     placeholder={v.tipo === 'nombre' ? 'Si no sabemos el nombre: cliente' : 'Ej. 20% OFF'} />
-            </div>
-          ))}
-
-          <fieldset className="campania-audiencia">
-            <legend>¿A quién le llega?</legend>
-            {Object.entries(AUDIENCIA).map(([tipo, texto]) => (
-              <label key={tipo} className="check-row">
-                <input type="radio" name="audiencia" checked={f.audiencia.tipo === tipo} onChange={() => cambiarAud({ tipo })} />
-                <span>{texto}</span>
-              </label>
-            ))}
-            {f.audiencia.tipo === 'recientes' && (
-              <label className="campania-dias">Últimos
-                <input type="number" min={1} max={365} value={f.audiencia.dias} onChange={e => cambiarAud({ dias: e.target.value })} required aria-label="Días" /> días
-              </label>
-            )}
-            {f.audiencia.tipo === 'numeros' && (
-              <textarea rows={4} value={f.audiencia.numeros} onChange={e => cambiarAud({ numeros: e.target.value })} required aria-label="Números"
-                        placeholder={'Un número por línea, con código de país:\n5491122334455\n5493511234567'} />
-            )}
-            <p className="campania-previa" aria-live="polite">
-              {previa ? (
-                <>
-                  <strong>{previa.destinatarios}</strong> {plural(previa.destinatarios, 'contacto')}
-                  {previa.bajas > 0 && <> · {previa.bajas} {plural(previa.bajas, 'pidió', 'pidieron')} la baja (no se les manda)</>}
-                  {previa.invalidos > 0 && <> · {previa.invalidos} {plural(previa.invalidos, 'número inválido', 'números inválidos')}</>}
-                  {previa.dias > 1 && <><br />Por el límite diario de WhatsApp ({previa.limiteDiario} por día) tarda unos {previa.dias} días.</>}
-                </>
-              ) : <span className="field-hint">Calculando…</span>}
-            </p>
-          </fieldset>
-
-          <fieldset className="campania-cuando">
-            <legend>¿Cuándo?</legend>
-            <label className="check-row"><input type="radio" name="cuando" checked={f.cuando === 'ahora'} onChange={() => setF(x => ({ ...x, cuando: 'ahora' }))} /><span>Ahora</span></label>
-            <label className="check-row"><input type="radio" name="cuando" checked={f.cuando === 'programar'} onChange={() => setF(x => ({ ...x, cuando: 'programar' }))} /><span>Programar</span></label>
-            {f.cuando === 'programar' && (
-              <input type="datetime-local" value={f.fecha} onChange={e => setF(x => ({ ...x, fecha: e.target.value }))} required aria-label="Fecha y hora (Argentina)" />
-            )}
-          </fieldset>
-        </div>
-
-        <div className="plantilla-preview">
-          <span className="field-hint">Así lo ve tu cliente</span>
-          <div className="plantilla-chat">
-            {elegida ? (
-              <>
-                <div className="plantilla-burbuja">
-                  {elegida.encabezado && <strong>{elegida.encabezado}</strong>}
-                  <p>{ejemplo}</p>
-                  {elegida.pie && <small>{elegida.pie}</small>}
-                </div>
-                {elegida.botones?.length > 0 && <div className="plantilla-botones">{elegida.botones.map((b, i) => <span key={i}>{b.texto}</span>)}</div>}
-              </>
-            ) : <p className="field-hint">Elegí una plantilla para ver el mensaje.</p>}
-          </div>
-          {elegida && !elegida.botones?.some(b => b.tipo === 'QUICK_REPLY') && (
-            <p className="field-hint">Tip: sumale a la plantilla un botón “Dejar de recibir”. Quien lo toca queda de baja solo.</p>
-          )}
-        </div>
-      </div>
-
-      <div className="modal-actions">
-        <button type="button" className="btn btn-outline" onClick={onCerrar} disabled={enviando}>Cancelar</button>
-        <button type="submit" className="btn btn-primary" disabled={enviando || !previa?.destinatarios}>
-          {enviando ? <><span className="spinner spinner-sm" /> Guardando…</>
-            : f.cuando === 'ahora' ? <><Icon name="send" /> Enviar a {previa?.destinatarios ?? '…'}</> : <><Icon name="calendar" /> Programar</>}
-        </button>
-      </div>
-    </Form>
   );
 }
 

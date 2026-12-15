@@ -265,6 +265,39 @@ Contraste WCAG medido (texto sobre su velo apoyado en tarjeta / hoja; y sobre ta
 
 Todos pasan AA, y AAA salvo el error sobre su velo (6,6: AA de sobra para texto chico). Los contadores de la barra de pestañas del celular (velo opaco) dan 8,97–9,44; el delta "bien" sobre el oro lleno, 5,4.
 
+### Qué color para qué (mapa único)
+Antes de pintar algo, se busca acá qué significa y se usa ese rol. Si una pantalla necesita un significado que no está, se agrega una fila acá primero: así ninguna vista inventa su propio color.
+
+| Significa | Rol (token) | Dónde se ve |
+|---|---|---|
+| Lo que vale, la acción, lo activo | `accion` / `activo` / `foco` (oro) | Botón principal, ítem del menú y pestaña activos, montos destacados (oro claro), serie principal de los gráficos, **links** (oro, hover oro claro) |
+| Logrado, al día, prendido | `estado-bien` (jade) | Conectado, entregado, cobrado, ganancia, asistente prendido, saldo al día |
+| En camino, por confirmar | `estado-espera` (porcelana) | En proceso, intención de compra, por cobrar/despachar |
+| Pendiente: espera a alguien, sin apuro | `estado-pendiente` (velo de oro + ícono) | Reclamos sin resolver, chats esperando respuesta, saldo bajo, avisos de datos que faltan, número de la campana |
+| Urgente: alguien tiene que intervenir ya, o algo se rompió | `estado-error` (borde, ícono, velo) + `estado-error-texto` (texto) | **Alertas de la barra (Atención Humana)**, conexión caída, saldo agotado, bot pausado, errores, cancelado, publicidad y pérdida (`serie-costo`) |
+| Neutro, sin estado | `plata` / `laca-sub` / `laca-muted` | Roles de usuario, info de registros, deshabilitado, sin cobro |
+| Recuperado | `oro-rosa` | Carritos y ventas rescatadas |
+| Firma de la marca | `sello` (bermellón) | El 竜, el ojo del dragón, "hoy" en gráficos y calendario. **Nunca un estado** |
+
+- **Prohibido:** el violeta del tema viejo (`#5b4cf0`; el CSS que lo usaba se migró a roles Laca y se borró lo que ya no usaba ninguna pantalla, 2026-12-15), el ámbar para "por confirmar", hex sueltos y variables que no existen en el `:root` (pasó con `--rosado`, que se borró y dejó reglas sin color).
+- **Urgente vs. pendiente de la misma cosa:** el aviso de la barra dice "hay que actuar" (urgente, error); el estado de cada ítem en su pantalla dice en qué está (pendiente, velo de oro). Por eso Alertas va en error y el badge "Pendiente" de un chat en Atención Humana sigue en oro.
+- **Barra de arriba:** cada pieza es una pastilla en el velo de su tono. Alertas = urgente (`estado-error`, solo Atención Humana). Saldo = oro siempre, también sin cobro (es un monto que vale: velo de oro, monto en oro claro, también en su panel); su estado lo dicen la batería (jade / oro / error), el ícono de alerta si queda poco, y todo en error si se terminó. Asistente = velo jade prendido, error apagado. Campana = ícono duo; con pendientes, pastilla en velo de oro con el número; error si hay un problema de conexión.
+
+### Nombres viejos del tema claro (alias)
+`styles.css` todavía define nombres heredados que el código nuevo suele copiar de pantallas viejas. Dentro de `.tema-noche .main` y `.modal` se remapean a roles Laca; **afuera valen los colores del tema claro** (blanco, azul, verde Tailwind). Para código nuevo, usar siempre el rol:
+
+| Alias viejo | Rol correcto |
+|---|---|
+| `--primary`, `--primary-soft`, `--primary-ring` | `--accion`, `--activo-velo`, `--foco-anillo` |
+| `--success` / `--success-soft` | `--estado-bien` / `--estado-bien-velo` |
+| `--info` / `--info-soft` | `--estado-espera` / `--estado-espera-velo` |
+| `--warning` / `--warning-soft` | `--estado-pendiente` / `--estado-pendiente-velo` |
+| `--danger` / `--danger-soft` | `--estado-error` (texto `--estado-error-texto`) / `--estado-error-velo` |
+| `--text`, `--text-muted`, `--text-soft` | `--laca-texto`, `--laca-sub`, `--laca-muted` |
+| `--bg`, `--card`, `--border` | `--laca-hoja`, `--laca-panel`/`--laca-tarjeta`, `--laca-borde` |
+
+Reglas de mano para quien no corre Impeccable: (1) un color nuevo no se inventa: se busca el significado en el mapa de arriba; (2) nada de hex ni `rgba()` de color, y translúcidos con `color-mix(in srgb, var(--rol) N%, transparent)`; (3) un `var(--x)` que no está en el `:root` no avisa y deja el elemento sin color (pasó con `--verde` y `--celeste`); (4) una página fuera del Layout (`/autorizar`, Landing) lleva la clase `tema-noche` y usa los roles directo, sin copiar hex; (5) toda pantalla nueva se mira en el navegador contra una vieja (Pedidos, Carritos) antes de dar por buena.
+
 **Un solo jade.** El jade quiere decir "lo logrado" en todo el portal: el estado bien, lo que hizo el asistente, la ganancia y lo cobrado. El jade de Rentabilidad (línea de ganancia, ventas del bot) y el del estado dicen lo mismo, así que no chocan. El jade nunca se usa para una categoría ajena.
 
 ### Named Rules
@@ -360,12 +393,13 @@ Firmes y cálidos; el principal es una pieza de oro.
 - **Style:** fondo rgba(255,255,255,0.05), borde Laca Borde Fuerte, radio 10px, padding 0.65rem 0.8rem.
 - **Focus:** borde de oro y anillo de oro translúcido; en modales el hover ya entibia el borde a oro al 45%.
 - **Error:** siempre en `estado-error` (borde, ícono en círculo con halo) y `estado-error-texto` (título + detalle).
+- **Listas de opciones:** nunca el `<select>` nativo (su lista la dibuja el sistema y rompe la laca). Siempre `Desplegable` (`components/Desplegable.jsx`): como filtro, o con `campo` dentro de un formulario; controlado (`valor` + `onCambiar`, valores en texto) o suelto en un `<form>` (`name` + `defaultValue`, que deja un input oculto). Para cambiar un estado, `SelectorEstado`.
 - **Fechas:** nunca el `<input type="date">` nativo; se usa el calendario de rango propio (semana de lunes a domingo, días fuera de rango apagados, rango en velo de oro, puntas llenas de oro).
 
 ### Navigation
 - **Menú lateral:** Laca con olas seigaiha al pie. Ítems de 40px de alto, radio 11px, Manrope 500 0.88rem en Laca Sub; hover con velo cálido al 4% y el ícono crece a 1.1. **Activo:** luz de oro que nace del ícono (radial al 20%) sobre un velo de oro, filo fino de oro y texto oro claro 600, sin barrita lateral.
 - **Marca:** dragón + "Ryu Hub" + 竜 en bermellón; el ciclo de 7s cruza una luz por el dragón, enciende "Ryu" y "Hub" y prende la firma.
-- **Barra de arriba:** 64px, misma laca que el menú, sin línea entre ellos. Buscador (Ctrl+K), avisos, interruptor del asistente, campana en oro y usuario, separados por filetes.
+- **Barra de arriba:** 64px, misma laca que el menú, sin línea entre ellos. Todo mide 38px de alto. Buscador (Ctrl+K) a la izquierda, del lado de la navegación: con el menú compacto arranca pegado a la marca (que se achica a su contenido), con el menú fijo se alinea con el borde del contenido; a la derecha la cápsula de estado (Alertas · Saldo con batería · Asistente, separadas por aire), un filete, la campana y el usuario.
 - **Celular:** el menú se oculta y la barra lleva marca + negocio (el nombre sale por debajo de 480px).
 
 ### Encabezado de pantalla
@@ -418,6 +452,6 @@ El Login lleva al guardián (dragón dorado y bermellón, imagen WebP) con ojos 
 - **Don't** poner luz que siga al mouse ni franjas de luz periódicas en pantallas de trabajo.
 - **Don't** agregar franjas de aviso que ocupen espacio: los avisos van al botón de avisos de la barra de arriba.
 - **Don't** marcar activo o error con una barrita de color a un costado.
-- **Don't** poner un rótulo chico en mayúsculas arriba de los títulos, ni texto con degradé fuera del logo.
+- **Don't** poner un rótulo chico en mayúsculas arriba de los títulos, ni texto con degradé fuera del logo. Única excepción: los montos grandes en metal (oro, jade, porcelana, oro rosa), con un brillo vertical suave de claro a hondo del mismo metal.
 - **Don't** cortar textos importantes con "…".
 - **Don't** usar el `<input type="date">` nativo ni el `title` nativo fuera de los `<dialog>`.

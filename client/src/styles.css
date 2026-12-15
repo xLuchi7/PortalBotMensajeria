@@ -1072,7 +1072,10 @@ button.sidebar-section:is(:hover, [aria-expanded="true"]) .sidebar-section-icono
   transition: opacity 0.08s ease var(--menu-gracia), translate 0.08s ease var(--menu-gracia);
 }
 /* En la barra de arriba el buscador arranca después de la firma, igual que con el menú abierto. */
-.is-compacto .barra-sup { padding-left: calc(var(--menu-ancho) - var(--menu-compacto) + var(--barra-pad)); }
+/* Compacto: el buscador arranca pegado a la marca (que se achica a su contenido),
+   no después del ancho del menú abierto: así no queda un hueco muerto. */
+.is-compacto .barra-sup { padding-left: calc(var(--menu-ancho) - var(--menu-compacto) - var(--barra-pad)); }
+.is-compacto .marco-marca { width: fit-content; }
 
 /* El filo del menú cuando flota: sombra hacia el contenido y un hilo de oro en el
    borde. Va aparte (hermano del menú) porque el recorte del menú se come su propia
@@ -1118,8 +1121,8 @@ button.sidebar-section:is(:hover, [aria-expanded="true"]) .sidebar-section-icono
    dos dejaba todo doble y oscuro). El menú cuenta el cambio con su filo (ver
    .sidebar-filo) y el contenido llega con un corrimiento corto. Menú, marca y
    barra tienen foto propia para quedar arriba del contenido (como en la página).
-   La barra se ve igual en los dos estados (su relleno compensa), así que pasa
-   directo sin moverse. Mientras dura, nada de transiciones de CSS en el grid ni en
+   La barra pasa directo, sin animación: en compacto el buscador se arrima a la
+   marca y con el menú fijo se alinea con el contenido (cambia de una vez). Mientras dura, nada de transiciones de CSS en el grid ni en
    la barra. */
 .app-shell .sidebar { view-transition-name: menu; }
 .app-shell .marco-marca { view-transition-name: marca; }
@@ -1194,32 +1197,27 @@ button.sidebar-section:is(:hover, [aria-expanded="true"]) .sidebar-section-icono
    y nada late ni titila sin parar. */
 .barra-dock { display: flex; align-items: center; gap: 0.6rem; }
 .barra-estado {
-  --chip-alto: 34px;
-  --chip-hover: color-mix(in srgb, var(--laca-luz) 7%, transparent);
+  --chip-alto: 32px;
+  --chip-hover: color-mix(in srgb, var(--laca-luz) 6%, transparent);
   display: flex;
   align-items: center;
-  padding: 3px;
+  padding: 2px;
+  border: 1px solid color-mix(in srgb, var(--laca-luz) 7%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--laca-luz) 3%, var(--laca));
-  box-shadow: inset 0 0 0 1px var(--laca-borde), inset 0 1px 0 color-mix(in srgb, var(--laca-luz) 4%, transparent);
+  background: linear-gradient(180deg, var(--laca-panel-2), var(--laca-panel));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--laca-luz) 5%, transparent), 0 10px 24px -18px rgba(0, 0, 0, 0.9);
 }
-/* Filete fino entre las piezas de la cápsula. */
-.barra-estado > * + * { position: relative; margin-left: 9px; }
-.barra-estado > * + *::before {
-  content: '';
-  position: absolute;
-  left: -5px;
-  top: 10px;
-  bottom: 10px;
-  width: 1px;
-  background: var(--laca-borde);
-  pointer-events: none;
-}
+/* Cada pieza en el tono de lo que dice (mapa de DESIGN.md): Alertas urgente,
+   Saldo en oro (es plata: un monto que vale), Asistente en jade. Separadas por
+   aire; el velo las distingue. Los íconos duo se llenan un poco más acá. */
+.barra-estado > * + * { margin-left: 3px; }
+.barra-sup .icon .duo { opacity: 0.3; }
 .barra-separador {
   width: 1px;
-  height: 22px;
+  height: 24px;
   flex-shrink: 0;
-  background: var(--laca-borde);
+  margin: 0 0.15rem;
+  background: linear-gradient(180deg, transparent, var(--laca-borde-fuerte), transparent);
 }
 
 /* Botones redondos (campana, buscar en el celu). */
@@ -1236,42 +1234,44 @@ button.sidebar-section:is(:hover, [aria-expanded="true"]) .sidebar-section-icono
   background: none;
   color: var(--laca-sub);
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease, width 0.2s var(--ease-out);
 }
 .barra-boton:hover, .barra-boton.is-abierto { background: color-mix(in srgb, var(--laca-luz) 7%, transparent); color: var(--laca-texto); }
 .barra-boton.is-abierto { color: var(--oro-claro); }
 .barra-boton:active { transform: scale(0.92); }
 .barra-boton:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
-.barra-boton .icon { width: 18px; height: 18px; }
-/* La campana es un botón más, con su número en velo de oro opaco (error si hay
-   un problema de conexión). */
+.barra-boton .icon { width: 18px; height: 18px; flex-shrink: 0; }
+/* La campana es un botón más. Con algo pendiente se vuelve pastilla: ícono + número
+   en velo de oro (error si hay un problema de conexión), sin nada flotando encima. */
 .barra-campana .icon { transform-origin: 50% 2px; }
+.barra-campana.con-numero { width: auto; gap: 0.4rem; padding: 0 0.6rem 0 0.7rem; border-radius: 999px; background: var(--oro-velo); color: var(--oro-claro); }
+.barra-campana.con-numero:hover, .barra-campana.con-numero.is-abierto { background: color-mix(in srgb, var(--oro) 18%, transparent); color: var(--oro-claro); }
+.barra-campana.con-numero.is-problema { background: color-mix(in srgb, var(--estado-error) 14%, transparent); color: var(--estado-error-texto); }
+.barra-campana.con-numero.is-problema:hover, .barra-campana.con-numero.is-problema.is-abierto { background: color-mix(in srgb, var(--estado-error) 20%, transparent); color: var(--estado-error-texto); }
+.barra-campana.con-numero.is-problema .icon { color: var(--estado-error); }
 .barra-campana.is-sonando .icon { animation: campana-sonar 0.9s ease-in-out; }
 @keyframes campana-sonar {
   0%, 100% { rotate: 0deg; }
   15% { rotate: 16deg; } 30% { rotate: -13deg; } 45% { rotate: 9deg; } 60% { rotate: -6deg; } 75% { rotate: 3deg; }
 }
 .barra-boton-numero {
-  position: absolute;
-  top: -3px;
-  right: -5px;
-  min-width: 18px;
+  min-width: 20px;
   height: 18px;
-  padding: 0 5px;
+  padding: 0 6px;
   border-radius: 999px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--oro) 26%, var(--laca));
+  background: color-mix(in srgb, var(--oro) 18%, transparent);
   color: var(--oro-claro);
   font-family: var(--f-display);
-  font-size: 0.62rem;
+  font-size: 0.7rem;
   font-weight: 700;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 0 0 2px var(--laca);
   animation: contador-pop 0.35s var(--ease-out);
 }
-.barra-boton-numero.is-alerta { background: color-mix(in srgb, var(--estado-error) 30%, var(--laca)); color: var(--estado-error-texto); }
+.barra-boton-numero.is-alerta { background: color-mix(in srgb, var(--estado-error) 22%, transparent); color: var(--estado-error-texto); }
 
 /* ── Saldo de IA (barra) ── */
 /* Billetera + monto con su batería abajo. El tono (--sc) dice el estado: jade al día,
@@ -1284,27 +1284,27 @@ button.sidebar-section:is(:hover, [aria-expanded="true"]) .sidebar-section-icono
   align-items: center;
   gap: 0.5rem;
   height: var(--chip-alto, 34px);
-  padding: 0 0.75rem 0 0.7rem;
+  padding: 0 0.7rem;
   border-radius: 999px;
-  color: var(--laca-texto);
+  background: var(--oro-velo);
+  color: var(--oro-claro);
   text-decoration: none;
   white-space: nowrap;
   transition: background-color 0.15s ease, transform 0.15s ease;
 }
 .barra-saldo.is-bajo { --sc: var(--estado-pendiente); }
 .barra-saldo.is-agotado { --sc: var(--estado-error-texto); color: var(--estado-error-texto); background: color-mix(in srgb, var(--estado-error) 14%, transparent); }
-.barra-saldo.is-sin_cobro { --sc: var(--laca-sub); color: var(--laca-sub); }
-.barra-saldo:hover, .barra-saldo-item:focus-within .barra-saldo { background: var(--chip-hover); color: var(--laca-texto); }
+.barra-saldo.is-sin_cobro { --sc: var(--laca-sub); }
+.barra-saldo:hover, .barra-saldo-item:focus-within .barra-saldo { background: color-mix(in srgb, var(--oro) 17%, transparent); color: var(--oro-claro); }
 .barra-saldo.is-agotado:hover, .barra-saldo-item:focus-within .barra-saldo.is-agotado { color: var(--estado-error-texto); }
-.barra-saldo.is-sin_cobro:hover { color: var(--laca-sub); }
 .barra-saldo.is-agotado:hover { background: color-mix(in srgb, var(--estado-error) 22%, transparent); }
 .barra-saldo:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 a.barra-saldo:active { transform: scale(0.97); }
-.barra-saldo > .icon { width: 16px; height: 16px; flex-shrink: 0; color: var(--sc); }
-.barra-saldo-cuerpo { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
-.barra-saldo strong { font-family: var(--f-display); font-size: 0.85rem; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; line-height: 1; }
-.barra-saldo-nivel { display: block; height: 3px; border-radius: 99px; background: color-mix(in srgb, var(--sc) 18%, transparent); overflow: hidden; }
-.barra-saldo-nivel i { display: block; height: 100%; border-radius: inherit; background: var(--sc); transition: width 0.6s var(--ease-out); }
+.barra-saldo > .icon { width: 16px; height: 16px; flex-shrink: 0; color: var(--oro); }
+.barra-saldo.is-agotado > .icon { color: var(--estado-error); }
+.barra-saldo strong { font-family: var(--f-display); font-size: 0.84rem; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; line-height: 1; }
+.barra-saldo-nivel { display: block; width: 22px; height: 6px; flex-shrink: 0; padding: 1px; border-radius: 4px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sc) 35%, transparent); }
+.barra-saldo-nivel i { display: block; height: 100%; min-width: 2px; border-radius: 2px; background: var(--sc); transition: width 0.6s var(--ease-out); }
 
 /* Detalle: laca flotante como los demás paneles de la barra. */
 .barra-saldo-panel {
@@ -1337,11 +1337,11 @@ a.barra-saldo:active { transform: scale(0.97); }
 .barra-saldo-panel.is-bajo { --sc: var(--estado-pendiente); }
 .barra-saldo-panel.is-agotado { --sc: var(--estado-error); }
 .barra-saldo-panel.is-sin_cobro { --sc: var(--laca-sub); }
-.barra-saldo-panel-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; color: var(--laca-sub); font-size: 0.78rem; font-weight: 600; }
+.barra-saldo-panel-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; color: var(--oro-claro); font-size: 0.78rem; font-weight: 650; }
 .barra-saldo-panel-chip { padding: 0.14rem 0.5rem; border-radius: 999px; background: color-mix(in srgb, var(--sc) 14%, transparent); color: var(--sc); font-size: 0.7rem; font-weight: 700; }
 .barra-saldo-panel.is-bajo .barra-saldo-panel-chip { color: var(--oro-claro); }
 .barra-saldo-panel.is-agotado .barra-saldo-panel-chip { color: var(--estado-error-texto); }
-.barra-saldo-panel-monto { display: block; margin: 0.45rem 0 0.55rem; font-family: var(--f-display); font-size: 1.75rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--papel); }
+.barra-saldo-panel-monto { display: block; margin: 0.45rem 0 0.55rem; font-family: var(--f-display); font-size: 1.75rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--oro-claro); }
 .barra-saldo-panel.is-agotado .barra-saldo-panel-monto { color: var(--estado-error-texto); }
 .barra-saldo-panel-nivel { position: relative; display: block; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--sc) 16%, transparent); }
 .barra-saldo-panel-nivel i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--sc) 70%, transparent), var(--sc)); }
@@ -1352,12 +1352,15 @@ a.barra-saldo:active { transform: scale(0.97); }
 .barra-saldo-panel-datos span { color: var(--laca-muted); }
 .barra-saldo-panel-datos strong { font-family: var(--f-display); font-weight: 650; font-variant-numeric: tabular-nums; color: var(--laca-texto); white-space: nowrap; }
 .barra-saldo-panel-boton { display: flex; align-items: center; justify-content: center; gap: 0.4rem; margin-top: 0.6rem; padding: 0.55rem; border-radius: 10px; background: var(--oro-velo); color: var(--oro-claro); font-size: 0.8rem; font-weight: 650; text-decoration: none; transition: background-color 0.15s ease; }
-.barra-saldo-panel-boton:hover, .barra-saldo-panel-boton:focus-visible { background: color-mix(in srgb, var(--oro) 20%, transparent); outline: none; }
+.barra-saldo-panel-boton:hover, .barra-saldo-panel-boton:focus-visible { background: color-mix(in srgb, var(--oro) 20%, transparent); color: var(--oro-claro); outline: none; }
+/* Con el panel de Alertas abierto, el detalle del saldo no se superpone. */
+.barra-estado:has(.alertas-imp-panel) .barra-saldo-panel { display: none; }
 .barra-saldo-panel-boton .icon { width: 14px; height: 14px; }
 .barra-saldo-panel-pie { margin: 0.6rem 0 0; color: var(--laca-muted); font-size: 0.75rem; }
 @media (max-width: 760px) {
   .barra-saldo { padding: 0 0.55rem; gap: 0.35rem; }
   .barra-saldo strong { font-size: 0.8rem; }
+  .barra-saldo-nivel { width: 12px; }
   /* En el celu no hay hover: tocar la pastilla lleva a /saldo. */
   .barra-saldo-panel { display: none; }
 }
@@ -1379,9 +1382,12 @@ a.barra-saldo:active { transform: scale(0.97); }
   cursor: pointer;
   transition: background-color 0.15s ease, transform 0.15s ease;
 }
-.barra-asistente.is-off { --wb: var(--estado-error-texto); }
+.barra-asistente.is-on { background: var(--estado-bien-velo); color: var(--estado-bien-texto); }
+.barra-asistente.is-off { --wb: var(--estado-error-texto); background: color-mix(in srgb, var(--estado-error) 12%, transparent); }
 .barra-asistente.is-cargando { --wb: var(--laca-sub); }
 .barra-asistente:hover:not(:disabled) { background: var(--chip-hover); }
+.barra-asistente.is-on:hover:not(:disabled) { background: color-mix(in srgb, var(--estado-bien) 18%, transparent); }
+.barra-asistente.is-off:hover:not(:disabled) { background: color-mix(in srgb, var(--estado-error) 18%, transparent); }
 .barra-asistente:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 .barra-asistente:disabled { cursor: default; }
 .barra-asistente:active:not(:disabled) { transform: scale(0.98); }
@@ -1417,8 +1423,8 @@ a.barra-saldo:active { transform: scale(0.97); }
 
 /* Usuario: las iniciales en oro, con anillo. */
 .barra-usuario {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1433,15 +1439,15 @@ a.barra-saldo:active { transform: scale(0.97); }
 .barra-usuario:active { transform: scale(0.94); }
 .barra-usuario:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
 .barra-avatar {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-family: var(--f-display);
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--oro-claro);
@@ -1596,8 +1602,8 @@ button.pendiente { width: 100%; border: none; font: inherit; text-align: left; c
   font-weight: 400;
   align-items: center;
   gap: 0.6rem;
-  height: 40px;
-  padding: 0 0.45rem 0 0.9rem;
+  height: 38px;
+  padding: 0 0.5rem 0 0.95rem;
   border: 1px solid color-mix(in srgb, var(--laca-luz) 7%, transparent);
   border-radius: 999px;
   background: linear-gradient(180deg, var(--laca-panel-2), var(--laca-panel));
@@ -1635,22 +1641,21 @@ button.pendiente { width: 100%; border: none; font: inherit; text-align: left; c
   caret-color: var(--oro);
 }
 .barra-sup .busca-campo input::placeholder { color: var(--laca-muted); opacity: 1; }
-.busca-atajo { display: inline-flex; gap: 3px; }
+.busca-atajo { display: inline-flex; gap: 2px; }
 .busca-atajo kbd, .busca-pie kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 0.38rem;
-  border-radius: 7px;
-  border: 1px solid var(--laca-borde-fuerte);
-  border-bottom-width: 2px;
-  background: var(--laca);
+  min-width: 20px;
+  height: 20px;
+  padding: 0 0.34rem;
+  border-radius: 6px;
+  border: 1px solid var(--laca-borde);
+  background: color-mix(in srgb, var(--laca-luz) 3%, transparent);
   font-family: inherit;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 600;
-  color: var(--laca-sub);
+  color: var(--laca-muted);
   white-space: nowrap;
 }
 .busca-campo:focus-within .busca-atajo { display: none; }
@@ -1965,10 +1970,14 @@ button.pendiente { width: 100%; border: none; font: inherit; text-align: left; c
   .barra-buscar-celu:focus-visible { outline: 2px solid var(--foco); outline-offset: 2px; }
   /* La cápsula de estado, más apretada; sin filete antes de la campana. */
   .barra-estado { --chip-alto: 32px; padding: 2px; }
-  .barra-estado > * + * { margin-left: 5px; }
-  .barra-estado > * + *::before { left: -3px; }
+  .barra-estado > * + * { margin-left: 2px; }
   .barra-sup .barra-separador { display: none; }
   .barra-sup .barra-boton { width: 34px; height: 34px; }
+  .barra-sup .barra-campana.con-numero { width: 34px; padding: 0; gap: 0; border-radius: 50%; }
+  .barra-campana .barra-boton-numero { position: absolute; top: -3px; right: -7px; min-width: 16px; height: 15px; padding: 0 4px; font-size: 0.58rem; background: color-mix(in srgb, var(--oro) 26%, var(--laca)); box-shadow: 0 0 0 2px var(--laca); }
+  .barra-campana .barra-boton-numero.is-alerta { background: color-mix(in srgb, var(--estado-error) 32%, var(--laca)); }
+  .barra-sup .barra-usuario { width: 34px; height: 34px; }
+  .barra-sup .barra-avatar { width: 32px; height: 32px; }
   .busca { display: none; }
   .barra-sup.is-buscando .busca { position: absolute; inset: 0; z-index: 2; flex: none; display: flex; align-items: center; padding: 0 0.75rem; background: var(--laca); }
   .barra-sup.is-buscando .busca-panel { left: 0.75rem; right: 0.75rem; }
@@ -1980,7 +1989,7 @@ button.pendiente { width: 100%; border: none; font: inherit; text-align: left; c
   .busca-atajo { display: none; }
   .barra-asistente { padding: 0 0.35rem 0 0.55rem; gap: 0.4rem; }
   .barra-asistente-texto { display: none; }
-  .barra-dock { gap: 0.4rem; }
+  .barra-dock { gap: 0.3rem; }
   .barra-separador { height: 20px; }
   .barra-panel { position: fixed; top: calc(var(--barra-sup-alto) + 6px); left: 0.75rem; right: 0.75rem; width: auto; }
 }
@@ -2000,8 +2009,8 @@ button.pendiente { width: 100%; border: none; font: inherit; text-align: left; c
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #8b7dff, var(--primary));
-  color: var(--papel);
+  background: linear-gradient(135deg, var(--oro-claro), var(--primary));
+  color: var(--accion-tinta);
   font-size: 0.8rem;
   font-weight: 700;
   letter-spacing: 0.02em;

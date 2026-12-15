@@ -6,11 +6,15 @@ import { zoom } from '../lib/escala.js';
 // dibuja el sistema y no se puede estilizar). Un botón con el ícono, qué filtra y
 // lo elegido; abre una lista con la opción "todos" arriba. Con muchas opciones
 // trae un buscador adentro. Teclado: flechas, Enter, Escape y escribir para buscar.
+// Suelto en un <form>: `name` y `defaultValue` (sin `valor` ni `onCambiar`).
 // opciones: [{ valor, texto, detalle?, icono? }]; valor '' = "todos" (texto en `todos`).
 // Como campo de formulario (`campo`): sin "todos" ni rótulo arriba, del ancho del
 // lugar, con `placeholder` mientras no hay nada elegido; si no entra abajo, abre
 // para arriba.
-export default function Desplegable({ valor, opciones, onCambiar, etiqueta, todos, icono, placeholder = 'Elegí…', campo = false, buscarDesde = campo ? 15 : 8, className = '' }) {
+export default function Desplegable({ valor, defaultValue, name, opciones, onCambiar, etiqueta, todos, icono, placeholder = 'Elegí…', campo = false, buscarDesde = campo ? 15 : 8, className = '', disabled = false }) {
+  // Controlado (`valor` + `onCambiar`) o suelto en un <form> (`name` + `defaultValue`, con un input oculto).
+  const [interno, setInterno] = useState(defaultValue ?? '');
+  const actual = valor !== undefined ? valor : interno;
   const [abierto, setAbierto] = useState(false);
   const [arriba, setArriba] = useState(false);
   const [altoMax, setAltoMax] = useState(null);
@@ -26,7 +30,7 @@ export default function Desplegable({ valor, opciones, onCambiar, etiqueta, todo
   const conBuscador = opciones.length >= buscarDesde;
   const f = filtro.trim().toLowerCase();
   const visibles = [...(campo ? [] : [{ valor: '', texto: todos }]), ...opciones].filter(o => !f || (o.valor && o.texto.toLowerCase().includes(f)));
-  const elegida = opciones.find(o => String(o.valor) === String(valor));
+  const elegida = opciones.find(o => String(o.valor) === String(actual));
 
   useEffect(() => {
     if (!abierto) return undefined;
@@ -38,7 +42,7 @@ export default function Desplegable({ valor, opciones, onCambiar, etiqueta, todo
   // Al abrir: foco en la elegida (o en el buscador) y la lista corrida hasta ella.
   useEffect(() => {
     if (!abierto) { setFiltro(''); setArriba(false); setAltoMax(null); return; }
-    const i = Math.max(0, visibles.findIndex(o => String(o.valor) === String(valor ?? '')));
+    const i = Math.max(0, visibles.findIndex(o => String(o.valor) === String(actual ?? '')));
     setFoco(i);
     if (conBuscador) buscadorRef.current?.focus();
     else listaRef.current?.focus();
@@ -78,7 +82,7 @@ export default function Desplegable({ valor, opciones, onCambiar, etiqueta, todo
   const elegir = (o) => {
     setAbierto(false);
     botonRef.current?.focus();
-    if (String(o.valor) !== String(valor ?? '')) onCambiar(o.valor === '' ? '' : String(o.valor));
+    if (String(o.valor) !== String(actual ?? '')) { const v = o.valor === '' ? '' : String(o.valor); setInterno(v); onCambiar?.(v); }
   };
 
   const tecla = (e) => {
@@ -95,7 +99,8 @@ export default function Desplegable({ valor, opciones, onCambiar, etiqueta, todo
 
   return (
     <div className={`desplegable ${campo ? 'es-campo' : ''} ${abierto ? 'is-abierto' : ''} ${elegida ? 'is-elegido' : ''} ${arriba ? 'hacia-arriba' : ''} ${className}`} ref={ref}>
-      <button type="button" ref={botonRef} className="desplegable-boton" aria-haspopup="listbox" aria-expanded={abierto}
+      {name && <input type="hidden" name={name} value={actual ?? ''} />}
+      <button type="button" ref={botonRef} className="desplegable-boton" disabled={disabled} aria-haspopup="listbox" aria-expanded={abierto}
               aria-label={`${etiqueta}: ${elegida ? elegida.texto : campo ? placeholder : todos}`} onClick={() => setAbierto(a => !a)}
               onKeyDown={e => { if (!abierto && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setAbierto(true); } }}>
         {(elegida?.icono || icono) && <Icon name={elegida?.icono || icono} />}
@@ -119,7 +124,7 @@ export default function Desplegable({ valor, opciones, onCambiar, etiqueta, todo
               style={altoMax ? { maxHeight: `${altoMax}px` } : undefined}
               aria-activedescendant={visibles[foco] ? `${id}-${foco}` : undefined}>
             {visibles.map((o, i) => {
-              const sel = String(o.valor) === String(valor ?? '');
+              const sel = String(o.valor) === String(actual ?? '');
               return (
                 <li key={o.valor === '' ? '__todos' : o.valor} id={`${id}-${i}`} data-i={i} role="option" aria-selected={sel}
                     className={`${sel ? 'is-sel' : ''} ${i === foco ? 'is-foco' : ''} ${o.valor === '' ? 'is-todos' : ''}`}

@@ -12,7 +12,7 @@ Desde el 2026-12-14 cada base tiene un dueño:
 - **Portal → núcleo**: `ejecutarBot()` (`src/services/db.js`) llama `POST {BOT_URL}/portal/proc` con `BOT_API_TOKEN`; el bot ejecuta el `usp_Portal_*` en su base. Mismo formato que `ejecutar()`. Los `usp_Bot_*` no se pueden llamar.
 - **Datos combinados**: Azure SQL no cruza bases. Lo que antes era un JOIN se junta en JS:
   - Nombre del contacto en pedidos, links, envíos, facturas y consultas: `chatService.conNombres()` (`usp_Portal_ChatsNombres`). Buscar por nombre: `idsPorNombre()` → `@userIdsNombre`.
-  - Inicio: `usp_Portal_InicioResumenChat` (bot) + `usp_Portal_InicioResumen` (RyuHub); contadores y alertas suman `usp_Portal_PedidosPendientesContar`.
+  - Inicio: `usp_Portal_InicioResumenChat` (bot) + `usp_Portal_InicioResumen` (RyuHub).
   - Ventas: `usp_Portal_VentasExtras` (RyuHub, RS6 = pagos) → `usp_Portal_VentasChat` (bot).
   - Onboarding y checklist: `usp_Portal_NucleoResumen` (bot).
 - **Estado del chat** (Compró, Link Enviado, Intención): tabla `ChatEventos` del bot. La escriben el bot (respuesta `evento` de una herramienta) y el portal (`usp_Portal_ChatEventoRegistrar` cuando un link se compra o paga).

@@ -117,7 +117,7 @@ export default function BarraSuperior({ secciones, clienteId, base, cliente, nom
         <div className="barra-dock">
           {clienteId && (
             <div className="barra-estado">
-              <AlertasImportantes clienteId={clienteId} base={base} avisos={avisos} fuente={fuente} pathname={pathname} />
+              <AlertasImportantes clienteId={clienteId} base={base} fuente={fuente} pathname={pathname} />
               <Saldo saldo={saldo} base={base} />
               <Asistente asistente={asistente} cargando={!cliente} />
             </div>
@@ -140,7 +140,7 @@ function LinkNegocio({ base, nombreNegocio }) {
 
 // ── Saldo de IA ─────────────────────────────────────────────────────────────
 
-// Billetera + monto con su batería abajo (llena = 4 veces el aviso de saldo bajo).
+// Billetera + monto + una batería chica al lado (llena = 4 veces el aviso de saldo bajo).
 // Pasando el mouse (o con el foco) se abre el detalle: lo que alcanza, a qué ritmo y
 // el aviso. Tocarla lleva a /saldo (docs/FUNCIONES.md › Saldo de IA).
 function Saldo({ saldo, base }) {
@@ -154,11 +154,10 @@ function Saldo({ saldo, base }) {
   const label = `Saldo de IA: ${dolares(saldo.saldoUsd)}. ${nombre}`;
   const contenido = (
     <>
-      <Icon name="wallet" />
-      <span className="barra-saldo-cuerpo">
-        <strong>{monto}</strong>
-        {saldo.estado !== 'sin_cobro' && <span className="barra-saldo-nivel" aria-hidden="true"><i style={{ width: `${nivel}%` }} /></span>}
-      </span>
+      {/* Lo pendiente nunca va sin ícono: con saldo bajo la billetera pasa a alerta. */}
+      <Icon name={saldo.estado === 'bajo' ? 'alertTriangle' : 'wallet'} />
+      <strong>{monto}</strong>
+      {saldo.estado !== 'sin_cobro' && <span className="barra-saldo-nivel" aria-hidden="true"><i style={{ width: `${nivel}%` }} /></span>}
     </>
   );
   return (
@@ -217,15 +216,13 @@ function Asistente({ asistente, cargando }) {
 // ── Pendientes ──────────────────────────────────────────────────────────────
 
 const PENDIENTES = [
-  { clave: 'revision', ruta: 'atencion-humana', icono: 'headset', titulo: 'Atención Humana', uno: 'Un chat pide hablar con una persona', varios: 'chats piden hablar con una persona', tono: '' },
   { clave: 'escalamientos', ruta: 'reclamos', icono: 'flag', titulo: 'Reclamos', uno: 'Un reclamo sin resolver', varios: 'reclamos sin resolver', tono: '' },
-  { clave: 'pedidos', ruta: 'pedidos', icono: 'receipt', titulo: 'Pedidos', uno: 'Un pedido por confirmar', varios: 'pedidos por confirmar', tono: 'info' },
   { clave: 'chats', ruta: 'chats', icono: 'messages', titulo: 'Chats', uno: 'Un chat espera tu respuesta', varios: 'chats esperan tu respuesta', tono: '' },
 ];
 
 // La campanita junta los avisos (conexiones caídas, datos que faltan: Avisos.jsx)
-// y lo que te espera en los chats. El número va en velo de oro; en error si hay
-// un problema de conexión.
+// y lo que te espera en los chats. Con algo, la campana se vuelve pastilla con el
+// número al lado (velo de oro; error si hay un problema de conexión).
 function Pendientes({ base, contadores, avisos = [], pathname, desplegable }) {
   const { ref, abierto, setAbierto } = desplegable;
   useEffect(() => { setAbierto(false); }, [pathname, setAbierto]);
@@ -246,7 +243,7 @@ function Pendientes({ base, contadores, avisos = [], pathname, desplegable }) {
 
   return (
     <div className="barra-desplegable" ref={ref}>
-      <button type="button" className={`barra-boton barra-campana ${abierto ? 'is-abierto' : ''} ${sonando ? 'is-sonando' : ''} ${problema ? 'is-problema' : ''}`}
+      <button type="button" className={`barra-boton barra-campana ${total > 0 ? 'con-numero' : ''} ${abierto ? 'is-abierto' : ''} ${sonando ? 'is-sonando' : ''} ${problema ? 'is-problema' : ''}`}
               onClick={() => setAbierto(a => !a)} onAnimationEnd={e => { if (e.animationName === 'campana-sonar') setSonando(false); }}
               aria-haspopup="true" aria-expanded={abierto}
               aria-label={total ? `Avisos y pendientes: ${total}${problema ? ', hay problemas' : ''}` : 'Pendientes: nada te espera'}>

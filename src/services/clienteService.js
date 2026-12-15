@@ -1,4 +1,4 @@
-const { ejecutar, sql } = require('./db');
+const { ejecutar, ejecutarBot, sql } = require('./db');
 
 const PAGE_SIZE = 20;
 
@@ -9,7 +9,7 @@ function normalizePhone(phoneNumber) {
 }
 
 async function listarClientes(page = 1) {
-  const r = await ejecutar('dbo.usp_Portal_ClientesListar', {
+  const r = await ejecutarBot('dbo.usp_Portal_ClientesListar', {
     page: [sql.Int, page],
     pageSize: [sql.Int, PAGE_SIZE],
   });
@@ -25,12 +25,12 @@ async function listarClientes(page = 1) {
 }
 
 async function listarClientesActivos() {
-  return (await ejecutar('dbo.usp_Portal_ClientesActivos')).recordset;
+  return (await ejecutarBot('dbo.usp_Portal_ClientesActivos')).recordset;
 }
 
 // La fila completa (con contextoNegocio, telefonoAlertas y avisosConfig).
 async function leerCliente(id) {
-  const r = await ejecutar('dbo.usp_Portal_ClienteObtener', { id: [sql.Int, id] });
+  const r = await ejecutarBot('dbo.usp_Portal_ClienteObtener', { id: [sql.Int, id] });
   return r.recordset[0] ?? null;
 }
 
@@ -41,9 +41,17 @@ async function obtenerCliente(id) {
   return datos;
 }
 
+// Clientes vive en las dos bases con el mismo id: en la del bot (fuente de verdad: lo que
+// lee el bot y las pantallas del núcleo) y en RyuHub (espejo para sus procedures: razón
+// social, zona horaria, activo...). Toda escritura va primero al bot y después a RyuHub.
+async function escribirEnLasDos(procedure, params) {
+  await ejecutarBot(procedure, params);
+  await ejecutar(procedure, params);
+}
+
 // Un solo procedure para los interruptores y datos sueltos del Cliente.
 async function setCampo(id, campo, { bit = null, texto = null } = {}) {
-  await ejecutar('dbo.usp_Portal_ClienteCampoSet', {
+  await escribirEnLasDos('dbo.usp_Portal_ClienteCampoSet', {
     id: [sql.Int, id],
     campo: [sql.VarChar(30), campo],
     bit: [sql.Bit, bit],
@@ -78,8 +86,14 @@ function datosCliente({ razonSocial, cuit, telefono, email, zonaHoraria, wabaId 
 // sin contraseña: la elige con el link de invitación). Devuelve { clienteId, usuarioId }.
 // Con `admin` ({ usuario, nombre, passwordHash }) el usuario administrador entra ya
 // con su usuario y contraseña; sin passwordHash, con la invitación.
+// El id lo da la base del bot (usp_Portal_ClienteCrear); RyuHub crea su fila con ese mismo id
+// junto con el usuario (usp_Portal_ClienteAlta @id).
 async function altaCliente(datos, admin = null, limiteUsuarios = 3) {
   const params = datosCliente(datos);
+  const creado = await ejecutarBot('dbo.usp_Portal_ClienteCrear', params);
+  const id = Object.values(creado.recordset?.[0] || {})[0];
+  if (!Number.isInteger(id)) throw new Error('La base del bot no devolvió el id del Cliente nuevo');
+  params.id = [sql.Int, id];
   if (admin) {
     Object.assign(params, {
       usuario: [sql.NVarChar(40), admin.usuario || null],
@@ -98,13 +112,24 @@ async function setLimiteUsuarios(id, limite) {
 
 // Qué tiene configurado el negocio (pantalla /bienvenida y tarjeta de Inicio).
 async function onboardingEstado(id) {
-  const r = await ejecutar('dbo.usp_Portal_OnboardingEstado', { clienteId: [sql.Int, id] });
-  return r.recordset[0] ?? null;
+  // WhatsApp, negocio, aprendizajes y avisos son del núcleo (base del bot); tienda y artículos, de RyuHub.
+  const [r, nucleo] = await Promise.all([
+    ejecutar('dbo.usp_Portal_OnboardingEstado', { clienteId: [sql.Int, id] }),
+    ejecutarBot('dbo.usp_Portal_NucleoResumen', { clienteId: [sql.Int, id] }),
+  ]);
+  const base = r.recordset[0];
+  if (!base) return null;
+  const n = nucleo.recordset[0] || {};
+  return {
+    ...base,
+    whatsapp: n.whatsapp ?? base.whatsapp, telefono: n.telefono ?? base.telefono, negocio: n.negocio ?? base.negocio,
+    aprendizajes: n.aprendizajes ?? base.aprendizajes, telefonoAlertas: n.telefonoAlertas ?? base.telefonoAlertas, email: n.email ?? base.email,
+  };
 }
 
 // wabaId: solo si cambió el teléfono (se volvió a buscar y suscribir la WABA).
 async function actualizarCliente(id, datos) {
-  await ejecutar('dbo.usp_Portal_ClienteActualizar', { id: [sql.Int, id], ...datosCliente(datos) });
+  await escribirEnLasDos('dbo.usp_Portal_ClienteActualizar', { id: [sql.Int, id], ...datosCliente(datos) });
 }
 
 // Una zona inválida rompe todos los AT TIME ZONE de ese Cliente (chats, pedidos, inicio...).
@@ -140,12 +165,12 @@ async function setTelefonoAlertas(id, telefono) {
 // Horario de atención del bot ("HH:MM", hora Argentina). null/null = responde las 24 hs.
 // Fuera de horario el bot guarda los mensajes y los responde a la hora de apertura.
 async function obtenerHorarioBot(id) {
-  const fila = (await ejecutar('dbo.usp_Portal_ClienteHorarioBot', { id: [sql.Int, id] })).recordset[0];
+  const fila = (await ejecutarBot('dbo.usp_Portal_ClienteHorarioBot', { id: [sql.Int, id] })).recordset[0];
   return { desde: fila?.desde ?? null, hasta: fila?.hasta ?? null };
 }
 
 async function setHorarioBot(id, desde, hasta) {
-  await ejecutar('dbo.usp_Portal_ClienteHorarioBotSet', {
+  await ejecutarBot('dbo.usp_Portal_ClienteHorarioBotSet', {
     id: [sql.Int, id],
     desde: [sql.VarChar(5), desde],
     hasta: [sql.VarChar(5), hasta],

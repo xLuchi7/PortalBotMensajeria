@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import Form from '../components/Form.jsx';
-import { CargaFlotante, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import Modal from '../components/Modal.jsx';
+import { CargaFlotante, CargaRyu, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useAuth, useClienteId } from '../lib/auth.jsx';
@@ -82,7 +83,7 @@ export default function Saldo() {
           </Stats>
 
           <div className="saldo-grilla">
-            {puedeRecargar && <Recargar saldo={s} clienteId={clienteId} />}
+            {puedeRecargar && <Recargar saldo={s} clienteId={clienteId} alPagar={recargar} />}
             {esAdmin && s && <AdminSaldo saldo={s} clienteId={clienteId} alGuardar={recargar} />}
           </div>
         </>
@@ -126,10 +127,11 @@ export default function Saldo() {
   );
 }
 
-function Recargar({ saldo, clienteId }) {
+function Recargar({ saldo, clienteId, alPagar }) {
   const avisar = useAvisar();
   const [monto, setMonto] = useState(25);
   const [yendo, setYendo] = useState(false);
+  const [pagando, setPagando] = useState(null); // US$ del modal de pago abierto
 
   if (!saldo) return <section className="card saldo-recargar"><TablaCargando filas={2} columnas={4} /></section>;
   if (!saldo.recargaDisponible) {
@@ -141,17 +143,30 @@ function Recargar({ saldo, clienteId }) {
     );
   }
 
-  const ir = async () => {
+  const montoUsd = Math.round(Number(monto) * 100) / 100;
+  // Con tarjeta habilitada (Public Key + cotización) se abre el modal para elegir; si no, directo a Mercado Pago.
+  const conTarjeta = Boolean(saldo.publicKeyTarjeta && saldo.cotizacionArs);
+
+  const irAMercadoPago = async () => {
     setYendo(true);
     try {
-      const r = await api(`/clientes/${clienteId}/saldo/recarga`, { method: 'POST', body: { montoUsd: Number(monto) } });
+      const r = await api(`/clientes/${clienteId}/saldo/recarga`, { method: 'POST', body: { montoUsd } });
       window.location.assign(r.url);
     } catch (err) { avisar(err); setYendo(false); }
+  };
+  const ir = () => {
+    if (!(montoUsd >= saldo.minimoUsd && montoUsd <= saldo.maximoUsd)) {
+      avisar({ ok: false, tipo: 'warning', mensaje: `Elegí Entre US$ ${saldo.minimoUsd} Y US$ ${saldo.maximoUsd}` });
+      return;
+    }
+    if (conTarjeta) setPagando(montoUsd);
+    else irAMercadoPago();
   };
 
   return (
     <section className="card saldo-recargar">
-      <Cabeza icono="wallet" titulo="Recargar saldo" texto="Elegí cuánto cargar. Pagás en pesos con Mercado Pago, a la cotización del día." />
+      <Cabeza icono="wallet" titulo="Recargar saldo"
+              texto={`Elegí cuánto cargar. Pagás en pesos ${conTarjeta ? 'con tarjeta o Mercado Pago' : 'con Mercado Pago'}, a la cotización del día.`} />
       <Form onSubmit={ir}>
         <div className="saldo-paquetes" role="radiogroup" aria-label="Monto a recargar">
           {saldo.paquetes.map(p => (
@@ -166,11 +181,194 @@ function Recargar({ saldo, clienteId }) {
           <input type="number" min={saldo.minimoUsd} max={saldo.maximoUsd} step="1" value={monto}
                  onChange={e => setMonto(e.target.value)} required />
         </label>
+        {conTarjeta && montoUsd >= saldo.minimoUsd && montoUsd <= saldo.maximoUsd && (
+          <p className="saldo-nota saldo-total-pesos">Total: <strong>{plata(Math.ceil(montoUsd * saldo.cotizacionArs))}</strong></p>
+        )}
         <button type="submit" className="btn btn-primary" disabled={yendo}>
-          {yendo ? <><span className="spinner-sm" /> Abriendo Mercado Pago…</> : <><Icon name="externalLink" /> Pagar con Mercado Pago</>}
+          {yendo ? <><span className="spinner-sm" /> Abriendo Mercado Pago…</>
+            : conTarjeta ? <><Icon name="wallet" /> Pagar</>
+            : <><Icon name="externalLink" /> Pagar con Mercado Pago</>}
         </button>
+        <p className="saldo-nota saldo-seguro"><Icon name="lock" /> Tarjeta de crédito o débito, dinero en cuenta o QR. Lo procesa Mercado Pago.</p>
       </Form>
+      {pagando != null && (
+        <ModalPago montoUsd={pagando} saldo={saldo} clienteId={clienteId} irAMercadoPago={irAMercadoPago} yendo={yendo}
+                   onCerrar={() => { setPagando(null); alPagar(); }} onRefrescar={alPagar} />
+      )}
     </section>
+  );
+}
+
+// SDK v2 de Mercado Pago: se carga recién cuando eligen tarjeta (una sola vez).
+let sdkMp = null;
+function cargarSdkMp() {
+  if (window.MercadoPago) return Promise.resolve();
+  if (!sdkMp) {
+    sdkMp = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://sdk.mercadopago.com/js/v2';
+      s.onload = () => resolve();
+      s.onerror = () => { sdkMp = null; reject(new Error('No se pudo cargar Mercado Pago')); };
+      document.head.appendChild(s);
+    });
+  }
+  return sdkMp;
+}
+
+// Colores del Brick sacados del tema (variables de styles.css, nada fijo acá).
+function coloresDelTema() {
+  const css = getComputedStyle(document.documentElement);
+  const v = n => css.getPropertyValue(n).trim();
+  return {
+    baseColor: v('--oro'),
+    baseColorFirstVariant: v('--oro-claro'),
+    baseColorSecondVariant: v('--oro-claro'),
+    textPrimaryColor: v('--laca-texto'),
+    textSecondaryColor: v('--laca-sub'),
+    inputBackgroundColor: v('--laca-panel-2'),
+    formBackgroundColor: 'transparent',
+    outlinePrimaryColor: v('--laca-borde-fuerte'),
+    errorColor: v('--rosado'),
+    buttonTextColor: v('--oro-tinta'),
+    borderRadiusMedium: '10px',
+    borderRadiusLarge: '14px',
+  };
+}
+
+const RESULTADO = {
+  acreditada: ['checkCircle', '¡Recarga acreditada!'],
+  pendiente: ['clock', 'Pago en revisión'],
+  rechazada: ['x', 'No se pudo cobrar'],
+  error: ['alertTriangle', 'No se pudo cobrar'],
+};
+
+// Modal de pago: Tarjeta (Card Payment Brick acá mismo, cobra la cuenta de Ryu) o
+// Mercado Pago (Checkout Pro). Los datos de la tarjeta van directo a Mercado Pago.
+function ModalPago({ montoUsd, saldo, clienteId, irAMercadoPago, yendo, onCerrar, onRefrescar }) {
+  const { usuario } = useAuth();
+  const [paso, setPaso] = useState('opciones'); // opciones | tarjeta | resultado
+  const [listo, setListo] = useState(false);
+  const [cobrando, setCobrando] = useState(false);
+  const [resultado, setResultado] = useState(null);
+  const montoArs = Math.ceil(montoUsd * saldo.cotizacionArs);
+  const contenedor = `brick-saldo-${clienteId}`;
+
+  useEffect(() => {
+    if (paso !== 'tarjeta') return undefined;
+    let brick = null;
+    let vivo = true;
+    setListo(false);
+    (async () => {
+      try {
+        await cargarSdkMp();
+        if (!vivo) return;
+        const mp = new window.MercadoPago(saldo.publicKeyTarjeta, { locale: 'es-AR' });
+        brick = await mp.bricks().create('cardPayment', contenedor, {
+          initialization: { amount: montoArs, payer: { email: usuario?.email || '' } },
+          customization: {
+            visual: {
+              hideFormTitle: true,
+              texts: { formSubmit: `Pagar ${plata(montoArs)}` },
+              style: { theme: 'dark', customVariables: coloresDelTema() },
+            },
+            paymentMethods: { maxInstallments: 1 },
+          },
+          callbacks: {
+            onReady: () => vivo && setListo(true),
+            onSubmit: pagar,
+            onError: err => console.error('[saldo] Brick de Mercado Pago:', err),
+          },
+        });
+        if (!vivo) brick.unmount();
+      } catch (err) {
+        console.error('[saldo] Brick de Mercado Pago:', err);
+        if (vivo) { setResultado({ estado: 'error', mensaje: 'No Se Pudo Abrir El Formulario De La Tarjeta: Probá Con Mercado Pago' }); setPaso('resultado'); }
+      }
+    })();
+    return () => { vivo = false; try { brick?.unmount(); } catch { /* ya desmontado */ } };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paso]);
+
+  // El Brick ya tokenizó la tarjeta: el servidor cobra el token.
+  async function pagar(formData) {
+    const payer = formData.payer || {};
+    const doc = payer.identification || {};
+    setCobrando(true);
+    let r;
+    try {
+      r = await api(`/clientes/${clienteId}/saldo/tarjeta`, {
+        method: 'POST',
+        body: {
+          montoUsd, montoArs,
+          token: formData.token || '', medioDePago: formData.payment_method_id || '', emisor: String(formData.issuer_id || ''),
+          cuotas: Number(formData.installments) || 1, email: payer.email || '',
+          tipoDocumento: doc.type || '', numeroDocumento: doc.number || '',
+        },
+      });
+    } catch (err) {
+      r = { estado: err.data?.estado || 'error', mensaje: err.message };
+    }
+    setCobrando(false);
+    setResultado({ estado: r.estado || 'error', mensaje: r.mensaje });
+    setPaso('resultado');
+  }
+
+  const [icono, titulo] = RESULTADO[resultado?.estado] || RESULTADO.error;
+  const salio = resultado?.estado === 'acreditada' || resultado?.estado === 'pendiente';
+  return (
+    <Modal open onClose={cobrando ? undefined : onCerrar} className="saldo-pago">
+      <header className="saldo-pago-cabeza">
+        <small>Total a pagar</small>
+        <strong>{plata(montoArs)}</strong>
+        <span>{dolares(montoUsd)} de saldo de IA</span>
+      </header>
+
+      {paso === 'opciones' && (
+        <div className="saldo-pago-opciones">
+          <h3>¿Cómo querés pagar?</h3>
+          <button type="button" className="saldo-opcion" onClick={() => setPaso('tarjeta')}>
+            <span className="saldo-opcion-icono"><Icon name="wallet" /></span>
+            <span><strong>Tarjeta de crédito o débito</strong><small>Cargás los datos acá mismo y se acredita al instante.</small></span>
+            <Icon name="chevronRight" />
+          </button>
+          <button type="button" className="saldo-opcion" onClick={irAMercadoPago} disabled={yendo}>
+            <span className="saldo-opcion-icono is-mp">{yendo ? <span className="spinner-sm" /> : <Icon name="externalLink" />}</span>
+            <span><strong>Mercado Pago</strong><small>Dinero en cuenta, tarjetas guardadas o QR. Te lleva a Mercado Pago y volvés solo.</small></span>
+            <Icon name="chevronRight" />
+          </button>
+          <p className="saldo-nota saldo-seguro"><Icon name="lock" /> Pago seguro procesado por Mercado Pago.</p>
+        </div>
+      )}
+
+      {paso === 'tarjeta' && (
+        <div className="saldo-pago-tarjeta">
+          <button type="button" className="btn btn-outline btn-sm saldo-pago-volver" onClick={() => setPaso('opciones')} disabled={cobrando}>
+            <Icon name="arrowLeft" /> Otra forma de pago
+          </button>
+          {!listo && <CargaRyu texto="Preparando el formulario de la tarjeta" />}
+          <div id={contenedor} className={cobrando ? 'is-cobrando' : ''} />
+          <p className="saldo-nota saldo-seguro"><Icon name="lock" /> Los datos de la tarjeta van directo a Mercado Pago: no se guardan en Ryu Hub.</p>
+        </div>
+      )}
+
+      {paso === 'resultado' && (
+        <div className={`saldo-pago-resultado is-${resultado?.estado || 'error'}`}>
+          <span className="saldo-pago-resultado-icono"><Icon name={icono} /></span>
+          <h3>{titulo}</h3>
+          <p>{resultado?.mensaje}</p>
+          <div className="modal-actions">
+            {salio ? <button type="button" className="btn btn-primary" onClick={onCerrar}>Listo</button> : (
+              <>
+                <button type="button" className="btn btn-outline" onClick={onCerrar}>Cerrar</button>
+                <button type="button" className="btn btn-primary" onClick={() => { setResultado(null); setPaso('opciones'); onRefrescar(); }}>
+                  <Icon name="refresh" /> Intentar de nuevo
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </Modal>
   );
 }
 

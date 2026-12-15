@@ -1,5 +1,5 @@
 const { AsyncLocalStorage } = require('async_hooks');
-const { ejecutar, sql } = require('./db');
+const { ejecutarBot, sql } = require('./db');
 
 // Tabla Logs (compartida con Bot_Mensajeria): todo lo que pasa en el portal.
 // - Los eventos se juntan en memoria y se mandan de a lotes cada pocos segundos a
@@ -82,7 +82,7 @@ async function flush() {
   const lote = cola.splice(0, MAX_LOTE);
   const ahora = Date.now();
   try {
-    await ejecutar('dbo.usp_Logs_Insertar', {
+    await ejecutarBot('dbo.usp_Portal_LogsInsertar', {
       origen: [sql.NVarChar(20), ORIGEN],
       logs: [sql.NVarChar(sql.MAX), JSON.stringify(lote.map(({ t, intentos, ...l }) => ({ hace: ahora - t, ...l })))],
     });
@@ -101,7 +101,7 @@ async function flush() {
 
 async function purgar() {
   try {
-    const r = await ejecutar('dbo.usp_Logs_Purgar', { dias: [sql.Int, DIAS_RETENCION] });
+    const r = await ejecutarBot('dbo.usp_Portal_LogsPurgar', { dias: [sql.Int, DIAS_RETENCION] });
     const borrados = r.recordset[0]?.borrados || 0;
     if (borrados) info('logs_purgados', { detalle: `${borrados} registros de más de ${DIAS_RETENCION} días` });
   } catch (err) {
@@ -155,7 +155,7 @@ const NIVELES = ['info', 'warn', 'error'];
 
 async function listar({ page = 1, origen, nivel, clienteId, evento, q } = {}) {
   await flush(); // que se vea lo último sin esperar al próximo lote
-  const r = await ejecutar('dbo.usp_Portal_LogsListar', {
+  const r = await ejecutarBot('dbo.usp_Portal_LogsListar', {
     origen: [sql.NVarChar(20), ORIGENES.includes(origen) ? origen : null],
     nivel: [sql.NVarChar(10), NIVELES.includes(nivel) ? nivel : null],
     clienteId: [sql.Int, Number.isInteger(clienteId) ? clienteId : null],

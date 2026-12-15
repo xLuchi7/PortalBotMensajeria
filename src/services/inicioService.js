@@ -1,4 +1,5 @@
-const { ejecutar, sql } = require('./db');
+const { ejecutar, ejecutarBot, sql } = require('./db');
+const { conNombres } = require('./chatService');
 const { numero: formatearNumero } = require('../viewHelpers');
 const cotizaciones = require('./cotizacionService');
 const shopify = require('./shopifyClient');
@@ -40,25 +41,33 @@ async function conRango(fn, rango, dias) {
 async function resumen(clienteId, { dias, desde, hasta } = {}) {
   const pedido = desde && hasta && desde <= hasta ? { desde, hasta } : null;
   dias = pedido ? diasEntre(desde, hasta) : (PERIODOS.includes(dias) ? dias : 7);
-  // Las 10 partes del resumen salen de usp_Portal_InicioResumen (un recordset cada una).
-  const llamar = (rango, d) => ejecutar('dbo.usp_Portal_InicioResumen', {
+  // Los chats salen de la base del bot (usp_Portal_InicioResumenChat) y la tienda de
+  // RyuHub (usp_Portal_InicioResumen); se juntan acá por día.
+  const params = (rango, d) => ({
     clienteId: [sql.Int, clienteId],
     dias: [sql.Int, d],
     ventana: [sql.Int, VENTANA_MINUTOS],
     ...(rango ? { desde: [sql.Date, rango.desde], hasta: [sql.Date, rango.hasta] } : {}),
   });
+  const llamar = (rango, d) => Promise.all([
+    ejecutarBot('dbo.usp_Portal_InicioResumenChat', params(rango, d)),
+    ejecutar('dbo.usp_Portal_InicioResumen', params(rango, d)),
+  ]);
   const [principal, extras] = await Promise.all([conRango(llamar, pedido, dias), extrasDe(clienteId, dias, pedido)]);
-  const result = principal.r;
+  const [chat, tienda] = principal.r;
   const rango = principal.rango;
   if (principal.dias) dias = principal.dias;
 
-  // La versión vieja del procedure trae la actividad reciente en el recordset 8
-  // (ya no se muestra): se saltea si viene.
-  const rs = result.recordsets;
-  const conActividad = Boolean(rs[8]?.columns?.tipo);
-  const [totales, nuevosRows, velocidadRows, serieRows, calorRows, reclamos, porCobrar, sinResponder] = rs;
-  const ultimoRows = rs[conActividad ? 9 : 8] || [];
-  const t = totales[0];
+  const [totalesChat, nuevosRows, velocidadRows, serieChat, calorRows, reclamos, sinResponder, ultimoRows = []] = chat.recordsets;
+  const [totalesTienda, serieTienda, porCobrar, embudoRows] = tienda.recordsets;
+  const t = { ...totalesTienda[0], ...totalesChat[0] };
+  const serieRows = [];
+  {
+    const m = new Map();
+    for (const r of [...serieChat, ...serieTienda]) m.set(r.dia, { ...m.get(r.dia), ...r });
+    serieRows.push(...m.values());
+  }
+  await conNombres(clienteId, porCobrar, 'nombre');
   const n = nuevosRows[0] || {};
   const vel = velocidadRows[0];
 
@@ -91,7 +100,7 @@ async function resumen(clienteId, { dias, desde, hasta } = {}) {
 
   // Último recordset: moneda y cotización fija de la tienda y, según la versión
   // del procedure, también el embudo del bot (conLink, compraron, pagaron…).
-  const e = rs[conActividad ? 10 : 9]?.[0] || {};
+  const e = embudoRows?.[0] || {};
   const moneda = e.moneda !== undefined ? e.moneda : (await shopify.obtenerConexion(clienteId).catch(() => null))?.moneda;
 
   // Montos en dólares, como el resto del Dashboard: los links están en la moneda
@@ -198,8 +207,12 @@ async function extrasDe(clienteId, dias, pedido) {
       dias: [sql.Int, d],
       ...(rango ? { desde: [sql.Date, rango.desde], hasta: [sql.Date, rango.hasta] } : {}),
     });
-    const { r } = await conRango(llamar, pedido, dias);
-    const [perdidas = [], [a] = []] = r.recordsets;
+    const [{ r }, nucleo] = await Promise.all([
+      conRango(llamar, pedido, dias),
+      ejecutarBot('dbo.usp_Portal_NucleoResumen', { clienteId: [sql.Int, clienteId] }).then(x => x.recordset[0] || {}),
+    ]);
+    const [perdidas = []] = r.recordsets;
+    const a = r.recordsets[1]?.[0] ? { ...r.recordsets[1][0], ...nucleo } : null;
     return {
       masBuscado: {
         total: perdidas[0]?.totalVeces || 0,
@@ -228,17 +241,26 @@ async function extrasDe(clienteId, dias, pedido) {
 // (mismo criterio que "Necesita tu atención"), reclamos abiertos y pedidos por
 // confirmar. Liviano porque se pide seguido.
 async function contadores(clienteId) {
-  const r = await ejecutar('dbo.usp_Portal_InicioContadores', {
-    clienteId: [sql.Int, clienteId],
-    ventana: [sql.Int, VENTANA_MINUTOS],
-  });
-  return { ...r.recordsets[0][0], revisionChats: r.recordsets[1] };
+  const [r, p] = await Promise.all([
+    ejecutarBot('dbo.usp_Portal_InicioContadoresChat', {
+      clienteId: [sql.Int, clienteId],
+      ventana: [sql.Int, VENTANA_MINUTOS],
+    }),
+    ejecutar('dbo.usp_Portal_PedidosPendientesContar', { clienteId: [sql.Int, clienteId] }),
+  ]);
+  return { ...r.recordsets[0][0], pedidos: p.recordset[0]?.pedidos || 0, revisionChats: r.recordsets[1] };
 }
 
 // Alertas importantes de la barra de arriba (fechas en UTC: Chats/Escalamientos).
 async function alertas(clienteId) {
-  const r = await ejecutar('dbo.usp_Portal_AlertasImportantes', { clienteId: [sql.Int, clienteId] });
-  return { chats: r.recordsets[0] || [], reclamos: r.recordsets[1] || [], totales: r.recordsets[2]?.[0] || {} };
+  const [r, p] = await Promise.all([
+    ejecutarBot('dbo.usp_Portal_AlertasImportantesChat', { clienteId: [sql.Int, clienteId] }),
+    ejecutar('dbo.usp_Portal_PedidosPendientesContar', { clienteId: [sql.Int, clienteId] }),
+  ]);
+  return {
+    chats: r.recordsets[0] || [], reclamos: r.recordsets[1] || [],
+    totales: { ...r.recordsets[2]?.[0], pedidos: p.recordset[0]?.pedidos || 0 },
+  };
 }
 
 module.exports = { resumen, contadores, alertas, PERIODOS };

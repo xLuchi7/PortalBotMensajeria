@@ -48,8 +48,10 @@ const tiendas = require('../services/tiendaService');
 const tiendanube = require('../services/tiendanubeService');
 const mercadoLibre = require('../services/mercadoLibreService');
 const tiendasSync = require('../services/tiendasSyncService');
+const instalacion = require('../services/instalacionService');
 const campanias = require('../services/campaniaService');
 const saldo = require('../services/saldoService');
+const alertasMail = require('../services/alertasMailService');
 const facturacion = require('../services/facturacionService');
 const { rangoDe } = require('../services/rangoFechas');
 const imagenes = require('../services/imagenService');
@@ -107,7 +109,7 @@ router.use((req, res, next) => {
       const inicio = Date.now();
       res.on('finish', () => {
         // Los avisos del bot (uno por mensaje) solo se loguean si fallan.
-        if (ruta === '/interno/eventos' && res.statusCode < 400) return;
+        if ((ruta === '/interno/eventos' || ruta.startsWith('/interno/bot/')) && res.statusCode < 400) return;
         // Con el tiempo real, cada mensaje hace que cada pestaña vuelva a pedir sus
         // datos: los GET que salieron bien y rápido no se guardan (solo errores o lentos).
         if (req.method === 'GET' && res.statusCode < 400 && Date.now() - inicio < GET_LENTO_MS) return;
@@ -133,9 +135,9 @@ router.use((req, res, next) => {
 // - X-Requested-With: lo agrega api() del cliente; otro sitio no puede mandarlo
 //   sin permiso CORS (que no damos).
 // - Sec-Fetch-Site (lo mandan los navegadores): si dice que viene de otro sitio, no.
-// /interno/eventos queda afuera: lo llama el bot con su token, no un navegador.
+// /interno/eventos, /interno/bot/* y /externo/* quedan afuera: los llaman servidores con su token, no un navegador.
 router.use((req, res, next) => {
-  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || req.path === '/interno/eventos') return next();
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || req.path === '/interno/eventos' || req.path.startsWith('/interno/bot/') || req.path.startsWith('/externo/')) return next();
   const sitio = req.get('sec-fetch-site');
   if (!req.get('x-requested-with') || (sitio && sitio !== 'same-origin' && sitio !== 'none')) {
     logs.warn('csrf_rechazado', { detalle: { ruta: req.originalUrl, ip: req.ip, origen: req.get('origin') ?? null, sitio: sitio ?? null } });
@@ -210,7 +212,7 @@ router.get('/sesion', h(async (req, res) => {
   // Al día con la base: el front la pide de nuevo cuando le cambian el perfil.
   if (req.session.usuario && !(await sincronizarSesion(req))) {
     await new Promise(r => req.session.destroy(r));
-    return res.set('Cache-Control', 'no-store').json({ usuario: null, clienteActivo: null, flash: null, shopifyPendiente: false });
+    return res.set('Cache-Control', 'no-store').json({ usuario: null, clienteActivo: null, flash: null, shopifyPendiente: false, instalacion: null });
   }
   const flash = req.session.flash || null;
   delete req.session.flash;
@@ -221,7 +223,9 @@ router.get('/sesion', h(async (req, res) => {
     // Admin: el Cliente que eligió ver (las URLs del panel no llevan el Cliente).
     clienteActivo: usuario?.rol === 'admin' ? req.session.clienteActivo ?? null : null,
     flash,
-    shopifyPendiente: Boolean(req.session.shopifyPendiente),
+    // Tienda instalada desde Shopify o Tiendanube que falta confirmar (instalacionService).
+    shopifyPendiente: Boolean(req.session.shopifyPendiente || instalacion.leer(req)),
+    instalacion: instalacion.publica(req),
   });
 }));
 
@@ -276,6 +280,7 @@ router.post('/login', h(async (req, res) => {
     // Sesión nueva al loguearse (evita fijación de sesión); se conserva la
     // tienda de Shopify pendiente si vino desde el link de instalación.
     const shopifyPendiente = req.session.shopifyPendiente;
+    const instalacionPendiente = req.session.instalacion;
     const { passwordCambiadaEn } = usuario;
     const datosUsuario = await conPerfil(usuario);
     const foto = await fotoDe(usuario.id);
@@ -284,7 +289,8 @@ router.post('/login', h(async (req, res) => {
       req.session.usuario = datosUsuario;
       req.session.passwordMarca = passwordCambiadaEn; // si cambia, requireAuth corta la sesión
       if (shopifyPendiente) req.session.shopifyPendiente = shopifyPendiente;
-      res.json({ ok: true, usuario: { ...datosUsuario, ...foto }, shopifyPendiente: Boolean(shopifyPendiente) });
+      if (instalacionPendiente) req.session.instalacion = instalacionPendiente;
+      res.json({ ok: true, usuario: { ...datosUsuario, ...foto }, shopifyPendiente: Boolean(shopifyPendiente || instalacion.leer(req)), instalacion: instalacion.publica(req) });
     });
   } catch (err) {
     console.error('[auth] Error al autenticar:', err.message);
@@ -324,6 +330,50 @@ router.post('/interno/eventos', (req, res) => {
   eventos.emitir(clienteId, tipo, { userId });
   res.json({ ok: true });
 });
+
+// Módulo embebido: el servidor de un sistema propio pide un link firmado para su usuario
+// (Bearer = Clientes.apiExternaToken). Ver embebidoService.
+const embebido = require('../services/embebidoService');
+const intentosEmbebido = crearLimite({ max: 30, ventanaMs: 15 * 60 * 1000 });
+router.post('/externo/embebido/link', h(async (req, res) => {
+  const ip = req.ip || 'sin-ip';
+  if (intentosEmbebido.bloqueado(ip)) return falla(res, 429, 'Demasiados Intentos');
+  const clienteId = parseInt(req.body?.clienteId, 10);
+  const bearer = (req.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  const sistema = await embebido.autorizarSistema(clienteId, bearer);
+  if (!sistema) {
+    intentosEmbebido.sumar(ip);
+    return falla(res, 401, 'No Autorizado');
+  }
+  const usuario = req.body?.usuario && typeof req.body.usuario === 'object' ? req.body.usuario : {};
+  const token = embebido.crearToken({ clienteId, razonSocial: sistema.razonSocial, usuario, pantalla: req.body?.pantalla });
+  res.json({ ok: true, url: `${req.protocol}://${req.get('host')}/embebido?t=${token}`, venceEnSegundos: 300 });
+}));
+
+// Herramientas de la tienda para el bot (catálogo, pedidos, links): manifiesto y ejecución.
+// Las llama Bot_Mensajeria (herramientasService) con su token; ver herramientasBotService.
+const herramientasBot = require('../services/herramientasBotService');
+function clienteDelBot(req, res) {
+  if (!config.bot.apiToken) { falla(res, 503, 'Falta Configurar BOT_API_TOKEN'); return null; }
+  if (!tokenDelBot(req)) { falla(res, 401, 'No Autorizado'); return null; }
+  const clienteId = parseInt(req.query.clienteId ?? req.body?.clienteId, 10);
+  if (!(clienteId > 0)) { falla(res, 400, 'Falta El Cliente'); return null; }
+  return clienteId;
+}
+router.get('/interno/bot/herramientas', h(async (req, res) => {
+  const clienteId = clienteDelBot(req, res);
+  if (!clienteId) return;
+  res.json(await herramientasBot.manifiesto(clienteId));
+}));
+router.post('/interno/bot/herramientas/:nombre', h(async (req, res) => {
+  const clienteId = clienteDelBot(req, res);
+  if (!clienteId) return;
+  const userId = typeof req.body?.userId === 'string' ? req.body.userId.slice(0, 100) : '';
+  if (!userId) return falla(res, 400, 'Falta El Chat');
+  const input = req.body?.input && typeof req.body.input === 'object' ? req.body.input : {};
+  const turno = req.body?.turno && typeof req.body.turno === 'object' ? req.body.turno : {};
+  res.json(await herramientasBot.ejecutarHerramienta(clienteId, String(req.params.nombre).slice(0, 64), { userId, input, turno }));
+}));
 
 // ── Activar cuenta / recuperar contraseña (públicas) ────────────────────────
 // Links de un solo uso que llegan por mail (ver invitacionService). Respuestas
@@ -413,6 +463,14 @@ router.get('/publico/seguimiento/:token', h(async (req, res) => {
 
 // De acá para abajo todo requiere login.
 router.use(requireAuth);
+
+// Sesión del módulo embebido: solo su Cliente (permisos del núcleo) y la sesión; nada de
+// perfil, usuarios ni administración (no tiene fila en Usuarios).
+router.use((req, res, next) => {
+  if (!req.session.usuario?.embebido) return next();
+  if (/^\/(sesion|logout)$/.test(req.path) || /^\/clientes\/\d+\//.test(req.path)) return next();
+  return res.status(403).json({ ok: false, tipo: 'warning', mensaje: 'No Disponible En El Módulo' });
+});
 
 // Perfiles: cada endpoint de un Cliente pide un permiso (permisoService.REGLAS).
 router.use('/clientes/:clienteId', exigirPermiso);
@@ -1194,6 +1252,26 @@ router.put('/clientes/:clienteId/negocio/alertas', resolveClienteAccess, h(async
   }
   await clientes.setTelefonoAlertas(req.clienteId, digitos || null);
   (digitos ? ok : aviso)(res, digitos ? 'Número De Alertas Guardado' : 'Sin Número De Alertas: Nadie Recibe El Aviso Por WhatsApp', { telefonoAlertas: digitos });
+}));
+
+// Alertas por mail a los admins (alertasMailService): hasta 4 mails + qué alertas les llegan.
+router.get('/clientes/:clienteId/negocio/alertas-mail', resolveClienteAccess, h(async (req, res) => {
+  res.json(await alertasMail.obtener(req.clienteId));
+}));
+
+router.put('/clientes/:clienteId/negocio/alertas-mail', resolveClienteAccess, h(async (req, res) => {
+  const lista = Array.isArray(req.body.mails) ? req.body.mails.map(m => texto(m, 200)).filter(Boolean) : [];
+  const mails = alertasMail.parsearMails(lista.join(';'));
+  if (!mails) return falla(res, 400, 'Hay Un Mail Inválido: Revisalo (Ej. Nombre@Gmail.com)');
+  if (mails.length > alertasMail.MAXIMO_MAILS) return falla(res, 400, `Se Pueden Cargar Hasta ${alertasMail.MAXIMO_MAILS} Mails`);
+  const alertas = Object.fromEntries(alertasMail.ALERTAS.map(a => [a, req.body[a] === true]));
+  await alertasMail.guardar(req.clienteId, { mails, alertas, email: req.session.usuario.email });
+  (mails.length ? ok : aviso)(res, mails.length ? 'Alertas Por Mail Guardadas' : 'Sin Mails: No Le Llega Ninguna Alerta A Nadie', { mails });
+}));
+
+router.post('/clientes/:clienteId/negocio/alertas-mail/probar', resolveClienteAccess, h(async (req, res) => {
+  const motivo = await alertasMail.enviarPrueba(req.clienteId);
+  motivo ? falla(res, 400, motivo) : ok(res, 'Reporte De Prueba Enviado');
 }));
 
 // Horario de atención del bot (hora Argentina). Sin horario = responde las 24 hs.
@@ -2319,6 +2397,28 @@ router.post('/clientes/:clienteId/campanias-bajas', resolveClienteAccess, h(asyn
   ok(res, baja ? 'Ya No Va A Recibir Campañas' : 'Vuelve A Recibir Campañas');
 }));
 
+// ── Instalación desde la tienda de apps (Shopify / Tiendanube) ──────────────
+// La plataforma ya dio el acceso; falta elegir el Cliente: el de la persona
+// logueada (o el que eligió el admin). Ver instalacionService.
+router.post('/clientes/:clienteId/instalacion', resolveClienteAccess, h(async (req, res) => {
+  try {
+    const r = await instalacion.completar(req, req.clienteId);
+    logs.info('tienda_conectada', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { plataforma: r.plataforma, tienda: r.nombre, desde: 'app-store' } });
+    const nombre = instalacion.NOMBRES[r.plataforma];
+    if (r.fallas.length) return aviso(res, `${nombre} Conectado, Pero Faltan Algunos Avisos Automáticos`, { plataforma: r.plataforma, jobId: r.jobId ?? null });
+    ok(res, `${nombre} Conectado`, { plataforma: r.plataforma, jobId: r.jobId ?? null });
+  } catch (err) {
+    if (err instanceof instalacion.InstalacionError || err instanceof tiendas.CuentaDeOtroCliente) return falla(res, 409, err.message);
+    throw err;
+  }
+}));
+
+router.delete('/clientes/:clienteId/instalacion', resolveClienteAccess, (req, res) => {
+  instalacion.descartar(req);
+  delete req.session.shopifyPendiente;
+  ok(res, 'Instalación Descartada');
+});
+
 // ── Tiendanube y Mercado Libre ──────────────────────────────────────────────
 
 const serviciosTienda = { tiendanube, mercadolibre: mercadoLibre };
@@ -2707,6 +2807,38 @@ router.post('/clientes/:clienteId/saldo/recarga', resolveClienteAccess, h(async 
     logs.error('saldo_recarga_error', { clienteId: req.clienteId, detalle: err.message });
     falla(res, 502, 'No Se Pudo Abrir Mercado Pago, Probá De Nuevo');
   }
+}));
+
+// Tarjeta en el modal: el Brick ya tokenizó la tarjeta en el navegador; acá se cobra el
+// token en la cuenta de Ryu y se acredita (los datos de la tarjeta nunca llegan acá).
+router.post('/clientes/:clienteId/saldo/tarjeta', resolveClienteAccess, h(async (req, res) => {
+  const b = req.body || {};
+  const montoUsd = Math.round(Number(b.montoUsd) * 100) / 100;
+  const montoArsMostrado = Number(b.montoArs);
+  if (!Number.isFinite(montoUsd) || montoUsd < saldo.MINIMO_USD || montoUsd > saldo.MAXIMO_USD || !Number.isFinite(montoArsMostrado)) {
+    return falla(res, 400, `Elegí Entre US$ ${saldo.MINIMO_USD} Y US$ ${saldo.MAXIMO_USD}`);
+  }
+  const clave = String(req.clienteId);
+  if (recargasPorCliente.bloqueado(clave)) return falla(res, 429, 'Demasiados Intentos: Probá En Unos Minutos');
+  recargasPorCliente.sumar(clave);
+  const tarjeta = {
+    token: texto(b.token, 64), medioDePago: texto(b.medioDePago, 30), emisor: texto(b.emisor, 20),
+    cuotas: Number(b.cuotas) || 1, email: texto(b.email, 255).trim(),
+    tipoDocumento: texto(b.tipoDocumento, 20), numeroDocumento: texto(b.numeroDocumento, 30).replace(/\D/g, ''),
+  };
+  let r;
+  try {
+    r = await saldo.pagarConTarjeta(req.clienteId, {
+      montoUsd, montoArsMostrado, tarjeta, appUrl: config.appUrl, email: req.session.usuario.email,
+    });
+  } catch (err) {
+    logs.error('saldo_tarjeta_error', { clienteId: req.clienteId, detalle: err.message });
+    return falla(res, 502, 'No Se Pudo Procesar El Pago: Revisá En Movimientos Antes De Volver A Intentar', { estado: 'error' });
+  }
+  logs.info('saldo_tarjeta', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { montoUsd, estado: r.estado } });
+  if (r.estado === 'acreditada') return ok(res, r.mensaje, { estado: r.estado });
+  if (r.estado === 'pendiente') return aviso(res, r.mensaje, { estado: r.estado });
+  falla(res, 400, r.mensaje, { estado: r.estado });
 }));
 
 // Vuelta del checkout (?recarga=ID&payment_id=...): acredita sin esperar el webhook.

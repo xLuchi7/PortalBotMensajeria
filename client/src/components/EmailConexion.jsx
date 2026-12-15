@@ -11,6 +11,7 @@ import { api, useApi } from '../lib/api.js';
 // que se guarda cifrada). Ver docs/FUNCIONES.md › Mail de cada Cliente.
 
 const LIMITE_GMAIL = 500;
+const MAIL_RYU = 'ryuhub.info@gmail.com'; // GMAIL_USER del bot
 
 export default function EmailConexion({ clienteId }) {
   const avisar = useAvisar();
@@ -24,7 +25,7 @@ export default function EmailConexion({ clienteId }) {
   const volverARyu = async () => {
     const ok = await confirmar({
       titulo: '¿Usar el mail de Ryu Hub?',
-      mensaje: `Los mails van a salir desde Ryu Hub con el nombre de tu negocio, y olvidamos la contraseña de ${data.usuario}. Si querés, después la borrás también desde tu cuenta de Google.`,
+      mensaje: `Los mails van a salir desde ${MAIL_RYU} con el nombre de tu negocio, y olvidamos la contraseña de ${data.usuario}. Si querés, después la borrás también desde tu cuenta de Google.`,
       boton: 'Usar Ryu Hub',
     });
     if (!ok) return;
@@ -48,7 +49,7 @@ export default function EmailConexion({ clienteId }) {
           <h2>Mail</h2>
           <p>{!data ? 'Desde dónde salen los mails a tus clientes'
             : propio ? data.usuario
-            : 'Los mails a tus clientes salen desde Ryu Hub con el nombre de tu negocio'}</p>
+            : `Los mails a tus clientes salen desde ${MAIL_RYU} con el nombre de tu negocio`}</p>
         </div>
         {data && <span className={`badge ${propio ? 'badge-activo' : 'badge-neutral'}`}>{propio ? 'Tu Gmail' : 'Ryu Hub'}</span>}
       </div>

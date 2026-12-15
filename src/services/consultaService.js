@@ -1,4 +1,5 @@
 const { ejecutar, sql } = require('./db');
+const { conNombres, idsPorNombre } = require('./chatService');
 
 // Consultas: qué buscan los clientes del negocio y quién preguntó por su pedido.
 // El bot guarda una fila por artículo encontrado en cada búsqueda; los procedures
@@ -53,10 +54,11 @@ async function actividad(clienteId, { dias, tipo, q, page = 1 } = {}) {
     // Como en las bandejas: por texto buscado o nombre, y por número sin espacios ni +.
     q: [sql.NVarChar(60), q ? `%${String(q).replace(/[%_[\]]/g, '')}%` : null],
     qDigitos: [sql.NVarChar(60), q && /\d/.test(q) ? `%${String(q).replace(/\D/g, '')}%` : null],
+    userIdsNombre: [sql.NVarChar(sql.MAX), await idsPorNombre(clienteId, q)],
     page: [sql.Int, page],
     pageSize: [sql.Int, PAGE_SIZE],
   });
-  const rows = r.recordset;
+  const rows = await conNombres(clienteId, r.recordset);
   const total = rows[0]?.total || 0;
   return {
     rows: rows.map(({ total: _t, articulos, ...x }) => ({ ...x, articulos: articulos ? articulos.split('\n') : [] })),

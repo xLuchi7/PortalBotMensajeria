@@ -105,6 +105,11 @@ export default function ConfiguracionIA() {
           : <TelefonoAlertas clienteId={clienteId} inicial={data.telefonoAlertas || ''} />}
       </section>
 
+      <section className="seccion" id="alertas-mail">
+        <h2 className="seccion-titulo"><Icon name="mail" /> Alertas por mail</h2>
+        <AlertasMail clienteId={clienteId} />
+      </section>
+
       <section className="seccion">
         <h2 className="seccion-titulo"><Icon name="sparkles" /> Lo que el bot sabe de tu negocio</h2>
         {error && !data ? <ErrorCarga error={error} onReintentar={reload} compacto />
@@ -218,6 +223,103 @@ function TelefonoAlertas({ clienteId, inicial }) {
         (es una regla de WhatsApp); si no, solo llega si el admin configuró la plantilla de alerta. Igual el chat siempre se marca acá en el portal.
       </p>
     </div>
+  );
+}
+
+// Avisos importantes por mail para los admins (alertasMailService): hasta 4 mails y cada alerta se prende o apaga.
+const GRUPOS_ALERTAS = [
+  { titulo: 'Saldo de IA', icono: 'wallet', alertas: [
+    ['saldoBajo', d => `Baja de US$ ${d.avisoUsd}`],
+    ['saldoAgotado', () => 'Llega a US$ 0'],
+    ['botCortado', () => 'El bot deja de responder por falta de saldo'],
+    ['recargaAcreditada', () => 'Se acredita una recarga'],
+  ] },
+  { titulo: 'Reportes de ventas', icono: 'barChart', alertas: [
+    ['reporteSemanal', () => 'Reporte semanal (los lunes a la mañana)'],
+    ['reporteMensual', () => 'Reporte mensual (el día 1 de cada mes)'],
+  ], ayuda: 'Cuánto facturaste, cuánto vendió tu asistente y cómo te fue contra las semanas o meses anteriores.' },
+];
+const clavesAlertas = GRUPOS_ALERTAS.flatMap(g => g.alertas.map(([k]) => k));
+const formaAlertas = d => ({
+  mails: Array.from({ length: d.maximoMails || 4 }, (_, i) => d.mails?.[i] || ''),
+  ...Object.fromEntries(clavesAlertas.map(k => [k, Boolean(d[k])])),
+});
+
+function AlertasMail({ clienteId }) {
+  const { data, error, reload } = useApi(`/clientes/${clienteId}/negocio/alertas-mail`);
+  const [valor, setValor] = useState(null);
+  const [guardado, setGuardado] = useState(null);
+  const [ocupado, setOcupado] = useState('');
+  const avisar = useAvisar();
+
+  useEffect(() => {
+    if (!data) return;
+    setValor(formaAlertas(data));
+    setGuardado(formaAlertas(data));
+  }, [data]);
+
+  if (error && !data) return <ErrorCarga error={error} onReintentar={reload} compacto />;
+  if (!data || !valor) return <div className="card editor-card"><span className="skeleton" style={{ width: '60%' }} /></div>;
+
+  const sucio = JSON.stringify(valor) !== JSON.stringify(guardado);
+  const cambiarMail = (i, mail) => setValor(v => ({ ...v, mails: v.mails.map((m, j) => (j === i ? mail : m)) }));
+
+  const guardar = async (e) => {
+    e.preventDefault();
+    setOcupado('guardar');
+    try {
+      const body = { ...valor, mails: valor.mails.map(m => m.trim()).filter(Boolean) };
+      const r = await api(`/clientes/${clienteId}/negocio/alertas-mail`, { method: 'PUT', body });
+      avisar(r);
+      const nuevo = { ...valor, mails: valor.mails.map((_, i) => r.mails[i] || '') };
+      setValor(nuevo);
+      setGuardado(nuevo);
+    } catch (err) { avisar(err); }
+    setOcupado('');
+  };
+
+  const probar = async () => {
+    setOcupado('probar');
+    try {
+      avisar(await api(`/clientes/${clienteId}/negocio/alertas-mail/probar`, { method: 'POST' }));
+    } catch (err) { avisar(err); }
+    setOcupado('');
+  };
+
+  return (
+    <form className="card alertas-card" onSubmit={guardar}>
+      <p className="alertas-ayuda">Avisos importantes para los administradores: el saldo de la IA y cómo vienen las ventas. Hasta {valor.mails.length} mails.</p>
+      {data.externo && <p className="alertas-nota">Este negocio usa su propio sistema: estas alertas las manda ese sistema con su cuenta de mail.</p>}
+      <div className="alertas-mail-lista">
+        {valor.mails.map((m, i) => (
+          <input key={i} type="email" value={m} onChange={e => cambiarMail(i, e.target.value)} maxLength={200}
+                 placeholder={i === 0 ? 'nombre@gmail.com' : 'Opcional'} aria-label={`Mail ${i + 1}`} />
+        ))}
+      </div>
+      <div className="alertas-mail-grupos">
+        {GRUPOS_ALERTAS.map(g => (
+          <div key={g.titulo} className="alertas-mail-grupo">
+            <strong><Icon name={g.icono} /> {g.titulo}</strong>
+            {g.alertas.map(([k, etiqueta]) => (
+              <label key={k} className="meta-check">
+                <input type="checkbox" checked={valor[k]} onChange={e => setValor(v => ({ ...v, [k]: e.target.checked }))} />
+                <span>{etiqueta(data)}</span>
+              </label>
+            ))}
+            {g.ayuda && <p className="alertas-nota">{g.ayuda}</p>}
+          </div>
+        ))}
+      </div>
+      <div className="alertas-mail-acciones">
+        <button type="button" className="btn btn-outline" onClick={probar} disabled={Boolean(ocupado) || sucio || !guardado.mails.some(Boolean)}
+                title={sucio ? 'Guardá los cambios primero' : 'Te manda ya el reporte de la semana pasada'}>
+          <Icon name="send" /> {ocupado === 'probar' ? 'Enviando…' : 'Mandar un reporte de prueba'}
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={Boolean(ocupado) || !sucio}>
+          <Icon name="save" /> {ocupado === 'guardar' ? 'Guardando…' : 'Guardar'}
+        </button>
+      </div>
+    </form>
   );
 }
 

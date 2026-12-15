@@ -1,5 +1,6 @@
-const { ejecutar, sql } = require('./db');
+const { ejecutar, ejecutarBot, sql } = require('./db');
 const { rangoDe, ejecutarConRango } = require('./rangoFechas');
+const { conNombres } = require('./chatService');
 const shopify = require('./shopifyClient');
 const avisos = require('./avisoService');
 const seguimientos = require('./seguimientoService');
@@ -127,6 +128,15 @@ async function actualizarDesdeOrden(clienteId, payload) {
     fechaCompra: [sql.DateTime2, fechaArgentina(payload.created_at)],
   });
 
+  // El estado "Compró" del chat sale de ChatEventos (base del bot). Clave fija: idempotente.
+  if (['comprado', 'pagado'].includes(estadoFinal) && link.userId) {
+    await ejecutarBot('dbo.usp_Portal_ChatEventoRegistrar', {
+      clienteId: [sql.Int, clienteId], userId: [sql.NVarChar(100), link.userId], tipo: [sql.VarChar(12), 'compro'],
+      origen: [sql.NVarChar(60), 'tienda'], detalle: [sql.NVarChar(200), null], clave: [sql.NVarChar(80), `lc:${link.id}:c`],
+      fecha: [sql.DateTime2, fechaArgentina(payload.created_at) || null],
+    }).catch(err => console.error(`[links] Evento de compra del link ${link.id} (cliente ${clienteId}):`, err.message));
+  }
+
   if (link.estado !== estadoFinal) console.log(`[links] Link ${link.id} (cliente ${clienteId}) pasó a ${estadoFinal} (orden ${payload.name || orderId}).`);
 
   // Seguimiento del envío (gracias + link de seguimiento + novedades). Si está
@@ -187,6 +197,7 @@ async function listar(clienteId, { page = 1, estado = null, dias = null, desde =
     try { items = JSON.parse(f.items); } catch { /* fila vieja o rota: sin detalle */ }
     return { ...f, items };
   });
+  await conNombres(clienteId, rows);
   const { moneda, monedaOriginal } = await enDolares(clienteId, resumen, rows);
   return {
     resumen,

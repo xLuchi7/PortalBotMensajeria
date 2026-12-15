@@ -127,7 +127,7 @@ const REGLAS = [
   [/^\/mercadopago\//, m('integraciones')],
 
   [/^\/consultas(\/|$)/, m('consultas')],
-  [/^\/(integraciones|shopify|email)(\/|$)/, m('integraciones')],
+  [/^\/(integraciones|shopify|email|instalacion)(\/|$)/, m('integraciones')],
   [/^\/(campanias|campanias-bajas)(\/|$)/, m('campanias')],
   [/^\/whatsapp\/plantillas(\/|$)/, m('plantillas')],
   [/^\/whatsapp\/formularios\/publicados$/, { get: ['formularios', 'plantillas', 'chats', 'reclamos', 'campanias'] }],

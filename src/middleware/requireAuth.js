@@ -37,6 +37,13 @@ function invalidar(usuarioId) {
 // (usuario borrado o inactivo, Cliente inactivo o contraseña cambiada).
 async function sincronizarSesion(req) {
   const usuario = req.session.usuario;
+  // Módulo embebido (embebidoService): sin fila en Usuarios; vale mientras el Cliente
+  // siga activo y con su sistema propio configurado.
+  if (usuario.embebido) {
+    const activo = await require('../services/embebidoService').clienteActivo(usuario.clienteId);
+    if (!activo) console.warn(`[auth] Sesión embebida cortada: el Cliente ${usuario.clienteId} ya no está activo o no tiene sistema propio`);
+    return activo;
+  }
   const estado = await estadoActual(usuario.id);
   if (!estado || !estado.activo || estado.passwordCambiadaEn !== (req.session.passwordMarca ?? null)) {
     console.warn(`[auth] Sesión cortada para ${usuario.email}: ${!estado ? 'usuario borrado' : !estado.activo ? 'usuario o Cliente inactivo' : 'cambió la contraseña'}`);

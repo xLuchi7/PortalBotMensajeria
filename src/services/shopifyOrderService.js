@@ -265,7 +265,7 @@ function esViejo(orderId, updatedAt) {
   return false;
 }
 
-async function actualizarDesdeShopify(clienteId, payload) {
+async function actualizarDesdeShopify(clienteId, payload, { sinAvisos = false } = {}) {
   const orderId = shopify.gid('Order', payload.id);
   if (esViejo(orderId, payload.updated_at)) {
     console.log(`[shopify] Webhook viejo de ${orderId} ignorado (llegó después de uno más nuevo).`);
@@ -305,7 +305,8 @@ async function actualizarDesdeShopify(clienteId, payload) {
   });
 
   if (nuevoEstado) console.log(`[shopify] Pedido ${p.id} (cliente ${clienteId}) pasó a ${nuevoEstado} desde Shopify.`);
-  if (cancelado) return { actualizado: true };
+  // Con el seguimiento de envíos activo, los avisos los manda seguimientoService.
+  if (cancelado || sinAvisos) return { actualizado: true };
 
   if (pago === 'pagado' && p.shopifyPago !== 'pagado') {
     await avisos.avisar({

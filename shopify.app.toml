@@ -1,0 +1,33 @@
+# Configuración de la app PÚBLICA de Shopify (Ryu Hub), para `shopify app deploy`.
+# Es la única forma de cargar los webhooks de privacidad (compliance) que exige la
+# revisión de Shopify. Antes de usarlo: reemplazar CLIENT_ID_DE_LA_APP y
+# https://TU-DOMINIO por el Client ID de la app y el APP_URL de Railway.
+# Ver docs/SHOPIFY.md › App pública.
+
+client_id = "CLIENT_ID_DE_LA_APP"
+name = "Ryu Hub"
+application_url = "https://TU-DOMINIO/shopify"
+embedded = false
+
+[access_scopes]
+# Igual que SHOPIFY_SCOPES del servidor.
+scopes = "read_products,read_inventory,read_orders,write_orders,read_customers"
+use_legacy_install_flow = false
+
+[auth]
+redirect_urls = [ "https://TU-DOMINIO/shopify/callback" ]
+
+[webhooks]
+api_version = "2026-10"
+
+  # Privacidad (GDPR): Shopify los manda a todas las tiendas. El resto de los
+  # webhooks (productos, pedidos, app/uninstalled) los registra el portal por tienda.
+  [[webhooks.subscriptions]]
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+  uri = "https://TU-DOMINIO/shopify/webhooks"
+
+[pos]
+embedded = false
+
+[build]
+automatically_update_urls_on_dev = false

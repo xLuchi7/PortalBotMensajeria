@@ -1,5 +1,6 @@
 const { sql } = require('./db');
 const { rangoDe, ejecutarConRango } = require('./rangoFechas');
+const { conNombres } = require('./chatService');
 
 // Pedidos Shopify: histórico de solo lectura de las órdenes de la tienda. Sale de
 // ShopifyOrdenes, la copia que arma dashboardService (cada 1 h, con cada webhook
@@ -32,6 +33,7 @@ async function listar(clienteId, { page = 1, dias = null, estado = null, buscar 
     try { items = f.items ? JSON.parse(f.items) : []; } catch { /* sin detalle */ }
     return { ...f, total: Number(f.total), reembolsado: Number(f.reembolsado), items };
   });
+  await conNombres(clienteId, rows);
   return {
     resumen: { ...resumen, facturado: Number(resumen.facturado), facturadoBot: Number(resumen.facturadoBot) },
     rows,

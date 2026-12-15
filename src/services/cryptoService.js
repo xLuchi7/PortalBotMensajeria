@@ -72,4 +72,8 @@ function igualesSeguro(a, b) {
   return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
 }
 
-module.exports = { cifrar, descifrar, firmarInterno, igualesSeguro };
+// Las direcciones de Gmail de los Clientes van cifradas (EmailConfig.usuario); para contar
+// envíos por cuenta (EmailEnvios) se usa este hash. Igual al hashCuenta del bot.
+const hashCuenta = email => crypto.createHash('sha256').update(String(email || '').trim().toLowerCase()).digest('hex');
+
+module.exports = { cifrar, descifrar, firmarInterno, igualesSeguro, hashCuenta };

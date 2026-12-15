@@ -47,10 +47,9 @@ async function listarApps() {
 // la app general de la base, así cada conexión guarda su appId como siempre. Se
 // revisa una vez por proceso; si cambian las variables, se actualiza al reiniciar.
 //
-// APAGADO por ahora (APP_PUBLICA_ACTIVA): cada Cliente se conecta con su app
-// propia (asistente de admin en Integraciones). Se prende cuando esté aprobada la
-// app pública de Shopify Partners; con esto en false, SHOPIFY_CLIENT_ID no se usa.
-const APP_PUBLICA_ACTIVA = false;
+// Se prende sola cuando están las dos variables (app pública de Shopify Partners).
+// Los Clientes que ya tienen app propia la siguen usando (obtenerAppDeCliente).
+const APP_PUBLICA_ACTIVA = true;
 let generalRevisada = false;
 async function asegurarAppGeneral(apps) {
   const { clientId, clientSecret } = config.shopify;

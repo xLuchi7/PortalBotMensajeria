@@ -16,7 +16,7 @@ import { useCliente } from '../components/Layout.jsx';
 import { useAuth, useClienteId, usePermiso } from '../lib/auth.jsx';
 import { api, useApi } from '../lib/api.js';
 import { plural } from '../lib/format.js';
-import { CONEXION_UN_CLICK, PROXIMAMENTE } from '../lib/integraciones.js';
+import { CONEXION_UN_CLICK, PROXIMAMENTE, TIENDANUBE_UN_CLICK } from '../lib/integraciones.js';
 
 const ESTADO = {
   activa: ['Conectado', 'badge-activo'],
@@ -88,6 +88,9 @@ function IntegracionesCompleta({ clienteId }) {
     <>
       <PageHead icono="plug" titulo="Integraciones"
                 sub="Conectá las herramientas que ya usás. Con Shopify, el bot vende con tu catálogo, precios y stock reales; con Meta Ads y Mercado Pago, el Dashboard muestra lo que gastás en anuncios y lo que de verdad te queda." />
+
+      <InstalacionPendiente clienteId={clienteId} cliente={cliente} esAdmin={esAdmin}
+                            alConectar={r => { reload(); if (r.jobId) setParams({ sync: r.jobId }, { replace: true }); }} />
 
       {/* Conexión en un click: apagada hasta tener las apps aprobadas (lib/integraciones.js). */}
       {CONEXION_UN_CLICK && <WhatsAppConexion clienteId={clienteId} />}
@@ -173,7 +176,9 @@ function IntegracionesCompleta({ clienteId }) {
 
       <ClaudeConexion clienteId={clienteId} />
 
-      {CONEXION_UN_CLICK && <TiendasConexion clienteId={clienteId} />}
+      {CONEXION_UN_CLICK
+        ? <TiendasConexion clienteId={clienteId} />
+        : TIENDANUBE_UN_CLICK && <TiendasConexion clienteId={clienteId} plataformas={['tiendanube']} />}
 
       <section className="integraciones-proximas" aria-labelledby="integraciones-proximas-titulo">
         <h2 id="integraciones-proximas-titulo">Próximamente</h2>
@@ -195,6 +200,50 @@ function IntegracionesCompleta({ clienteId }) {
 
       {sync.dialogo}
     </>
+  );
+}
+
+// Tienda instalada desde el App Store de Tiendanube o el link de Shopify: la
+// plataforma ya dio el acceso y falta confirmar a qué Cliente va (instalacionService).
+function InstalacionPendiente({ clienteId, cliente, esAdmin, alConectar }) {
+  const { instalacion, refrescarSesion } = useAuth();
+  const avisar = useAvisar();
+  const [ocupado, setOcupado] = useState('');
+  if (!instalacion) return null;
+
+  const accion = async (clave, fn) => {
+    setOcupado(clave);
+    try { await fn(); } catch (err) { avisar(err); }
+    setOcupado('');
+    refrescarSesion();
+  };
+  const conectar = () => accion('conectar', async () => {
+    const r = await api(`/clientes/${clienteId}/instalacion`, { method: 'POST' });
+    avisar(r);
+    alConectar(r);
+  });
+  const descartar = () => accion('descartar', async () => {
+    avisar(await api(`/clientes/${clienteId}/instalacion`, { method: 'DELETE' }));
+  });
+
+  return (
+    <div className="card integracion-card instalacion-pendiente">
+      <div className="integracion-head">
+        <div className="integracion-logo"><Icon name="store" /></div>
+        <div>
+          <h2>Terminá de conectar {instalacion.plataformaNombre}</h2>
+          <p>Instalaste Ryu Hub en <strong>{instalacion.nombre}</strong>. Confirmá y {esAdmin && cliente ? <>queda conectada a <strong>{cliente.razonSocial}</strong></> : 'queda conectada a tu cuenta'}: el bot empieza a vender con tu catálogo, precios y stock.</p>
+        </div>
+      </div>
+      <div className="instalacion-pendiente-acciones">
+        <button type="button" className="btn btn-primary" disabled={!!ocupado} onClick={conectar}>
+          {ocupado === 'conectar' ? <span className="spinner spinner-sm" /> : <Icon name="plug" />} Conectar {instalacion.nombre}
+        </button>
+        <button type="button" className="btn btn-outline" disabled={!!ocupado} onClick={descartar}>
+          {ocupado === 'descartar' ? <span className="spinner spinner-sm" /> : <Icon name="x" />} No es mi tienda
+        </button>
+      </div>
+    </div>
   );
 }
 

@@ -3,7 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
-import { CargaFlotante, CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CeldaFecha, Empty, ErrorCarga, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import VentasPestanas from '../components/VentasPestanas.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
@@ -84,10 +85,10 @@ export default function Envios() {
 
   return (
     <>
-      <PageHead icono="truck" titulo="Envíos" sub="Las compras que entraron por el bot: en qué anda cada pedido y qué le avisamos al cliente." />
+      <VentasPestanas sub="Todas las compras pagadas de tu tienda: en qué anda cada pedido y qué le avisamos al cliente." />
 
       <PageHelp titulo="¿Cómo funciona?">
-        <p>Cuando alguien <strong>paga</strong> una compra que le mandó el bot, le escribimos por WhatsApp y por mail para agradecerle, con un <strong>link de seguimiento</strong> propio de tu tienda. Ese link muestra en qué anda el pedido, con el recorrido de Marco Postal paso a paso.</p>
+        <p>Cuando alguien <strong>paga</strong> una compra en tu tienda (en la web o con un link que le mandó el bot), le escribimos por WhatsApp y por mail para agradecerle, con un <strong>link de seguimiento</strong> propio de tu tienda. Ese link muestra en qué anda el pedido, con el recorrido de Marco Postal paso a paso.</p>
         <p>Cada 1 hora revisamos Shopify y Marco Postal. Cuando el pedido avanza (<strong>despachado</strong>, <strong>en camino</strong>, <strong>entregado</strong>) le avisamos al cliente, una sola vez por etapa.</p>
         <p>La guía de Marco Postal se toma sola del número de seguimiento que se carga en Shopify al despachar. Si no aparece, la podés cargar a mano en el detalle del envío.</p>
       </PageHelp>
@@ -138,7 +139,7 @@ export default function Envios() {
           : !data ? <TablaCargando columnas={6} />
           : !data.rows.length ? (
             <Empty icono="truck" titulo={q ? 'No hay envíos que coincidan con la búsqueda' : estado ? 'No hay envíos con este filtro' : 'Todavía no hay envíos'}>
-              {q || estado ? 'Probá con otra búsqueda o estado.' : 'Cuando alguien pague una compra que le mandó el bot, la vas a ver acá.'}
+              {q || estado ? 'Probá con otra búsqueda o estado.' : 'Cuando alguien pague una compra en tu tienda, la vas a ver acá.'}
             </Empty>
           ) : (
             <>
@@ -158,7 +159,7 @@ export default function Envios() {
                         </td>
                         <td>
                           <div className="contacto-texto carrito-contacto">
-                            <strong>{s.nombre || 'Sin nombre'}</strong>
+                            <strong>{s.nombre || 'Sin nombre'} <Origen envio={s} /></strong>
                             <small>{s.userId ? numero(s.userId) : s.email || '-'}</small>
                           </div>
                         </td>
@@ -206,11 +207,18 @@ function EstadoEnvio({ envio: s }) {
   );
 }
 
+// De dónde vino la compra: link del bot o directo en la tienda web.
+function Origen({ envio: s }) {
+  return s.linkCompraId
+    ? <span className="envio-origen is-bot" title="Pagó con un link de compra que le mandó el bot">Bot</span>
+    : <span className="envio-origen is-web" title="Compró directo en la tienda web">Web</span>;
+}
+
 const CANAL = { enviado: ['is-ok', 'Enviado'], error: ['is-mal', 'Falló'] };
 
 function CanalesAviso({ envio: s }) {
   if (!s.whatsappAviso && !s.emailAviso) {
-    return <span className="field-hint" title={s.silencioso ? 'Pagado antes de activar el seguimiento: no se avisa solo' : ''}>{s.silencioso ? 'Sin avisos' : '-'}</span>;
+    return <span className="field-hint" title={s.silencioso ? 'Pagado antes de activar el seguimiento (o hace más de 2 días): no se avisa solo' : ''}>{s.silencioso ? 'Sin avisos' : '-'}</span>;
   }
   return (
     <div className="carrito-canales" title={s.avisado ? `Último aviso: ${AVISADO[s.avisado] || s.avisado}` : ''}>
@@ -287,7 +295,8 @@ function ConfigSeguimiento({ clienteId, cfg, revisando, onCambio }) {
           <div className="aviso-icono"><Icon name="message" /></div>
           <div className="aviso-cuerpo">
             <div className="aviso-titulo">Por WhatsApp</div>
-            <div className="aviso-texto">Desde el número del bot. Si la persona escribió en las últimas 24 hs sale como mensaje común; si no, con plantilla aprobada por Meta.</div>
+            <div className="aviso-texto">Desde el número del bot, al WhatsApp que dejó en la compra. Si la persona escribió en las últimas 24 hs sale como mensaje común; si no, con plantilla aprobada por Meta.</div>
+            <CostoWhatsapp />
             {cfg.whatsapp && <Plantillas clienteId={clienteId} cfg={cfg} />}
           </div>
           <button type="button" role="switch" aria-checked={cfg.whatsapp} aria-label={`${cfg.whatsapp ? 'Desactivar' : 'Activar'} avisos por WhatsApp`}
@@ -306,6 +315,24 @@ function ConfigSeguimiento({ clienteId, cfg, revisando, onCambio }) {
             <span />
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// Lo que cobra Meta por cada plantilla de utilidad (tarifa de Meta desde el
+// 1/10/2026, en USD; puede cambiar: developers.facebook.com/docs/whatsapp/pricing).
+// El mensaje común dentro de las 24 hs no se cobra.
+const TARIFA_UTILIDAD = [['Uruguay', 'US$ 0,011'], ['Argentina', 'US$ 0,026']];
+
+function CostoWhatsapp() {
+  return (
+    <div className="aviso-costo">
+      <Icon name="info" />
+      <div>
+        <strong>Costo de Meta:</strong> el mensaje común (dentro de las 24 hs) es gratis. Cada plantilla se cobra aparte,
+        {' '}{TARIFA_UTILIDAD.map(([pais, valor], i) => <span key={pais}>{i ? ' y ' : ''}<b>{valor}</b> en {pais}</span>)} por mensaje.
+        {' '}Son hasta 4 por compra (gracias, despachado, en camino, entregado): unos <b>US$ 0,05</b> por compra en Uruguay y <b>US$ 0,10</b> en Argentina, como mucho.
       </div>
     </div>
   );

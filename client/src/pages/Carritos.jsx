@@ -3,7 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
-import { CargaFlotante, CeldaFecha, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CeldaFecha, Empty, ErrorCarga, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import VentasPestanas from '../components/VentasPestanas.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { api, useApi } from '../lib/api.js';
@@ -99,7 +100,7 @@ export default function Carritos() {
 
   return (
     <>
-      <PageHead icono="shoppingCart" titulo="Carritos Abandonados" sub="Las compras que quedaron a un paso de pagar en tu tienda, y cuánta plata recuperaste mandándoles el link." />
+      <VentasPestanas sub="Las compras que quedaron a un paso de pagar en tu tienda, y cuánta plata recuperaste mandándoles el link." />
       <CargaFlotante visible={cambiaEn('dias')} detalle={periodo} />
       <PageHelp titulo="¿Cómo funciona?">
         <p>Cuando alguien completa sus datos en el checkout de tu tienda y no paga, Shopify guarda ese <strong>carrito abandonado</strong>. Cada 1 hora los revisamos solos y, cuando pasaron las horas de espera que elijas (23 hs por defecto), le mandamos <strong>una sola vez</strong> el link para terminar la compra, por mail y por WhatsApp.</p>

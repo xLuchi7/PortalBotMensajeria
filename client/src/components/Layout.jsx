@@ -369,7 +369,7 @@ export default function Layout() {
 
   return (
     <ClienteContext.Provider value={{ cliente, setCliente, recargarCliente }}>
-      <div className={`app-shell ${compacto ? 'is-compacto' : ''} ${menuMoviendo ? 'menu-moviendo' : ''} ${clienteId ? 'con-tabbar' : ''} tema-noche ${esDashboard ? '' : 'vista-laca'}`}>
+      <div className={`app-shell ${compacto ? 'is-compacto' : ''} ${menuMoviendo ? 'menu-moviendo' : ''} ${clienteId ? 'con-tabbar' : ''} ${usuario.embebido ? 'es-embebido' : ''} tema-noche ${esDashboard ? '' : 'vista-laca'}`}>
         {/* La firma va fija arriba a la izquierda, como parte de la barra de arriba:
             no se mueve al contraer o desplegar el menú. */}
         <Link to="/" className="marco-marca" aria-label="Ryu Hub, ir al inicio">

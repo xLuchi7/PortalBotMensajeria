@@ -1,4 +1,4 @@
-const { ejecutar, sql } = require('./db');
+const { ejecutarBot, sql } = require('./db');
 
 const PAGE_SIZE = 20;
 const ESTADOS = ['pendiente', 'en_proceso', 'resuelto'];
@@ -6,7 +6,7 @@ const ESTADOS = ['pendiente', 'en_proceso', 'resuelto'];
 // Los "[Revisión humana]" son registros viejos (antes la revisión humana se
 // guardaba como escalamiento): el procedure los saca, igual que en Inicio y en Chats.
 async function listarEscalamientos(clienteId, page = 1) {
-  const r = await ejecutar('dbo.usp_Portal_EscalamientosListar', {
+  const r = await ejecutarBot('dbo.usp_Portal_EscalamientosListar', {
     clienteId: [sql.Int, clienteId],
     page: [sql.Int, page],
     pageSize: [sql.Int, PAGE_SIZE],
@@ -26,7 +26,7 @@ async function listarEscalamientos(clienteId, page = 1) {
 // Con bloqueo en usp_Portal_EscalamientoEstadoSet.
 // Devuelve 'ok' | 'no_existe' | 'final' | 'invalido'.
 async function actualizarEstado(id, clienteId, nuevoEstado) {
-  const result = await ejecutar('dbo.usp_Portal_EscalamientoEstadoSet', {
+  const result = await ejecutarBot('dbo.usp_Portal_EscalamientoEstadoSet', {
     id: [sql.BigInt, id],
     clienteId: [sql.Int, clienteId],
     estado: [sql.NVarChar(20), nuevoEstado],

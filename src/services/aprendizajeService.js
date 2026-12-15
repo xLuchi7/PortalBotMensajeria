@@ -1,4 +1,4 @@
-const { ejecutar, sql } = require('./db');
+const { ejecutarBot, sql } = require('./db');
 
 // Pares pregunta → respuesta que el bot suma a su system prompt (usp_Bot_AprendizajesActivos).
 // El tope existe para que el prompt no crezca sin límite.
@@ -7,13 +7,13 @@ const MAX_PREGUNTA = 300;
 const MAX_RESPUESTA = 1000;
 
 async function listar(clienteId) {
-  const result = await ejecutar('dbo.usp_Portal_AprendizajesListar', { clienteId: [sql.Int, clienteId] });
+  const result = await ejecutarBot('dbo.usp_Portal_AprendizajesListar', { clienteId: [sql.Int, clienteId] });
   return result.recordset;
 }
 
 /** @returns {Promise<'ok'|'tope'|'no_existe'>} */
 async function guardar(clienteId, { id = null, pregunta, respuesta, origenUserId = null }, usuario) {
-  const result = await ejecutar('dbo.usp_Portal_AprendizajeGuardar', {
+  const result = await ejecutarBot('dbo.usp_Portal_AprendizajeGuardar', {
     clienteId: [sql.Int, clienteId],
     id: [sql.Int, id],
     pregunta: [sql.NVarChar(MAX_PREGUNTA), pregunta],
@@ -27,7 +27,7 @@ async function guardar(clienteId, { id = null, pregunta, respuesta, origenUserId
 
 /** @returns {Promise<'ok'|'tope'|'no_existe'>} */
 async function setActivo(clienteId, id, activo, usuario) {
-  const result = await ejecutar('dbo.usp_Portal_AprendizajeActivoSet', {
+  const result = await ejecutarBot('dbo.usp_Portal_AprendizajeActivoSet', {
     clienteId: [sql.Int, clienteId],
     id: [sql.Int, id],
     activo: [sql.Bit, activo],
@@ -38,7 +38,7 @@ async function setActivo(clienteId, id, activo, usuario) {
 }
 
 async function borrar(clienteId, id) {
-  const result = await ejecutar('dbo.usp_Portal_AprendizajeBorrar', {
+  const result = await ejecutarBot('dbo.usp_Portal_AprendizajeBorrar', {
     clienteId: [sql.Int, clienteId],
     id: [sql.Int, id],
   });

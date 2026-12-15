@@ -213,6 +213,18 @@ async function guardarPedido(clienteId, plataforma, p) {
   });
 }
 
+// Privacidad (LGPD): saca nombre, teléfono y email del comprador de los pedidos. Sin
+// pedidoIds ni email: todos los de la plataforma (la tienda pidió borrar sus datos).
+async function anonimizarPedidos(clienteId, plataforma, { pedidoIds = null, email = null } = {}) {
+  const r = await ejecutar('dbo.usp_Portal_TiendaPedidosAnonimizar', {
+    clienteId: [sql.Int, clienteId],
+    plataforma: [sql.NVarChar(20), plataforma],
+    pedidoIds: [sql.NVarChar(sql.MAX), pedidoIds ? JSON.stringify(pedidoIds.map(String)) : null],
+    email: [sql.NVarChar(255), email || null],
+  });
+  return r.recordset[0]?.anonimizados || 0;
+}
+
 // `desde`/`hasta` (AAAA-MM-DD): rango del reporte de Ventas (página, total y resumen de ese rango).
 async function listarPedidos(clienteId, { plataforma = null, pagina = 1, porPagina = 25, dias = 30, desde = null, hasta = null } = {}) {
   if (sinTablas) return { pedidos: [], total: 0, resumen: [] };
@@ -295,6 +307,7 @@ module.exports = {
   desactivarProducto,
   desactivarFaltantes,
   guardarPedido,
+  anonimizarPedidos,
   listarPedidos,
   guardarPregunta,
   listarPreguntas,

@@ -5,6 +5,7 @@ const tiendanube = require('../services/tiendanubeService');
 const mercadoLibre = require('../services/mercadoLibreService');
 const tiendasSync = require('../services/tiendasSyncService');
 const logs = require('../services/logService');
+const instalacion = require('../services/instalacionService');
 const { setFlash } = require('../services/flash');
 
 // Tiendanube y Mercado Libre: avisos de las plataformas (sin sesión) y vuelta de
@@ -43,9 +44,52 @@ function despuesDeConectar(clienteId, plataforma) {
     .catch(err => console.warn(`[tiendas] Primera sync de ${plataforma} (cliente ${clienteId}):`, err.message));
 }
 
+// Vuelta de Tiendanube. Dos casos:
+// - Con state: "Conectar" desde Integraciones (el state ata Cliente y usuario).
+// - Sin state (o vencido) y con code: la instalaron desde el App Store de Tiendanube.
+//   Se canjea el code al toque (vence en 5 min) y queda pendiente en la sesión hasta
+//   que la persona, logueada, confirme en Integraciones (ver instalacionService).
 publicRouter.get('/tiendanube/callback', async (req, res) => {
-  const datos = validar(req, res, 'tiendanube');
-  if (!datos) return;
+  const conState = req.query.state ? oauthState.leer('tiendanube', req.query.state) : null;
+  if (conState) return conectarDesdePortal(req, res, conState);
+  if (req.query.code && tiendanube.disponible()) return instalacionDesdeAppStore(req, res);
+  return validar(req, res, 'tiendanube'); // sin code ni state válido: avisa y vuelve
+});
+
+async function instalacionDesdeAppStore(req, res) {
+  try {
+    const acceso = await tiendanube.canjearCodigo(String(req.query.code));
+    const { nombre } = await tiendanube.datosTienda(acceso);
+    instalacion.guardar(req, { plataforma: 'tiendanube', cuenta: acceso.storeId, nombre, datos: acceso });
+    logs.info('tienda_instalada', { usuario: req.session.usuario?.email ?? null, detalle: { plataforma: 'tiendanube', tienda: nombre } });
+  } catch (err) {
+    console.warn('[tiendanube] Falló la instalación desde el App Store:', err.message);
+    setFlash(req, 'warning', 'No Se Pudo Instalar Tiendanube, Probá De Nuevo');
+    return res.redirect(req.session.usuario ? '/integraciones' : '/login');
+  }
+  return irAConfirmar(req, res);
+}
+
+// Instalación pendiente: con sesión, a Integraciones (ahí está el botón para
+// confirmar); sin sesión, al login (después el portal arranca en Integraciones).
+function irAConfirmar(req, res) {
+  const { usuario } = req.session;
+  if (!usuario) {
+    setFlash(req, 'warning', 'Ingresá Para Terminar De Conectar Tu Tienda');
+    return res.redirect('/login');
+  }
+  if (usuario.rol === 'admin' && !req.session.clienteActivo) {
+    setFlash(req, 'warning', 'Elegí El Cliente Y Terminá La Conexión Desde Integraciones');
+    return res.redirect('/admin/clientes');
+  }
+  return res.redirect('/integraciones');
+}
+
+async function conectarDesdePortal(req, res, datos) {
+  const { usuario } = req.session;
+  if (!usuario) return res.redirect('/login');
+  const puedeVer = usuario.rol === 'admin' || usuario.clienteId === datos.clienteId;
+  if (usuario.id !== datos.usuarioId || !puedeVer) return res.redirect('/');
   const { clienteId } = datos;
   if (!req.query.code) {
     setFlash(req, 'warning', 'No Se Conectó Tiendanube');
@@ -61,7 +105,7 @@ publicRouter.get('/tiendanube/callback', async (req, res) => {
     setFlash(req, 'warning', err instanceof tiendas.CuentaDeOtroCliente ? err.message : 'No Se Pudo Conectar Con Tiendanube, Probá De Nuevo');
   }
   return aIntegraciones(req, res, clienteId);
-});
+}
 
 publicRouter.get('/mercadolibre/callback', async (req, res) => {
   const datos = validar(req, res, 'mercadolibre');
@@ -83,4 +127,4 @@ publicRouter.get('/mercadolibre/callback', async (req, res) => {
   return aIntegraciones(req, res, clienteId);
 });
 
-module.exports = { webhookRouter, publicRouter };
+module.exports = { webhookRouter, publicRouter, irAConfirmar };

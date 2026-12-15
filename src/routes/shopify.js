@@ -4,6 +4,8 @@ const apps = require('../services/shopifyAppService');
 const oauth = require('../services/shopifyOAuthService');
 const sync = require('../services/shopifySyncService');
 const webhooks = require('../services/shopifyWebhookService');
+const instalacion = require('../services/instalacionService');
+const { irAConfirmar } = require('./tiendas');
 const { setFlash } = require('../services/flash');
 
 // ── Rutas públicas (las llama Shopify, no el usuario logueado) ──────────────
@@ -49,11 +51,11 @@ publicRouter.get('/shopify', async (req, res, next) => {
       const state = oauth.crearState({ clienteId: usuario.clienteId, usuarioId: usuario.id, shop, appId: app.id });
       return res.redirect(oauth.urlAutorizacion({ app, shop, state }));
     }
-    if (usuario) {
-      setFlash(req, 'warning', 'Conectá La Tienda Desde Integraciones Del Cliente');
-      return res.redirect('/admin/clientes');
-    }
-    res.redirect('/login');
+    // Instalación desde el link de instalación o el App Store, sin sesión (o admin):
+    // Shopify exige pedir el acceso enseguida, antes de cualquier login. El state va
+    // sin Cliente y la tienda queda pendiente hasta que la confirmen en Integraciones.
+    const state = oauth.crearState({ clienteId: null, usuarioId: null, shop, appId: app.id });
+    res.redirect(oauth.urlAutorizacion({ app, shop, state }));
   } catch (err) {
     next(err);
   }
@@ -66,11 +68,26 @@ publicRouter.get('/shopify/callback', async (req, res) => {
   const app = datos ? await apps.obtenerApp(datos.appId).catch(() => null) : null;
 
   if (!app || !oauth.esShopValido(shop) || !code || !oauth.verificarHmacQuery(req.query, app.clientSecret)) {
-    if (usuario && datos) {
+    if (usuario && datos?.clienteId != null) {
       setFlash(req, 'warning', 'No Se Pudo Verificar La Respuesta De Shopify, Probá De Nuevo');
       return irAIntegraciones(req, res, datos.clienteId);
     }
     return res.status(400).send('Solicitud de Shopify inválida o vencida. Volvé al portal e intentá conectar de nuevo.');
+  }
+
+  // Instalación sin Cliente (link de instalación / App Store): se canjea el code y
+  // queda pendiente en la sesión hasta que la confirmen en Integraciones.
+  if (datos.clienteId == null) {
+    try {
+      const tokenData = await shopify.canjearCodigo(app, shop, code);
+      instalacion.guardar(req, { plataforma: 'shopify', cuenta: shop, nombre: shop.replace(/\.myshopify\.com$/, ''), appId: app.id, datos: tokenData });
+      req.session.shopifyPendiente = shop;
+    } catch (err) {
+      console.error('[shopify] Falló la instalación:', err.message);
+      setFlash(req, 'warning', 'No Se Pudo Instalar La App, Probá De Nuevo');
+      return res.redirect(usuario ? '/integraciones' : '/login');
+    }
+    return irAConfirmar(req, res);
   }
 
   // La sesión tiene que ser la misma persona que inició la conexión: evita

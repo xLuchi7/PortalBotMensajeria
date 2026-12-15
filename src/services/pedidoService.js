@@ -1,4 +1,5 @@
-const { ejecutar, sql } = require('./db');
+const { ejecutar, ejecutarBot, sql } = require('./db');
+const { conNombres } = require('./chatService');
 
 const PAGE_SIZE = 20;
 // Los que se eligen a mano desde el portal ("reclamado" lo pone el bot).
@@ -14,7 +15,7 @@ async function listarPedidos(clienteId, page = 1) {
   const total = resumen.total;
 
   return {
-    rows: r.recordsets[1],
+    rows: await conNombres(clienteId, r.recordsets[1]),
     total,
     page,
     pageSize: PAGE_SIZE,
@@ -52,7 +53,14 @@ async function actualizarEstado(pedidoId, clienteId, nuevoEstado, { omitirStock 
     estado: [sql.NVarChar(20), nuevoEstado],
     omitirStock: [sql.Bit, omitirStock],
   });
-  return result.recordset[0]?.resultado ?? 'no_existe';
+  const resultado = result.recordset[0]?.resultado ?? 'no_existe';
+  // Los reclamos del pedido viven en la base del bot (Escalamientos).
+  if (resultado === 'ok' && nuevoEstado === 'solucionado') {
+    await ejecutarBot('dbo.usp_Portal_EscalamientosResolverPedido', {
+      clienteId: [sql.Int, clienteId], pedidoId: [sql.Int, pedidoId],
+    }).catch(err => console.error(`[pedidos] Resolver reclamos del pedido ${pedidoId} (cliente ${clienteId}):`, err.message));
+  }
+  return resultado;
 }
 
 // Las notas son metadata libre del staff, no un paso del flujo de estados —

@@ -1,5 +1,5 @@
 const config = require('../config');
-const { ejecutar, sql } = require('./db');
+const { ejecutarBot, sql } = require('./db');
 const { descifrar } = require('./cryptoService');
 
 const BASE = `https://graph.facebook.com/${config.meta.apiVersion}`;
@@ -47,7 +47,7 @@ async function tokenDeWaba(wabaId) {
   if (c && c.hasta > Date.now()) return c.token;
   let token = config.meta.whatsappToken || null;
   try {
-    const r = await ejecutar('dbo.usp_Portal_WhatsAppTokenPorWaba', { wabaId: [sql.NVarChar(50), String(wabaId)] });
+    const r = await ejecutarBot('dbo.usp_Portal_WhatsAppTokenPorWaba', { wabaId: [sql.NVarChar(50), String(wabaId)] });
     const enc = r.recordset[0]?.tokenEnc;
     if (enc) token = descifrar(enc);
   } catch (err) {

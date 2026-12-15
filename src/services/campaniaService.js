@@ -1,4 +1,4 @@
-const { ejecutar, sql } = require('./db');
+const { ejecutar, ejecutarBot, sql } = require('./db');
 const meta = require('./metaService');
 const whatsapp = require('./whatsappService');
 const bot = require('./botService');
@@ -120,7 +120,7 @@ function validar(body, plantillas) {
 
 // ── Audiencia ──
 async function audiencia(clienteId, { tipo, dias = 30 }, numeros = null, soloContar = false) {
-  const r = await ejecutar('dbo.usp_Portal_CampaniaAudiencia', {
+  const r = await ejecutarBot('dbo.usp_Portal_CampaniaAudiencia', {
     clienteId: [sql.Int, clienteId],
     tipo: [sql.NVarChar(20), tipo],
     dias: [sql.Int, dias || 30],
@@ -132,7 +132,7 @@ async function audiencia(clienteId, { tipo, dias = 30 }, numeros = null, soloCon
 }
 
 async function enviados24h(clienteId) {
-  const r = await ejecutar('dbo.usp_Portal_CampaniaEnviados24h', { clienteId: [sql.Int, clienteId] });
+  const r = await ejecutarBot('dbo.usp_Portal_CampaniaEnviados24h', { clienteId: [sql.Int, clienteId] });
   return r.recordset[0]?.enviados ?? 0;
 }
 
@@ -171,7 +171,7 @@ async function crear(clienteId, datos, usuario) {
   const { destinatarios } = await audiencia(clienteId, datos.audiencia, datos.numeros);
   if (!destinatarios.length) throw new ErrorCampania('No Hay Nadie A Quien Mandarle Con Ese Filtro');
   if (destinatarios.length > MAX_DESTINATARIOS) throw new ErrorCampania(`Como Máximo ${MAX_DESTINATARIOS} Contactos Por Campaña: Achicá El Filtro`);
-  const r = await ejecutar('dbo.usp_Portal_CampaniaCrear', {
+  const r = await ejecutarBot('dbo.usp_Portal_CampaniaCrear', {
     clienteId: [sql.Int, clienteId],
     nombre: [sql.NVarChar(100), datos.nombre],
     plantilla: [sql.NVarChar(512), datos.plantilla],
@@ -198,7 +198,7 @@ function parsear(f) {
 async function listar(clienteId) {
   if (sinTablas) return { campanias: [], bajas: 0, sinTablas: true };
   try {
-    const r = await ejecutar('dbo.usp_Portal_CampaniasListar', { clienteId: [sql.Int, clienteId] });
+    const r = await ejecutarBot('dbo.usp_Portal_CampaniasListar', { clienteId: [sql.Int, clienteId] });
     return { campanias: r.recordsets[0].map(parsear), bajas: r.recordsets[1]?.[0]?.bajas ?? 0 };
   } catch (err) {
     if (faltaSql(err)) { sinTablas = true; console.warn('[campanias] Falta correr el SQL de Campañas.'); return { campanias: [], bajas: 0, sinTablas: true }; }
@@ -207,12 +207,12 @@ async function listar(clienteId) {
 }
 
 async function obtener(clienteId, id) {
-  const r = await ejecutar('dbo.usp_Portal_CampaniaObtener', { clienteId: [sql.Int, clienteId], id: [sql.Int, id] });
+  const r = await ejecutarBot('dbo.usp_Portal_CampaniaObtener', { clienteId: [sql.Int, clienteId], id: [sql.Int, id] });
   return parsear(r.recordset[0]);
 }
 
 async function accion(clienteId, id, nombre, error = null) {
-  const r = await ejecutar('dbo.usp_Portal_CampaniaAccion', {
+  const r = await ejecutarBot('dbo.usp_Portal_CampaniaAccion', {
     clienteId: [sql.Int, clienteId],
     id: [sql.Int, id],
     accion: [sql.NVarChar(20), nombre],
@@ -223,7 +223,7 @@ async function accion(clienteId, id, nombre, error = null) {
 }
 
 async function envios(clienteId, campaniaId, { estado = null, pagina = 1, porPagina = 50 } = {}) {
-  const r = await ejecutar('dbo.usp_Portal_CampaniaEnviosListar', {
+  const r = await ejecutarBot('dbo.usp_Portal_CampaniaEnviosListar', {
     clienteId: [sql.Int, clienteId],
     campaniaId: [sql.Int, campaniaId],
     estado: [sql.NVarChar(20), estado],
@@ -234,12 +234,12 @@ async function envios(clienteId, campaniaId, { estado = null, pagina = 1, porPag
 }
 
 async function bajas(clienteId) {
-  const r = await ejecutar('dbo.usp_Portal_ContactosBajaListar', { clienteId: [sql.Int, clienteId] });
+  const r = await ejecutarBot('dbo.usp_Portal_ContactosBajaListar', { clienteId: [sql.Int, clienteId] });
   return r.recordset;
 }
 
 async function cambiarBaja(clienteId, userId, agregar) {
-  await ejecutar('dbo.usp_Portal_ContactoBaja', {
+  await ejecutarBot('dbo.usp_Portal_ContactoBaja', {
     clienteId: [sql.Int, clienteId],
     userId: [sql.NVarChar(100), userId],
     accion: [sql.NVarChar(10), agregar ? 'agregar' : 'quitar'],
@@ -259,7 +259,7 @@ function textoPara(cuerpo, parametros) {
 }
 
 async function marcarEnvio(id, estado, { waMessageId = null, error = null } = {}) {
-  await ejecutar('dbo.usp_Portal_CampaniaEnvioMarcar', {
+  await ejecutarBot('dbo.usp_Portal_CampaniaEnvioMarcar', {
     id: [sql.BigInt, id],
     estado: [sql.NVarChar(20), estado],
     waMessageId: [sql.NVarChar(200), waMessageId],
@@ -278,7 +278,7 @@ const ERRORES_DE_CAMPANIA = {
 const PLANTILLA_CAIDA = /132001|132015|132016|132007|template.*(not exist|paused|disabled)/i;
 
 async function enviarLote(c, cupo) {
-  const r = await ejecutar('dbo.usp_Portal_CampaniaEnviosTomar', { campaniaId: [sql.Int, c.id], cantidad: [sql.Int, cupo] });
+  const r = await ejecutarBot('dbo.usp_Portal_CampaniaEnviosTomar', { campaniaId: [sql.Int, c.id], cantidad: [sql.Int, cupo] });
   const lote = r.recordset;
   if (!lote.length) return { enviados: 0, frenar: null };
   const variables = (() => { try { return JSON.parse(c.variables || '[]'); } catch { return []; } })();
@@ -358,7 +358,7 @@ async function vuelta() {
   enVuelta = true;
   try {
     await conLease('campanias', 120, async () => {
-      const r = await ejecutar('dbo.usp_Portal_CampaniasParaEnviar');
+      const r = await ejecutarBot('dbo.usp_Portal_CampaniasParaEnviar');
       const cupos = new Map(); // clienteId -> cuántos le quedan en esta vuelta
       // De a una campaña por Cliente (comparten el límite) y varios Clientes a la vez.
       const porCliente = new Map();

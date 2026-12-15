@@ -4,6 +4,7 @@ const QRCode = require('qrcode');
 const { ejecutar, sql } = require('./db');
 const { cifrar, descifrar } = require('./cryptoService');
 const afip = require('./afipService');
+const { conNombres, idsPorNombre } = require('./chatService');
 
 // Facturación electrónica de las ventas del Cliente a ARCA (docs/FUNCIONES.md ›
 // Facturas). Misma lógica que ServicioFacturacion de AguirreSRL (una factura por
@@ -337,7 +338,9 @@ async function leerVenta(clienteId, fuente, ref) {
   const r = await ejecutar('dbo.usp_Portal_FacturaVenta', {
     clienteId: [sql.Int, clienteId], fuente: [sql.VarChar(20), fuente], ref: [sql.NVarChar(60), ref],
   });
-  return { venta: r.recordsets[0]?.[0] || null, comprobantes: r.recordsets[1] || [] };
+  const venta = r.recordsets[0]?.[0] || null;
+  if (venta?.userId) await conNombres(clienteId, [venta], 'comprador');
+  return { venta, comprobantes: r.recordsets[1] || [] };
 }
 
 function problemaVenta(venta) {
@@ -616,9 +619,11 @@ async function listarVentas(clienteId, { desde, hasta, fuente, estado, q, page =
     fuente: [sql.VarChar(20), fuente || null],
     estado: [sql.VarChar(12), estado || null],
     q: [sql.NVarChar(100), q || null],
+    userIdsNombre: [sql.NVarChar(sql.MAX), await idsPorNombre(clienteId, q)],
     offset: [sql.Int, (page - 1) * PAGINA],
     pageSize: [sql.Int, PAGINA],
   });
+  await conNombres(clienteId, r.recordsets[1], 'comprador');
   const total = r.recordsets[0][0]?.total || 0;
   const res = r.recordsets[2]?.[0] || {};
   return {

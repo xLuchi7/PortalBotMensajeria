@@ -85,6 +85,51 @@ async function ejecutar(procedure, params = {}) {
   }
 }
 
+/**
+ * Igual que ejecutar(), pero el procedure corre en la base del BOT (núcleo WhatsApp IA:
+ * chats, aprendizajes, saldo, plantillas, Flows, campañas, alertas…) a través de su
+ * pasarela POST /portal/proc. RyuHub no tiene connection string a BotMensajeria.
+ * Devuelve la misma forma que mssql (recordset/recordsets/rowsAffected/returnValue),
+ * con fechas como Date y binarios como Buffer. Error de SQL → Error con .number.
+ */
+async function ejecutarBot(procedure, params = {}) {
+  if (!config.bot.url || !config.bot.apiToken) throw new Error('BOT_URL / BOT_API_TOKEN sin configurar');
+  const cuerpo = {};
+  for (const [nombre, [tipo, valor]] of Object.entries(params)) {
+    const t = typeof tipo === 'function' ? { type: tipo } : tipo;
+    cuerpo[nombre] = {
+      tipo: t.type.name,
+      largo: t.length,
+      precision: t.precision,
+      escala: t.scale,
+      valor: Buffer.isBuffer(valor) ? valor.toString('base64') : (valor === undefined ? null : valor),
+    };
+  }
+  const resp = await fetch(`${config.bot.url}/portal/proc`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.bot.apiToken}` },
+    body: JSON.stringify({ proc: procedure, params: cuerpo }),
+    signal: AbortSignal.timeout(30000),
+  });
+  const r = await resp.json().catch(() => ({}));
+  if (!resp.ok || !r.ok) {
+    const err = new Error(r.message || r.error || `bot /portal/proc ${resp.status}`);
+    err.name = r.error === 'sql' ? 'RequestError' : 'BotError';
+    if (r.number != null) err.number = r.number;
+    throw err;
+  }
+  const recordsets = r.recordsets.map(({ filas, fechas, binarios }) => {
+    if (fechas.length || binarios.length) {
+      for (const f of filas) {
+        for (const c of fechas) if (f[c] != null) f[c] = new Date(f[c]);
+        for (const c of binarios) if (f[c] != null) f[c] = Buffer.from(f[c], 'base64');
+      }
+    }
+    return filas;
+  });
+  return { recordsets, recordset: recordsets[0], rowsAffected: r.rowsAffected, returnValue: r.returnValue };
+}
+
 // Para /readyz: ¿hay conexión con la base? (sin correr SQL: abre el pool si no está).
 async function conectada(timeoutMs = 3000) {
   const pool = await Promise.race([
@@ -94,4 +139,4 @@ async function conectada(timeoutMs = 3000) {
   return Boolean(pool?.connected);
 }
 
-module.exports = { getPool, ejecutar, conectada, sql };
+module.exports = { getPool, ejecutar, ejecutarBot, conectada, sql };

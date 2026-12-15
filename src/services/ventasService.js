@@ -1,4 +1,5 @@
-const { ejecutar, sql } = require('./db');
+const { ejecutar, ejecutarBot, sql } = require('./db');
+const { conNombres } = require('./chatService');
 const shopify = require('./shopifyClient');
 const linksCompra = require('./linkCompraService');
 const carritos = require('./carritoService');
@@ -273,7 +274,19 @@ async function extras(clienteId, rango, series, conv) {
     if (!avisoExtras) { avisoExtras = true; console.warn('[ventas] Falta correr el SQL del 2026-12-04 (usp_Portal_VentasExtras): el reporte sale sin productos, horarios ni clientes.'); }
     return null;
   }
-  const [prods = [], horas = [], horasBot = [], [emb = {}] = [], clis = [], [cobrar = {}] = []] = r.recordsets;
+  const [prods = [], horas = [], horasBot = [], [embTienda = {}] = [], clis = [], [cobrar = {}] = [], pagos = []] = r.recordsets;
+  // Chats del período y minutos del primer mensaje al pago: base del bot (con los pagos de RyuHub).
+  const fechaJson = d => (d ? new Date(d).toISOString().slice(0, 23) : null);
+  const [chat] = await Promise.all([
+    ejecutarBot('dbo.usp_Portal_VentasChat', {
+      clienteId: [sql.Int, clienteId],
+      desde: [sql.Date, rango.desde],
+      hasta: [sql.Date, rango.hasta],
+      pagos: [sql.NVarChar(sql.MAX), JSON.stringify(pagos.map(p => ({ userId: p.userId, fecha: fechaJson(p.fecha), pago: fechaJson(p.pago) })))],
+    }).then(x => x.recordset[0] || {}),
+    conNombres(clienteId, clis, 'nombre'),
+  ]);
+  const emb = { ...embTienda, chats: chat.chats, chatsPrevio: chat.chatsPrevio, minutosChatPago: chat.minutosChatPago };
 
   // Dólares por unidad de cada plataforma y moneda en el período (pesado por lo que se vendió cada día).
   const factores = new Map();

@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { ejecutar, sql } = require('./db');
+const { conNombres, idsPorNombre } = require('./chatService');
 const tareas = require('./tareaService');
 const config = require('../config');
 const shopify = require('./shopifyClient');
@@ -8,10 +9,12 @@ const bot = require('./botService');
 const meta = require('./metaService');
 const eventos = require('./eventosService');
 const marcoPostal = require('./marcoPostalService');
-const { primerNombre, esNumeroDelNegocio } = require('./carritoService');
+const { primerNombre, esNumeroDelNegocio, normalizarWhatsapp } = require('./carritoService');
 const { armarEmail } = require('./seguimientoEmail');
 
-// Seguimiento de las compras del bot (LinksCompra pagados). Cada compra pagada
+// Seguimiento de TODAS las compras pagadas de la tienda: las de los links del bot
+// (LinksCompra, linkCompraId) y las hechas directo en la tienda web (linkCompraId
+// NULL, con el WhatsApp y el mail del checkout). Cada compra pagada
 // tiene una fila en Seguimientos con un token propio: el link público
 // {portal}/seguimiento/{token} muestra en qué anda el pedido, con los datos de
 // Shopify (despachado / entregado) y, si tiene guía de Marco Postal, la línea de
@@ -36,6 +39,8 @@ const REVISION_CADA_MS = HORA_MS;
 const TICK_MS = 5 * 60 * 1000;
 const DIAS_ABIERTO = 45; // un envío sin entregar después de esto ya no se consulta solo
 const DIAS_FALTANTES = 30; // compras pagadas sin seguimiento que se completan en la revisión
+const PAGADAS = ['paid', 'partially_paid', 'partially_refunded']; // financial_status del webhook
+const PAGADAS_GQL = ['PAID', 'PARTIALLY_PAID', 'PARTIALLY_REFUNDED'];
 const REFRESCO_PUBLICO_MS = 10 * 60 * 1000;
 const REINTENTO_AVISO_MS = 3 * 24 * HORA_MS; // un aviso que no salió (plantilla sin aprobar) se reintenta hasta esto
 const ENVIADO_POR = 'Seguimiento de envío';
@@ -259,6 +264,41 @@ function itemsGraphql(nodes) {
 }
 
 // Orden normalizada (lo que procesar() usa de Shopify), desde un webhook.
+// WhatsApp de la orden: el teléfono que dejó en el checkout (con el país del envío).
+function whatsappDeOrden({ telefonos, paises }) {
+  const pais = paises.find(Boolean) || null;
+  for (const t of telefonos) {
+    const n = t ? normalizarWhatsapp(t, pais) : null;
+    if (n) return n.slice(0, 100);
+  }
+  return null;
+}
+
+function fechaArgentina(iso) {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? new Date(t - 3 * HORA_MS) : null;
+}
+
+function numeroONull(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+// Datos para crear el seguimiento de una compra de la tienda web (REST del webhook).
+function contactoDesdeWebhook(payload) {
+  const envio = payload.shipping_address || {};
+  const fact = payload.billing_address || {};
+  return {
+    userId: whatsappDeOrden({
+      telefonos: [envio.phone, payload.phone, fact.phone, payload.customer?.phone, payload.customer?.default_address?.phone],
+      paises: [envio.country_code, fact.country_code, payload.customer?.default_address?.country_code],
+    }),
+    total: numeroONull(payload.current_total_price ?? payload.total_price),
+    moneda: payload.currency ? String(payload.currency).slice(0, 10) : null,
+    fechaPago: fechaArgentina(payload.processed_at || payload.created_at),
+  };
+}
+
 function ordenDesdeWebhook(payload) {
   const f = fulfillmentsRest(payload.fulfillments);
   const nombre = payload.shipping_address?.first_name || payload.billing_address?.first_name || payload.customer?.first_name || null;
@@ -277,8 +317,10 @@ function queryOrdenes(conCliente) {
   return `query Ordenes($ids: [ID!]!) {
     nodes(ids: $ids) {
       ... on Order {
-        id name cancelledAt displayFulfillmentStatus
-        ${conCliente ? 'email shippingAddress { firstName } customer { firstName }' : ''}
+        id name cancelledAt displayFulfillmentStatus displayFinancialStatus processedAt createdAt
+        currentTotalPriceSet { shopMoney { amount currencyCode } }
+        ${conCliente ? `email phone shippingAddress { firstName phone countryCodeV2 } billingAddress { phone countryCodeV2 }
+          customer { firstName defaultPhoneNumber { phoneNumber } }` : ''}
         lineItems(first: 10) { nodes { title variantTitle quantity image { url(transform: { maxWidth: 200, maxHeight: 200 }) } } }
         fulfillments(first: 10) { status displayStatus createdAt trackingInfo(first: 5) { company number url } }
       }
@@ -310,7 +352,16 @@ async function leerOrdenes(clienteId, ids) {
       if (!n?.id) continue;
       const f = fulfillmentsGraphql(n.fulfillments);
       const nombre = n.shippingAddress?.firstName || n.customer?.firstName || null;
+      const plata = n.currentTotalPriceSet?.shopMoney;
       res.set(Number(shopify.idNumerico(n.id)), {
+        pagada: PAGADAS_GQL.includes(n.displayFinancialStatus),
+        userId: whatsappDeOrden({
+          telefonos: [n.shippingAddress?.phone, n.phone, n.billingAddress?.phone, n.customer?.defaultPhoneNumber?.phoneNumber],
+          paises: [n.shippingAddress?.countryCodeV2, n.billingAddress?.countryCodeV2],
+        }),
+        total: numeroONull(plata?.amount),
+        moneda: plata?.currencyCode ? String(plata.currencyCode).slice(0, 10) : null,
+        fechaPago: fechaArgentina(n.processedAt || n.createdAt),
         cancelada: Boolean(n.cancelledAt),
         orderName: n.name ? String(n.name).slice(0, 50) : null,
         email: n.email ? String(n.email).slice(0, 320) : null,
@@ -333,6 +384,7 @@ async function obtener(clienteId, id) {
   });
   const s = r.recordsets[0][0];
   if (!s) return null;
+  await conNombres(clienteId, [s], 'nombreChat');
   return { ...s, avisos: r.recordsets[1] || [] };
 }
 
@@ -345,6 +397,36 @@ async function asegurar(clienteId, linkCompraId, shopifyOrderId) {
     token: [sql.VarChar(40), nuevoToken()],
   });
   return r.recordset[0]?.id ?? null;
+}
+
+/**
+ * Crea (si no existe) el seguimiento de una compra pagada de la tienda web.
+ * Devuelve el id; null si la orden es de un link del bot (va por asegurar) o si
+ * falta el SQL (usp_Portal_SeguimientoAsegurarOrden).
+ */
+async function asegurarOrden(clienteId, shopifyOrderId, o) {
+  try {
+    const r = await ejecutar('dbo.usp_Portal_SeguimientoAsegurarOrden', {
+      clienteId: [sql.Int, clienteId],
+      shopifyOrderId: [sql.BigInt, shopifyOrderId],
+      token: [sql.VarChar(40), nuevoToken()],
+      orderName: [sql.NVarChar(50), o.orderName ?? null],
+      userId: [sql.NVarChar(100), o.userId ?? null],
+      email: [sql.NVarChar(320), o.email ?? null],
+      contactoNombre: [sql.NVarChar(200), o.nombre ?? null],
+      total: [sql.Decimal(18, 2), o.total ?? null],
+      moneda: [sql.NVarChar(10), o.moneda ?? null],
+      fechaPago: [sql.DateTime2, o.fechaPago ?? null],
+    });
+    return r.recordset[0]?.id ?? null;
+  } catch (err) {
+    if (sinProcedure(err)) {
+      if (!asegurarOrden.avisado) console.warn('[seguimiento] Falta usp_Portal_SeguimientoAsegurarOrden: las compras de la tienda web no se siguen hasta correr el SQL.');
+      asegurarOrden.avisado = true;
+      return null;
+    }
+    throw err;
+  }
 }
 
 // ── Etapa ───────────────────────────────────────────────────────────────────
@@ -440,10 +522,13 @@ async function enviarAviso(s, cfg, { tipo, etapa, canales = null, usuario = null
     else {
       let via = 'texto';
       let w = await bot.enviarMensaje({ clienteId: s.clienteId, userId: s.userId, texto, enviadoPor });
-      if (!w.ok && w.error === 'fuera_de_ventana') {
+      // Fuera de las 24 h, o un número que nunca le escribió al negocio (compra de
+      // la tienda web): plantilla aprobada (Meta la cobra aparte).
+      if (!w.ok && (w.error === 'fuera_de_ventana' || w.error === 'chat_inexistente')) {
         via = 'plantilla';
         w = await bot.enviarPlantilla({
           clienteId: s.clienteId, userId: s.userId, plantilla: cfg[plantilla.campo], idioma: cfg.idioma, parametros, texto, enviadoPor,
+          nuevoChat: w.error === 'chat_inexistente',
         });
         if (!w.ok && plantillaNoLista(w)) res.reintentar = true;
       }
@@ -654,6 +739,39 @@ async function desdeWebhook(clienteId, { link, estado, payload }) {
   return cfg.activo;
 }
 
+/**
+ * Orden de la tienda que NO salió de un link del bot (compra web, o un Pedido del
+ * portal enviado a Shopify). Pagada → se crea el seguimiento (si no existía) y se
+ * procesa; ya existente → se actualiza (despachada, etc.); cancelada → se cierra.
+ * Devuelve true si la orden tiene seguimiento y el seguimiento está activo (así los
+ * avisos viejos de pago/envío de los Pedidos no salen repetidos).
+ */
+async function desdeOrdenTienda(clienteId, payload) {
+  const cfg = await leerConfig(clienteId);
+  if (!cfg) return false; // sin el SQL
+  const orderId = Number(payload.id);
+  if (!Number.isSafeInteger(orderId) || orderId <= 0) return false;
+
+  if (payload.cancelled_at) {
+    await ejecutar('dbo.usp_Portal_SeguimientoCancelar', {
+      clienteId: [sql.Int, clienteId],
+      shopifyOrderId: [sql.BigInt, orderId],
+    });
+    return cfg.activo;
+  }
+  if (!PAGADAS.includes(payload.financial_status)) return false;
+
+  const orden = ordenDesdeWebhook(payload);
+  const id = await asegurarOrden(clienteId, orderId, { ...orden, ...contactoDesdeWebhook(payload) });
+  if (!id) return false;
+  // Sin esperar: Marco Postal puede tardar y el webhook tiene que seguir con la cola.
+  // Se lee la orden por GraphQL (el webhook no trae las fotos de los productos,
+  // que van en el mail del gracias); si falla, sigue con lo que se sabe.
+  procesar(clienteId, id, { cfg, consultarShopify: true })
+    .catch(err => console.error(`[seguimiento] Error procesando la orden ${payload.name || orderId} (cliente ${clienteId}):`, err.message));
+  return cfg.activo;
+}
+
 // ── Revisión (cada 1 h, y botón "Revisar ahora") ────────────────────────────
 
 const enCurso = new Map(); // clienteId -> Promise
@@ -676,6 +794,12 @@ function revisar(clienteId) {
         const orderId = Number(shopify.idNumerico(f.shopifyOrderId));
         if (Number.isSafeInteger(orderId) && orderId > 0) await asegurar(clienteId, f.linkCompraId, orderId);
       }
+      // Compras de la tienda web pagadas sin seguimiento (se perdió el webhook, o
+      // se pagaron antes de este cambio): se leen de Shopify y se crean.
+      error = await completarTienda(clienteId).catch((err) => {
+        console.warn(`[seguimiento] Cliente ${clienteId}: no se pudieron completar las compras de la tienda:`, err.message);
+        return `No se pudieron leer las compras de la tienda: ${err.message}`.slice(0, 1000);
+      });
 
       const abiertos = (await ejecutar('dbo.usp_Portal_SeguimientosAbiertos', {
         clienteId: [sql.Int, clienteId],
@@ -707,6 +831,25 @@ function revisar(clienteId) {
   })().finally(() => enCurso.delete(clienteId));
   enCurso.set(clienteId, p);
   return p;
+}
+
+async function completarTienda(clienteId) {
+  let ids;
+  try {
+    ids = (await ejecutar('dbo.usp_Portal_SeguimientosFaltantesTienda', {
+      clienteId: [sql.Int, clienteId],
+      dias: [sql.Int, DIAS_FALTANTES],
+    })).recordset.map(f => Number(f.shopifyOrderId)).filter(id => Number.isSafeInteger(id) && id > 0);
+  } catch (err) {
+    if (sinProcedure(err)) return null;
+    throw err;
+  }
+  if (!ids.length) return null;
+  const ordenes = await leerOrdenes(clienteId, ids);
+  for (const [orderId, o] of ordenes) {
+    if (o.pagada && !o.cancelada) await asegurarOrden(clienteId, orderId, o);
+  }
+  return null;
 }
 
 function revisando(clienteId) {
@@ -754,8 +897,10 @@ async function listar(clienteId, { page = 1, estado = null, buscar = null } = {}
     pageSize: [sql.Int, PAGE_SIZE],
     estado: [sql.NVarChar(20), filtroEstado(estado)],
     buscar: [sql.NVarChar(100), typeof buscar === 'string' && buscar.trim() ? buscar.trim().slice(0, 100) : null],
+    userIdsNombre: [sql.NVarChar(sql.MAX), typeof buscar === 'string' ? await idsPorNombre(clienteId, buscar.slice(0, 100)) : null],
   });
   const resumen = r.recordsets[0][0];
+  await conNombres(clienteId, r.recordsets[1], 'nombreChat');
   const base = await baseUrl(clienteId);
   const rows = r.recordsets[1].map(f => filaPortal(f, base));
   return {
@@ -868,7 +1013,11 @@ const refrescando = new Map(); // token -> Promise
 /** Datos del link público {portal}/seguimiento/{token}. null si no existe. */
 async function publico(token) {
   if (!TOKEN_RE.test(String(token || ''))) return null;
-  const leer = async () => (await ejecutar('dbo.usp_Portal_SeguimientoPublico', { token: [sql.VarChar(40), token] })).recordset[0] || null;
+  const leer = async () => {
+    const fila = (await ejecutar('dbo.usp_Portal_SeguimientoPublico', { token: [sql.VarChar(40), token] })).recordset[0] || null;
+    if (fila) await conNombres(fila.clienteId, [fila], 'nombreChat').catch(() => {});
+    return fila;
+  };
   let s = await leer();
   if (!s) return null;
 
@@ -962,6 +1111,7 @@ module.exports = {
   guardarConfig,
   estaActivo,
   desdeWebhook,
+  desdeOrdenTienda,
   procesar,
   revisar,
   revisando,

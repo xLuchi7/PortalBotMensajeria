@@ -2483,6 +2483,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
 /* ── Integraciones ──────────────────────────────────────────────────── */
 
 .integracion-card { padding: 1.75rem; }
+/* Tienda instalada desde el App Store de Tiendanube / link de Shopify: falta confirmar. */
+.instalacion-pendiente { margin-bottom: 1.25rem; border: 1px solid var(--primary); }
+.instalacion-pendiente-acciones { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 .integracion-head {
   display: flex;
   align-items: center;
@@ -5341,6 +5344,13 @@ tr.row-saving td { opacity: 0.55; transition: opacity 0.15s ease; }
 .alertas-nota { font-size: 0.8rem; }
 .alertas-form { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 .alertas-form input { flex: 1; min-width: 220px; max-width: 320px; }
+/* Alertas por mail (Configuración IA) */
+.alertas-mail-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.6rem; }
+.alertas-mail-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+.alertas-mail-grupo { display: flex; flex-direction: column; gap: 0.55rem; padding: 0.9rem 1rem; border: 1px solid var(--border); border-radius: 12px; }
+.alertas-mail-grupo > strong { display: flex; align-items: center; gap: 0.45rem; font-size: 0.92rem; }
+.alertas-mail-grupo > strong .icon { width: 16px; height: 16px; color: var(--oro); }
+.alertas-mail-acciones { display: flex; justify-content: flex-end; gap: 0.6rem; flex-wrap: wrap; }
 .horario-form { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
 .horario-rango { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 .horario-rango label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; }
@@ -11759,6 +11769,62 @@ tbody tr:hover .stock-editable .icon { opacity: 0.7; }
 .saldo-monto.is-sin-acreditar { color: var(--laca-sub); font-weight: 500; }
 .saldo-monto.is-rechazada { text-decoration: line-through; }
 .saldo-mov-detalle { display: block; color: var(--laca-sub); font-size: 0.78rem; }
+.saldo-total-pesos { margin-bottom: 0.8rem; }
+.saldo-total-pesos strong { color: var(--oro-claro); font-family: var(--f-display); font-variant-numeric: tabular-nums; }
+.saldo-seguro { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.8rem; font-size: 0.8rem; }
+.saldo-seguro .icon { width: 14px; height: 14px; color: var(--jade); flex-shrink: 0; }
+/* Modal de pago (tarjeta o Mercado Pago) */
+.modal.saldo-pago { width: min(480px, 94vw); }
+.saldo-pago-cabeza {
+  display: grid; justify-items: center; gap: 0.15rem;
+  margin: -0.2rem 0 1.2rem; padding: 1rem;
+  border-radius: 14px;
+  background: var(--oro-velo);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oro) 25%, transparent);
+}
+.saldo-pago-cabeza small { color: var(--laca-sub); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.saldo-pago-cabeza strong { color: var(--oro-claro); font-family: var(--f-display); font-size: 1.9rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.saldo-pago-cabeza span { color: var(--laca-sub); font-size: 0.85rem; }
+.saldo-pago-opciones h3 { margin-bottom: 0.8rem; }
+.saldo-opcion {
+  display: flex; align-items: center; gap: 0.9rem; width: 100%;
+  margin-bottom: 0.6rem; padding: 0.9rem 1rem;
+  border: none; border-radius: 14px;
+  background: var(--laca-panel);
+  box-shadow: inset 0 0 0 1px var(--laca-borde-fuerte);
+  color: var(--laca-texto); font: inherit; text-align: left;
+  cursor: pointer;
+  transition: box-shadow 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+}
+.saldo-opcion:hover:not(:disabled) { background: var(--oro-velo); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oro) 50%, transparent); }
+.saldo-opcion:active:not(:disabled) { transform: scale(0.99); }
+.saldo-opcion:focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
+.saldo-opcion:disabled { opacity: 0.6; cursor: wait; }
+.saldo-opcion > span:nth-child(2) { flex: 1; display: grid; gap: 0.15rem; }
+.saldo-opcion strong { font-size: 0.95rem; }
+.saldo-opcion small { color: var(--laca-sub); font-size: 0.8rem; line-height: 1.35; }
+.saldo-opcion > .icon:last-child { color: var(--laca-muted); flex-shrink: 0; }
+.saldo-opcion-icono {
+  display: grid; place-items: center; flex-shrink: 0;
+  width: 42px; height: 42px; border-radius: 12px;
+  background: var(--oro-velo); color: var(--oro);
+}
+.saldo-opcion-icono.is-mp { background: color-mix(in srgb, var(--celeste) 14%, transparent); color: var(--celeste); }
+.saldo-pago-volver { margin-bottom: 0.8rem; }
+.saldo-pago-tarjeta .carga-ryu { display: flex; justify-content: center; padding: 2rem 0; }
+.saldo-pago-tarjeta .is-cobrando { opacity: 0.7; pointer-events: none; }
+.saldo-pago-resultado { display: grid; justify-items: center; text-align: center; gap: 0.4rem; }
+.saldo-pago-resultado p { margin: 0; color: var(--laca-sub); }
+.saldo-pago-resultado .modal-actions { justify-self: stretch; justify-content: center; margin-top: 0.8rem; }
+.saldo-pago-resultado-icono {
+  --c: var(--rosado);
+  display: grid; place-items: center;
+  width: 58px; height: 58px; border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c);
+}
+.saldo-pago-resultado-icono .icon { width: 28px; height: 28px; }
+.saldo-pago-resultado.is-acreditada .saldo-pago-resultado-icono { --c: var(--jade); }
+.saldo-pago-resultado.is-pendiente .saldo-pago-resultado-icono { --c: var(--oro); }
 @media (max-width: 760px) {
   .saldo-paquetes { grid-template-columns: repeat(2, 1fr); }
   .saldo-admin-form { grid-template-columns: 1fr; }
@@ -12035,3 +12101,338 @@ tbody tr:hover .stock-editable .icon { opacity: 0.7; }
 .guia-arca-problemas dt { margin-top: 0.55rem; font-weight: 700; }
 .guia-arca-problemas dd { margin: 0.15rem 0 0; opacity: 0.85; }
 .guia-arca-pie { padding-top: 0.9rem; font-size: 0.75rem; opacity: 0.65; text-align: center; }
+
+/* ── Landing pública (/ sin sesión, Landing.jsx) ─────────────────────── */
+/* Misma laca, brasas (Fondo del login, acá fijo mientras se scrollea) y guardián.
+   El botón Comprar es el protagonista: oro, grande y con un brillo que lo recorre. */
+a.login-marca { text-decoration: none; color: inherit; }
+.landing {
+  color-scheme: dark;
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 0 clamp(1.25rem, 5vw, 5rem);
+  background:
+    radial-gradient(ellipse 60% 45% at 75% 18%, color-mix(in srgb, var(--oro) 10%, transparent), transparent 70%),
+    radial-gradient(ellipse 70% 40% at 50% 100%, color-mix(in srgb, var(--bermellon) 10%, transparent), transparent 70%),
+    var(--laca);
+  color: var(--laca-texto);
+  font-family: var(--f-display);
+}
+.landing ::selection { background: color-mix(in srgb, var(--oro) 35%, transparent); color: inherit; }
+.landing .login-fondo { position: fixed; }
+.landing > :not(.login-fondo) { max-width: 1180px; margin-inline: auto; }
+/* El login esconde su marca en pantallas bajas; en la landing va siempre. */
+.landing .landing-marca { display: flex; }
+
+.landing-barra {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.1rem 0;
+  background: linear-gradient(var(--laca) 55%, transparent);
+}
+.landing-nav { display: flex; align-items: center; gap: clamp(0.8rem, 2vw, 1.6rem); font-size: 0.92rem; }
+.landing-nav a:not(.landing-comprar) { color: var(--laca-sub); text-decoration: none; font-weight: 500; }
+.landing-nav a:not(.landing-comprar):hover { color: var(--laca-texto); }
+.landing-ingresar { padding: 0.5rem 0.95rem; border: 1px solid var(--laca-borde-fuerte); border-radius: 999px; }
+
+.landing-comprar {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.2rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--oro-claro), var(--oro));
+  color: var(--oro-tinta);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  text-decoration: none;
+  box-shadow: 0 0 30px -6px color-mix(in srgb, var(--oro) 60%, transparent);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+.landing-comprar .icon { width: 18px; height: 18px; transition: transform 0.18s ease; }
+.landing-comprar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, var(--laca-texto) 55%, transparent) 50%, transparent 70%);
+  animation: login-barrer-boton 3.6s ease-in-out infinite;
+}
+.landing-comprar:hover { transform: translateY(-2px); filter: brightness(1.06); box-shadow: 0 0 50px -4px color-mix(in srgb, var(--oro) 75%, transparent); }
+.landing-comprar:hover .icon { transform: translateX(3px); }
+.landing-comprar:focus-visible { outline: 2px solid var(--oro-claro); outline-offset: 4px; }
+.landing-comprar-grande { padding: 1.15rem 2.6rem; font-size: clamp(1.2rem, 2vw, 1.5rem); gap: 0.7rem; }
+.landing-comprar-grande .icon { width: 24px; height: 24px; }
+
+.landing-secundario {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 1rem 1.6rem;
+  border: 1px solid var(--laca-borde-fuerte);
+  border-radius: 999px;
+  color: var(--laca-texto);
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+.landing-secundario:hover { border-color: var(--oro); background: var(--oro-velo); }
+.landing-secundario .icon { width: 18px; height: 18px; color: var(--oro); }
+
+.landing-heroe {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  align-items: center;
+  gap: clamp(1.5rem, 4vw, 4rem);
+  min-height: calc(100dvh - 80px);
+  padding: 2rem 0 4rem;
+}
+.landing-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.9rem 0.4rem 0.75rem;
+  border: 1px solid var(--laca-borde-fuerte);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--laca-panel) 80%, transparent);
+  color: var(--laca-sub);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+.landing-heroe h1 {
+  margin: 1.4rem 0 1.2rem;
+  font-size: clamp(2.4rem, 5.4vw, 4.4rem);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.landing h1 span, .landing h2 span { color: var(--oro); }
+.landing-heroe p {
+  max-width: 36rem;
+  margin: 0 0 2.2rem;
+  color: var(--laca-sub);
+  font-family: 'Manrope', system-ui, sans-serif;
+  font-size: clamp(1.02rem, 1.4vw, 1.18rem);
+  line-height: 1.6;
+}
+.landing-acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.landing-guardian { justify-self: center; width: 100%; max-width: 460px; height: auto; max-height: 70vh; }
+
+.landing-seccion { padding: clamp(3rem, 8vw, 6rem) 0; }
+.landing h2 {
+  margin: 0 0 clamp(1.8rem, 4vw, 3rem);
+  font-size: clamp(1.8rem, 3.6vw, 2.8rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.08;
+  text-align: center;
+  text-wrap: balance;
+}
+.landing h3 { margin: 0 0 0.5rem; font-size: 1.12rem; font-weight: 700; letter-spacing: -0.02em; }
+.landing-funciones, .landing-pasos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem; }
+.landing-funcion, .landing-pasos li {
+  padding: 1.6rem 1.5rem;
+  border: 1px solid var(--laca-borde);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--laca-panel) 82%, transparent);
+  backdrop-filter: blur(8px);
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+.landing-funcion:hover { border-color: color-mix(in srgb, var(--oro) 45%, transparent); transform: translateY(-3px); }
+.landing-funcion p, .landing-pasos p { margin: 0; color: var(--laca-sub); font-family: 'Manrope', system-ui, sans-serif; font-size: 0.95rem; line-height: 1.55; }
+.landing-funcion-icono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 1rem;
+  border-radius: 12px;
+  background: var(--oro-velo);
+  color: var(--oro);
+}
+.landing-funcion-icono .icon { width: 22px; height: 22px; }
+.landing-pasos { margin: 0; padding: 0; list-style: none; }
+.landing-paso-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin-bottom: 1rem;
+  border-radius: 50%;
+  border: 1px solid var(--oro);
+  color: var(--oro);
+  font-weight: 800;
+}
+
+.landing-cierre {
+  margin-block: clamp(2rem, 6vw, 4rem);
+  padding: clamp(2.5rem, 6vw, 4.5rem) clamp(1.5rem, 4vw, 3rem);
+  border: 1px solid color-mix(in srgb, var(--oro) 30%, transparent);
+  border-radius: 26px;
+  background: color-mix(in srgb, var(--laca-panel) 85%, transparent);
+  box-shadow: 0 0 90px -20px color-mix(in srgb, var(--oro) 35%, transparent);
+  text-align: center;
+}
+.landing-cierre h2 { margin-bottom: 1rem; }
+.landing-cierre p { max-width: 34rem; margin: 0 auto 2rem; color: var(--laca-sub); font-family: 'Manrope', system-ui, sans-serif; font-size: 1.05rem; line-height: 1.6; }
+.landing-cierre .landing-acciones { justify-content: center; }
+
+.landing-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 2rem 0 2.5rem;
+  border-top: 1px solid var(--laca-borde);
+  color: var(--laca-muted);
+  font-size: 0.85rem;
+}
+.landing-pie .login-palabra { font-size: 1.2rem; }
+.landing-pie-links { display: flex; align-items: center; gap: 1.4rem; flex-wrap: wrap; }
+.landing-pie a { color: var(--laca-sub); text-decoration: none; }
+.landing-pie a:hover { color: var(--laca-texto); }
+
+/* Política de privacidad (/privacidad): texto largo sobre el fondo de la landing. */
+.legal-inicio { color: inherit; text-decoration: none; }
+.landing > .legal { max-width: 46rem; padding: clamp(1.5rem, 5vw, 3.5rem) 0 clamp(3rem, 8vw, 5rem); }
+.legal h1 { margin: 0 0 0.4rem; font-size: clamp(2rem, 4.4vw, 3rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1.08; }
+.landing .legal h2 { margin: 2.4rem 0 0.8rem; font-size: 1.25rem; letter-spacing: -0.02em; text-align: left; }
+.legal-fecha { margin: 0 0 2rem; color: var(--laca-muted); font-size: 0.9rem; }
+.legal p, .legal li { color: var(--laca-sub); font-family: 'Manrope', system-ui, sans-serif; font-size: 1rem; line-height: 1.7; }
+.legal p { margin: 0 0 1rem; }
+.legal ul { margin: 0 0 1rem; padding-left: 1.2rem; }
+.legal li { margin-bottom: 0.5rem; }
+.legal li::marker { color: var(--oro); }
+.legal strong { color: var(--laca-texto); font-weight: 700; }
+.legal a { color: var(--oro); text-underline-offset: 3px; }
+.legal code { padding: 0.1rem 0.35rem; border: 1px solid var(--laca-borde); border-radius: 6px; color: var(--laca-texto); font-size: 0.85em; }
+.landing-pie img { width: 30px; height: 30px; }
+
+@media (max-width: 900px) {
+  .landing-heroe { grid-template-columns: 1fr; min-height: 0; padding-top: 1rem; text-align: center; }
+  .landing-heroe p { margin-inline: auto; }
+  .landing-acciones { justify-content: center; }
+  .landing-guardian { grid-row: 1; max-width: 260px; max-height: 34vh; }
+  .landing-funciones, .landing-pasos { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 760px) {
+  .landing-nav a[href^="#"] { display: none; }
+  .landing-barra .landing-comprar { display: none; }
+  .landing-barra .login-kanji { display: none; }
+  .landing-comprar-grande { width: 100%; justify-content: center; }
+  .landing-acciones .landing-secundario { width: 100%; justify-content: center; }
+  .landing-funciones, .landing-pasos { grid-template-columns: 1fr; }
+  .landing-pie { flex-direction: column; }
+}
+
+/* ── Ventas: cabecera con pestañas (components/VentasPestanas.jsx) ──
+   El título de la sección y abajo el menú Ventas · Ventas del Bot · Envíos ·
+   Carritos. La estela de oro del page-head pasa a ser la línea de las pestañas:
+   la activa la pisa con un trazo de oro que brilla. */
+.ventas-cabecera { margin-bottom: 1.4rem; }
+.ventas-cabecera .page-head { margin-bottom: 0.35rem; padding-bottom: 0.6rem; }
+.ventas-cabecera .page-head::after { display: none; }
+.ventas-pestanas {
+  position: relative;
+  display: flex;
+  gap: 0.3rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ventas-pestanas::-webkit-scrollbar { display: none; }
+.ventas-pestanas::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--oro) 50%, transparent), color-mix(in srgb, var(--oro-claro) 8%, transparent) 45%, transparent);
+  pointer-events: none;
+}
+.ventas-pestana {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  padding: 0.7rem 1rem 0.8rem;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+.ventas-pestana .icon { width: 16px; height: 16px; color: var(--text-soft); transition: color 0.18s ease; }
+.ventas-pestana:hover { color: var(--text); background: color-mix(in srgb, var(--oro) 5%, transparent); }
+.ventas-pestana:hover .icon { color: var(--oro-claro); }
+.ventas-pestana::after {
+  content: '';
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--oro-claro), var(--oro));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--oro) 55%, transparent);
+  transform: scaleX(0);
+  transition: transform 0.22s ease;
+  z-index: 1;
+}
+.ventas-pestana.is-activa {
+  color: var(--oro-claro);
+  background: linear-gradient(180deg, transparent, var(--oro-velo));
+}
+.ventas-pestana.is-activa .icon { color: var(--oro); }
+.ventas-pestana.is-activa::after { transform: scaleX(1); }
+.ventas-pestana:focus-visible { outline: 2px solid var(--primary-ring); outline-offset: -2px; }
+@media (max-width: 720px) {
+  .ventas-pestana { padding: 0.6rem 0.8rem 0.7rem; font-size: 0.84rem; }
+}
+
+/* Envíos: de dónde vino la compra (Bot = link del bot, Web = tienda) y el costo de
+   las plantillas de WhatsApp en la tarjeta de avisos. */
+.envio-origen {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: 0.1em;
+  border: 1px solid currentColor;
+}
+.envio-origen.is-bot { color: var(--verde); background: color-mix(in srgb, var(--verde) 10%, transparent); }
+.envio-origen.is-web { color: var(--oro); background: var(--oro-velo); }
+.aviso-costo {
+  display: flex;
+  gap: 0.55rem;
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--oro-velo);
+  border: 1px solid color-mix(in srgb, var(--oro) 22%, transparent);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.aviso-costo > .icon { flex-shrink: 0; width: 15px; height: 15px; margin-top: 0.18rem; color: var(--oro); }
+.aviso-costo strong, .aviso-costo b { color: var(--oro-claro); font-weight: 700; }

@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
-import { CargaFlotante, CargaRyu, Empty, ErrorCarga, PageHead, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, Empty, ErrorCarga, useTitulo } from '../components/ui.jsx';
+import VentasPestanas from '../components/VentasPestanas.jsx';
 import { MESES, Periodo, PeriodoFijo, fechaLarga, rangoPrevio, usePeriodo } from '../components/Periodo.jsx';
 import VentasDetalle from '../components/VentasDetalle.jsx';
 import VentasModal, { MODALES } from '../components/VentasModales.jsx';
 import {
   Delta, Destacado, FallaSeccion, MiniCurva, Nota, Numero, Reparto, Seccion, Tarjeta, Tendencia, curva, entero, hace, pct, usd, usdCorto,
 } from '../components/VentasBase.jsx';
-import { BandaBot, ClientesBot, Envios, Horarios, Origen, PorCobrar, Productos } from '../components/VentasTablero.jsx';
+import { BandaBot, ClientesBot, Horarios, Origen, PorCobrar, Productos } from '../components/VentasTablero.jsx';
 import { useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
 import { plural } from '../lib/format.js';
@@ -90,8 +91,8 @@ export default function Ventas() {
 
   return (
     <div className="ventas-reporte">
-      <PageHead icono="trendingUp" titulo="Ventas" ayuda={AYUDA}
-                sub="Todo lo que vendiste, en dólares: tus tiendas, lo que vendió tu asistente y lo que falta cobrar." />
+      <VentasPestanas ayuda={AYUDA}
+                      sub="Todo lo que vendiste, en dólares: tus tiendas, lo que vendió tu asistente y lo que falta cobrar." />
       <div className="vr-control" ref={controlRef}>
         <Periodo desde={desde} hasta={hasta} preset={preset} onPreset={periodo.elegirPreset} onFechas={periodo.elegirFechas} />
       </div>
@@ -133,12 +134,8 @@ export default function Ventas() {
             {hayAsistente && (
               <Seccion id="vr-asistente" icono="bot" titulo="Tu asistente vende" sub={<>Lo que vendió por WhatsApp, a quién y lo que rescató de las compras que quedaron a medias, <strong>{texto}</strong>.</>}>
                 {s.bot && <BandaBot b={s.bot} sh={s.shopify} e={ex?.embudo} delBot={ex?.horarios.delBot} t={t} ctx={ctx} />}
-                {(s.carritos || ex) && (
-                  <div className={`vr-fila ${s.carritos && ex ? 'vr-fila-dos' : ''}`}>
-                    {s.carritos && <Carritos c={s.carritos} ctx={ctx} />}
-                    {ex && s.bot && <ClientesBot clientes={ex.clientes} e={ex.embudo} ctx={ctx} />}
-                  </div>
-                )}
+                {/* Carritos y envíos tienen su pestaña (VentasPestanas): acá no se repiten. */}
+                {ex && s.bot && <ClientesBot clientes={ex.clientes} e={ex.embudo} ctx={ctx} />}
               </Seccion>
             )}
 
@@ -158,12 +155,6 @@ export default function Ventas() {
                 <div className={`vr-fila vr-fila-tiendas ${tiendas.length === 1 ? 'is-una' : ''}`} style={{ '--n': tiendas.length }}>
                   {tiendas.map(k => <Tienda key={k} clave={k} x={s[k]} carritos={s.carritos} productos={ex?.productos} ctx={ctx} />)}
                 </div>
-              </Seccion>
-            )}
-
-            {s.envios && (
-              <Seccion id="vr-envios" icono="truck" titulo="Envíos" sub="Por dónde van las compras que cerró tu asistente: así están hoy, no depende del período.">
-                <Envios e={s.envios} ctx={ctx} />
               </Seccion>
             )}
           </div>
@@ -400,138 +391,6 @@ function GraficoVentas({ t, ctx }) {
         </div>
       </div>
     </section>
-  );
-}
-
-// ── Carritos abandonados ────────────────────────────────────────────────────
-
-// Embudo de tres pasos: cada barra proporcional al primero, con el % que llegó.
-// Los carritos abandonados en una dona: recuperados en oro rosa (con brillo), los que
-// recibieron el link en plata (en espera) y el resto en gris. Al centro, el % recuperado;
-// al pasar por una parte (o su fila) muestra esa parte. Tocarla abre el detalle filtrado.
-function Rescate({ r, monto, onParte }) {
-  const [activa, setActiva] = useState(null);
-  const total = r.abandonados || 0;
-  if (!total) return null;
-  const recuperados = r.recuperados || 0;
-  const conLink = Math.max(0, (r.enviados || 0) - recuperados);
-  const sinLink = Math.max(0, total - recuperados - conLink);
-  const partes = [
-    { clave: 'recuperado', clase: 'is-rec', valor: recuperados, texto: plural(recuperados, 'recuperado', 'recuperados'), extra: recuperados ? usd(monto) : null },
-    { clave: 'enviado', clase: 'is-link', valor: conLink, texto: plural(conLink, 'recibió el link', 'recibieron el link') },
-    { clave: 'sin', clase: 'is-sin', valor: sinLink, texto: plural(sinLink, 'no recibió el link', 'no recibieron el link') },
-  ];
-  // Cada parte con un mínimo visible (6%) y un hueco entre parte y parte.
-  const visibles = partes.filter(p => p.valor > 0);
-  const hueco = visibles.length > 1 ? 1.4 : 0;
-  const crudas = visibles.map(p => Math.max(6, (p.valor / total) * 100));
-  const escala = 100 / crudas.reduce((x, v) => x + v, 0);
-  let acumulado = 0;
-  const arcos = visibles.map((p, i) => {
-    const f = crudas[i] * escala;
-    const arco = { ...p, largo: Math.max(0.5, f - hueco), desde: acumulado + hueco / 2 };
-    acumulado += f;
-    return arco;
-  });
-  const sel = partes.find(p => p.clave === activa);
-  const abrir = clave => onParte(clave === 'sin' ? '' : clave);
-  return (
-    <div className="vr-rescate">
-      <div className={`vr-rescate-dona ${sel ? 'con-activa' : ''}`}>
-        <svg viewBox="0 0 200 200" role="img"
-             aria-label={`${total} carritos abandonados: ${recuperados} recuperados, ${conLink} con el link enviado y ${sinLink} sin link`}>
-          <defs>
-            <linearGradient id="vr-rosa-metal" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" style={{ stopColor: 'var(--oro-rosa-claro)' }} />
-              <stop offset="55%" style={{ stopColor: 'var(--oro-rosa)' }} />
-              <stop offset="100%" style={{ stopColor: 'var(--oro-rosa-hondo)' }} />
-            </linearGradient>
-          </defs>
-          <circle className="vr-dona-pista" cx="100" cy="100" r="80" />
-          {arcos.map((a, i) => (
-            <circle key={a.clave} className={`vr-dona-arco ${a.clase} ${activa === a.clave ? 'is-activa' : ''}`} cx="100" cy="100" r="80"
-                    pathLength="100" transform="rotate(-90 100 100)"
-                    style={{ strokeDasharray: `${a.largo} ${100 - a.largo}`, strokeDashoffset: -a.desde, '--i': i }}
-                    onMouseEnter={() => setActiva(a.clave)} onMouseLeave={() => setActiva(null)} onClick={() => abrir(a.clave)} />
-          ))}
-        </svg>
-        <div className="vr-rescate-centro" aria-hidden="true">
-          {sel ? (
-            <>
-              <strong className={sel.clase}>{entero(sel.valor)}</strong>
-              <span>{sel.texto}</span>
-              <small>{pct(sel.valor, total)}% de {entero(total)}</small>
-            </>
-          ) : (
-            <>
-              <strong className="is-rec">{pct(recuperados, total)}%</strong>
-              <span>{plural(recuperados, 'recuperado', 'recuperados')}</span>
-              <small>{entero(recuperados)} de {entero(total)} carritos</small>
-            </>
-          )}
-        </div>
-      </div>
-      <ul className="vr-rescate-leyenda">
-        {partes.map(p => (
-          <li key={p.clave} className={`${p.clase} ${activa === p.clave ? 'is-activa' : ''}`}>
-            <button type="button" onClick={() => abrir(p.clave)} disabled={!p.valor}
-                    onMouseEnter={() => setActiva(p.valor ? p.clave : null)} onMouseLeave={() => setActiva(null)}>
-              <i aria-hidden="true" />
-              <strong>{entero(p.valor)}</strong>
-              <span>{p.texto}</span>
-              {p.extra && <b>{p.extra}</b>}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function Carritos({ c, ctx }) {
-  const ver = filtro => ctx.abrir('carritos', filtro);
-  if (c.error) return <FallaSeccion icono="shoppingCart" titulo="Carritos abandonados" onDetalle={() => ver()} />;
-  const r = c.resumen;
-  const recupera = r.recuperados > 0;
-  const monto = Number(r.montoRecuperado) || 0;
-  return (
-    <Tarjeta icono="shoppingCart" titulo="Carritos abandonados" sub="Compras que quedaron sin pagar en Shopify" tono="rosa" onDetalle={() => ver()} className={`vr-hero ${recupera ? 'is-vende' : ''}`}>
-      <Destacado chico etiqueta={`Recuperaste ${ctx.texto}`} valor={monto}
-                 delta={c.serie && <Delta actual={monto} previo={c.serie.previo} vs={ctx.vs} />}
-                 bajada={recupera
-                   ? <><strong>{r.recuperados} {plural(r.recuperados, 'carrito recuperado', 'carritos recuperados')}</strong>{r.enviados ? <> · {pct(r.recuperados, r.enviados)}% de los links que mandamos</> : null}</>
-                   : r.abandonados ? <>Quedaron <strong>{usd(r.montoAbandonado)}</strong> en {r.abandonados} {plural(r.abandonados, 'carrito abandonado', 'carritos abandonados')}.</>
-                   : <>No hubo carritos abandonados en este período.</>} />
-      {c.sincronizando && <CargaRyu chico texto="Trayendo carritos de Shopify…" />}
-      <Rescate r={r} monto={monto} onParte={ver} />
-      {(r.pendientes > 0 || r.compraronSolos > 0) && (
-        <div className="vr-fichitas">
-          {r.pendientes > 0 && (
-            <button type="button" className="vr-fichita is-celeste" onClick={() => ver('pendiente')}>
-              <span className="vr-fichita-icono" aria-hidden="true"><Icon name="clock" /></span>
-              <strong>{entero(r.pendientes)}</strong>
-              <span>{plural(r.pendientes, 'espera su link', 'esperan su link')}</span>
-              <small>{plural(r.pendientes, 'Todavía no se lo mandamos', 'Todavía no se los mandamos')}</small>
-              <Icon name="arrowRight" className="vr-fichita-flecha" />
-            </button>
-          )}
-          {r.compraronSolos > 0 && (
-            <button type="button" className="vr-fichita is-verde" onClick={() => ver('compro_solo')}>
-              <span className="vr-fichita-icono" aria-hidden="true"><Icon name="checkCircle" /></span>
-              <strong>{entero(r.compraronSolos)}</strong>
-              <span>{plural(r.compraronSolos, 'compró solo', 'compraron solos')}</span>
-              <small>{plural(r.compraronSolos, 'Volvió sin que le mandemos nada', 'Volvieron sin que les mandemos nada')}</small>
-              <Icon name="arrowRight" className="vr-fichita-flecha" />
-            </button>
-          )}
-        </div>
-      )}
-      {!c.activo && (
-        <div className="vr-notas">
-          <Nota to="/carritos-abandonados" icono="alertTriangle" tono="is-aviso">La recuperación automática está apagada: prendela para mandar los links solos</Nota>
-        </div>
-      )}
-    </Tarjeta>
   );
 }
 

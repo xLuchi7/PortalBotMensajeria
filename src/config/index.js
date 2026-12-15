@@ -46,6 +46,9 @@ module.exports = {
   // Recargar no aparece y el admin carga saldo a mano. Ver docs/FUNCIONES.md › Saldo de IA.
   saldo: {
     mpToken: process.env.MP_SALDO_ACCESS_TOKEN,
+    // Public Key de la MISMA cuenta (es pública, va al navegador): con esto aparece
+    // "Tarjeta" en el modal de pago (Card Payment Brick, se cobra con /v1/payments).
+    mpPublicKey: (process.env.MP_SALDO_PUBLIC_KEY || '').trim(),
   },
   // Opcionales: Tiendanube (app de partners.tiendanube.com) y Mercado Libre (app de
   // developers.mercadolibre.com.ar). Sin esto la tarjeta de Integraciones dice que

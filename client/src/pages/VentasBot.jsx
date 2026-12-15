@@ -3,7 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import Modal from '../components/Modal.jsx';
-import { CargaFlotante, CeldaFecha, Contacto, Empty, ErrorCarga, PageHead, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CeldaFecha, Contacto, Empty, ErrorCarga, PageHelp, Pagination, Stat, Stats, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import VentasPestanas from '../components/VentasPestanas.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useEnVivo } from '../lib/eventos.jsx';
@@ -54,7 +55,7 @@ export default function VentasBot() {
 
   return (
     <>
-      <PageHead icono="tagSparkle" titulo="Ventas del Bot" sub="Lo que vendió tu asistente por WhatsApp: carritos que armó él solo y que el cliente pagó en tu tienda." />
+      <VentasPestanas sub="Lo que vendió tu asistente por WhatsApp: carritos que armó él solo y que el cliente pagó en tu tienda." />
       <CargaFlotante visible={cambiaEn('dias')} detalle={periodo} />
       <PageHelp titulo="¿Qué cuenta como venta?">
         <p>Cuando un cliente decide qué quiere por WhatsApp, el bot le manda un link a tu tienda de Shopify con el carrito <strong>ya armado</strong>. Ahí completa sus datos de envío y paga, sin tener que buscar los productos.</p>

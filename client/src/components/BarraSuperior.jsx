@@ -304,10 +304,12 @@ function MenuUsuario({ usuario, esAdmin, logout, pathname, base, clienteId, nomb
               </span>
             </span>
           </div>
-          <Link to="/perfil" className="usuario-opcion">
-            <Icon name="user" /> Mi perfil
-          </Link>
-          {clienteId && (
+          {!usuario.embebido && (
+            <Link to="/perfil" className="usuario-opcion">
+              <Icon name="user" /> Mi perfil
+            </Link>
+          )}
+          {clienteId && !usuario.embebido && (
             <Link to={`${base}/configuracion`} className="usuario-opcion">
               <Icon name="settings" /> Configuración
             </Link>
@@ -317,9 +319,12 @@ function MenuUsuario({ usuario, esAdmin, logout, pathname, base, clienteId, nomb
               <Icon name="briefcase" /> Mi negocio
             </Link>
           )}
-          <button type="button" className="usuario-opcion usuario-salir" onClick={logout}>
-            <Icon name="logOut" /> Salir
-          </button>
+          {/* Módulo embebido: la sesión la abre y la cierra el sistema propio. */}
+          {!usuario.embebido && (
+            <button type="button" className="usuario-opcion usuario-salir" onClick={logout}>
+              <Icon name="logOut" /> Salir
+            </button>
+          )}
         </div>
       )}
     </div>

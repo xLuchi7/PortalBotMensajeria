@@ -6,7 +6,7 @@ import { useToast } from '../components/Toasts.jsx';
 
 const AuthContext = createContext(null);
 
-const SIN_SESION = { cargando: false, usuario: null, clienteActivo: null, shopifyPendiente: false };
+const SIN_SESION = { cargando: false, usuario: null, clienteActivo: null, shopifyPendiente: false, instalacion: null };
 
 // Quién está logueado. Al abrir el portal se pregunta a /api/sesion, que además
 // trae el toast pendiente (los que deja el flujo de Shopify al volver).
@@ -27,6 +27,7 @@ export function AuthProvider({ children }) {
           usuario: data.usuario,
           clienteActivo: data.clienteActivo ?? null,
           shopifyPendiente: data.shopifyPendiente,
+          instalacion: data.instalacion ?? null,
         });
         if (data.flash) toast(data.flash.type, data.flash.message);
       })
@@ -47,7 +48,7 @@ export function AuthProvider({ children }) {
   // Login normal y también al activar una cuenta o recuperar la contraseña
   // (esas respuestas ya traen la sesión iniciada).
   const iniciar = useCallback(data => {
-    setSesion({ cargando: false, usuario: data.usuario, clienteActivo: null, shopifyPendiente: Boolean(data.shopifyPendiente) });
+    setSesion({ cargando: false, usuario: data.usuario, clienteActivo: null, shopifyPendiente: Boolean(data.shopifyPendiente), instalacion: data.instalacion ?? null });
   }, []);
 
   // usuario: el nombre de usuario o el email (los usuarios viejos entran con el email).
@@ -80,7 +81,7 @@ export function AuthProvider({ children }) {
   const refrescarSesion = useCallback(async () => {
     try {
       const data = await api('/sesion');
-      setSesion(s => (data.usuario ? { ...s, usuario: data.usuario, clienteActivo: data.clienteActivo ?? null } : SIN_SESION));
+      setSesion(s => (data.usuario ? { ...s, usuario: data.usuario, clienteActivo: data.clienteActivo ?? null, shopifyPendiente: Boolean(data.shopifyPendiente), instalacion: data.instalacion ?? null } : SIN_SESION));
     } catch { /* sin red: queda la que había */ }
   }, []);
 

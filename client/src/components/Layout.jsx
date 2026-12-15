@@ -51,7 +51,7 @@ const GRUPOS = [
     { ruta: 'integraciones', label: 'Integraciones', icono: 'plug', claves: 'shopify conectar meta ads facebook mercado pago token whatsapp mail email tiendanube mercado libre tiktok google' },
     { ruta: 'plantillas', label: 'Plantillas', icono: 'fileText', claves: 'whatsapp mensajes meta aprobacion' },
     { ruta: 'campanias', label: 'Campañas', icono: 'megaphone', claves: 'envio masivo difusion marketing' },
-    { ruta: 'formularios', label: 'Formularios', icono: 'list', claves: 'flows whatsapp encuesta datos' },
+    { ruta: 'formularios', label: 'Formularios', icono: 'list', contador: 'formularios', ayuda: 'respuestas sin atender', claves: 'flows whatsapp encuesta datos respuestas' },
     { ruta: 'saldo', label: 'Saldo de IA', icono: 'wallet', claves: 'tokens creditos recargar recarga consumo mercado pago claude asistente plata' },
     { ruta: 'usuarios', label: 'Usuarios', icono: 'users', claves: 'equipo perfiles permisos roles vendedor asistente accesos invitar' },
   ] },
@@ -119,7 +119,7 @@ function useContadores(clienteId, pathname, fuente) {
   }, [clienteId, pathname, pedir]);
   // Al cambiar de Cliente (admin), los números del anterior no se muestran.
   useEffect(() => { setContadores(null); }, [clienteId]);
-  useEnVivo(TIPOS_EVENTO, pedir, { fuente });
+  useEnVivo([...TIPOS_EVENTO, 'formulario'], pedir, { fuente });
   return contadores;
 }
 

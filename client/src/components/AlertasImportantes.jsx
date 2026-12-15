@@ -10,8 +10,8 @@ import { useEnVivo } from '../lib/eventos.jsx';
 // Estados del botón (styles.css, "Alertas importantes"):
 // - is-sin: gris, nada para hacer
 // - is-con: bermellón fijo con un latido suave (hay cosas esperando)
-// - is-nueva: titila fuerte + "(N)" en la pestaña + un sonido = entró algo que este
-//   usuario todavía no vio. Abrir el panel las marca vistas.
+// - is-nueva: se tiñe y late un par de veces = entró algo que este usuario todavía
+//   no vio (sin sonido ni "(N)" en la pestaña). Abrir el panel las marca vistas.
 // Lo visto se guarda en localStorage por Cliente y se sincroniza entre pestañas.
 // Se recarga con los eventos en vivo (useEnVivo), nunca con setInterval.
 
@@ -40,30 +40,11 @@ function hace(fecha) {
   return `hace ${d} ${d === 1 ? 'día' : 'días'}`;
 }
 
-const numeroChat = userId => (/^\d{8,}$/.test(String(userId)) ? `+${userId}` : String(userId || ''));
+// El motivo viene a veces con el error crudo de la API ("…del bot: 400 {"type":…}"):
+// se muestra solo la frase. El texto entero queda en el tooltip.
+const limpiarMotivo = m => String(m || '').replace(/:\s*(\d{3}\s*)?[{[].*$/s, '').trim();
 
-// Dos notas cortas con Web Audio (sin archivos). Si el navegador no deja (sin
-// interacción previa), no suena y listo.
-function sonar() {
-  try {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    [[880, 0], [1320, 0.16]].forEach(([f, t]) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = 'sine';
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
-      g.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.28);
-      o.connect(g).connect(ctx.destination);
-      o.start(ctx.currentTime + t);
-      o.stop(ctx.currentTime + t + 0.3);
-    });
-    setTimeout(() => ctx.close().catch(() => {}), 800);
-  } catch { /* sin audio */ }
-}
+const numeroChat = userId => (/^\d{8,}$/.test(String(userId)) ? `+${userId}` : String(userId || ''));
 
 export default function AlertasImportantes({ clienteId, base, avisos = [], fuente, pathname }) {
   const [datos, setDatos] = useState(null);
@@ -112,20 +93,11 @@ export default function AlertasImportantes({ clienteId, base, avisos = [], fuent
   const cantidad = tot.chats + tot.reclamos + tot.pedidos + problemas.length;
   const estado = sinVer.length ? 'nueva' : cantidad ? 'con' : 'sin';
 
-  // Sonido solo cuando entra algo nuevo (no al abrir el portal con cosas viejas sin ver).
+  // Lo que estaba sin ver en la última carga: sigue marcado "Nueva" en el panel aunque se abra.
   useEffect(() => {
     if (!datos) return;
-    if (sinVerAntes.current != null && sinVer.some(c => !sinVerAntes.current.has(c))) sonar();
     sinVerAntes.current = new Set(sinVer);
   }, [datos]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // "(2) Ryu Hub": la pestaña avisa mientras haya alertas sin ver.
-  useEffect(() => {
-    if (!sinVer.length) return undefined;
-    const original = document.title.replace(/^\(\d+\)\s*/, '');
-    document.title = `(${sinVer.length}) ${original}`;
-    return () => { document.title = document.title.replace(/^\(\d+\)\s*/, ''); };
-  }, [sinVer.length]);
 
   const abrir = () => {
     setAbierto(a => !a);
@@ -142,17 +114,17 @@ export default function AlertasImportantes({ clienteId, base, avisos = [], fuent
 
   return (
     <div className="alertas-imp" ref={ref}>
-      <button type="button" className={`alertas-imp-boton is-${estado} ${abierto ? 'is-abierto' : ''}`} onClick={abrir}
+      <button type="button" className={`alertas-imp-boton is-${estado} ${problemas.length ? 'is-problema' : ''} ${abierto ? 'is-abierto' : ''}`} onClick={abrir}
               aria-haspopup="true" aria-expanded={abierto} aria-label={etiqueta} title={etiqueta}>
         <span className="alertas-imp-icono" aria-hidden="true"><Icon name={cantidad ? 'alertTriangle' : 'shieldCheck'} /></span>
-        <span className="alertas-imp-texto">{cantidad ? 'Alertas importantes' : 'Sin alertas'}</span>
+        <span className="alertas-imp-texto">{cantidad ? 'Alertas' : 'Sin alertas'}</span>
         {cantidad > 0 && <span key={cantidad} className="alertas-imp-numero">{cantidad > 99 ? '99+' : cantidad}</span>}
       </button>
 
       {abierto && (
         <div className="barra-panel alertas-imp-panel" role="dialog" aria-label="Alertas importantes">
           <div className="alertas-imp-cabeza">
-            <span className={`alertas-imp-sello is-${estado}`}><Icon name={cantidad ? 'alertTriangle' : 'shieldCheck'} /></span>
+            <span className={`alertas-imp-sello is-${estado} ${problemas.length ? 'is-problema' : ''}`}><Icon name={cantidad ? 'alertTriangle' : 'shieldCheck'} /></span>
             <div>
               <strong>Alertas importantes</strong>
               <small>{cantidad ? 'Esto está esperando que alguien lo atienda' : 'Todo en orden'}</small>
@@ -168,7 +140,7 @@ export default function AlertasImportantes({ clienteId, base, avisos = [], fuent
             <div className="alertas-imp-cuerpo">
               {problemas.length > 0 && (
                 <>
-                  <div className="alertas-imp-seccion"><Icon name="plug" /> Problemas de conexión</div>
+                  <div className="alertas-imp-seccion"><span>Problemas de conexión</span><b>{problemas.length}</b></div>
                   {problemas.map(a => (
                     <Link key={a.id} className="alertas-imp-fila is-problema" onClick={cerrar}
                           to={a.accion?.tipo === 'link' ? `${base}/${a.accion.ruta}` : a.accion?.tipo === 'boton' ? `${base}/dashboard?abrir=${a.accion.modal}` : `${base}/integraciones`}>
@@ -181,15 +153,15 @@ export default function AlertasImportantes({ clienteId, base, avisos = [], fuent
 
               {chats.length > 0 && (
                 <>
-                  <div className="alertas-imp-seccion"><Icon name="headset" /> Chats que piden una persona</div>
+                  <div className="alertas-imp-seccion"><span>Chats que piden una persona</span><b>{tot.chats}</b></div>
                   {chats.map(c => {
                     const nueva = !vistas.has(claveChat(c)) || sinVerAntes.current?.has(claveChat(c));
                     return (
                       <Link key={claveChat(c)} to={`${base}/atencion-humana?chat=${encodeURIComponent(c.userId)}`} className={`alertas-imp-fila ${nueva ? 'is-nueva' : ''}`} onClick={cerrar}>
-                        <span className="alertas-imp-fila-icono"><Icon name="user" /></span>
+                        <span className="alertas-imp-fila-icono"><Icon name="headset" /></span>
                         <span className="alertas-imp-fila-cuerpo">
                           <strong>{c.nombre || numeroChat(c.userId)}</strong>
-                          <span>{c.motivo || 'Pidió hablar con una persona'}</span>
+                          <span title={c.motivo || undefined}>{limpiarMotivo(c.motivo) || 'Pidió hablar con una persona'}</span>
                           <em>{hace(c.fecha)}</em>
                         </span>
                         {nueva && <span className="alertas-imp-chip">Nueva</span>}
@@ -202,7 +174,7 @@ export default function AlertasImportantes({ clienteId, base, avisos = [], fuent
 
               {reclamos.length > 0 && (
                 <>
-                  <div className="alertas-imp-seccion"><Icon name="flag" /> Reclamos sin resolver</div>
+                  <div className="alertas-imp-seccion"><span>Reclamos sin resolver</span><b>{tot.reclamos}</b></div>
                   {reclamos.map(r => {
                     const nueva = !vistas.has(claveReclamo(r)) || sinVerAntes.current?.has(claveReclamo(r));
                     return (
@@ -210,7 +182,7 @@ export default function AlertasImportantes({ clienteId, base, avisos = [], fuent
                         <span className="alertas-imp-fila-icono"><Icon name="flag" /></span>
                         <span className="alertas-imp-fila-cuerpo">
                           <strong>{r.nombre || numeroChat(r.userId)}{r.pedidoId ? <small> · pedido #{r.pedidoId}</small> : null}</strong>
-                          <span>{r.motivo}</span>
+                          <span title={r.motivo || undefined}>{limpiarMotivo(r.motivo)}</span>
                           <em>{hace(r.fecha)}</em>
                         </span>
                         {nueva && <span className="alertas-imp-chip">Nuevo</span>}
@@ -223,9 +195,9 @@ export default function AlertasImportantes({ clienteId, base, avisos = [], fuent
 
               {tot.pedidos > 0 && (
                 <>
-                  <div className="alertas-imp-seccion"><Icon name="receipt" /> Pedidos</div>
-                  <Link to={`${base}/pedidos`} className="alertas-imp-fila" onClick={cerrar}>
-                    <span className="alertas-imp-fila-icono"><Icon name="clock" /></span>
+                  <div className="alertas-imp-seccion"><span>Pedidos por confirmar</span><b>{tot.pedidos}</b></div>
+                  <Link to={`${base}/pedidos`} className="alertas-imp-fila is-espera" onClick={cerrar}>
+                    <span className="alertas-imp-fila-icono"><Icon name="receipt" /></span>
                     <span className="alertas-imp-fila-cuerpo">
                       <strong>{tot.pedidos === 1 ? 'Un pedido por confirmar' : `${tot.pedidos} pedidos por confirmar`}</strong>
                       <span>El asistente los tomó y esperan que los confirmes</span>

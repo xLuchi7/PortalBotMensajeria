@@ -8,7 +8,7 @@ import AprendizajeForm from '../components/AprendizajeForm.jsx';
 import Modal from '../components/Modal.jsx';
 import { AdjuntoMensaje, AdjuntoPrevio, GrabadorVoz, VisorFoto, prepararArchivo, textoMensaje } from '../components/ChatAdjuntos.jsx';
 import { formatoGrabacion } from '../lib/notaVoz.js';
-import { CargaFlotante, CargaRyu, PageHead, tituloPagina, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CargaRyu, PageHead, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useCliente } from '../components/Layout.jsx';
@@ -120,7 +120,7 @@ export default function Chats({ modo = 'chats' }) {
     setParams(nuevos);
   }, [params, setParams]);
 
-  const nuevos = useTiempoReal({ clienteId, huella: datos?.huella, lista, chat, filas: datos?.rows, titulo: m.titulo });
+  const nuevos = useTiempoReal({ clienteId, huella: datos?.huella, lista, chat, filas: datos?.rows });
 
   useEnVivo(['escalamiento', 'pedido'], () => {
     if (modo === 'reclamos') lista.reload();
@@ -241,13 +241,11 @@ export default function Chats({ modo = 'chats' }) {
 // ── Tiempo real ─────────────────────────────────────────────────────────────
 // El servidor avisa cuando hay novedades (lib/eventos.jsx); se confirma con la
 // huella (una query chiquita) y, si cambió, recarga la lista y el chat abierto. Devuelve los chats que cambiaron
-// para resaltarlos, y con la pestaña en segundo plano cuenta los mensajes
-// nuevos en el título.
-function useTiempoReal({ clienteId, huella, lista, chat, filas, titulo }) {
+// para resaltarlos.
+function useTiempoReal({ clienteId, huella, lista, chat, filas }) {
   const huellaRef = useRef(huella);
   const anteriores = useRef(null);
   const [nuevos, setNuevos] = useState(() => new Set());
-  const sinLeer = useRef(0);
   const recargar = useRef(null);
   recargar.current = () => { lista.reload(); if (chat.data || chat.loading) chat.reload(); };
 
@@ -262,11 +260,6 @@ function useTiempoReal({ clienteId, huella, lista, chat, filas, titulo }) {
     const cambiados = filas.filter(f => antes.get(f.userId) !== f.ultId);
     if (!cambiados.length) return;
     setNuevos(new Set(cambiados.map(f => f.userId)));
-    const delCliente = cambiados.filter(f => f.ultimoRol === 'user').length;
-    if (document.hidden && delCliente) {
-      sinLeer.current += delCliente;
-      document.title = `(${sinLeer.current}) ${tituloPagina(titulo)}`;
-    }
     const t = setTimeout(() => setNuevos(new Set()), 2600);
     return () => clearTimeout(t);
   }, [filas]);
@@ -299,15 +292,6 @@ function useTiempoReal({ clienteId, huella, lista, chat, filas, titulo }) {
     return () => clearInterval(t);
   }, []);
 
-  useEffect(() => {
-    const alVolver = () => {
-      if (document.hidden) return;
-      sinLeer.current = 0;
-      document.title = tituloPagina(titulo);
-    };
-    document.addEventListener('visibilitychange', alVolver);
-    return () => document.removeEventListener('visibilitychange', alVolver);
-  }, [titulo]);
 
   return nuevos;
 }
@@ -491,7 +475,7 @@ function Guia({ modo, vacia, esperando, onAbrir }) {
       )}
       {!vacia && n > 0 && (
         <button type="button" className="conv-guia-espera" onClick={() => onAbrir(esperando[0].userId)}>
-          <span className="bandeja-item-punto" aria-hidden="true" />
+          <span className="bandeja-item-reloj" aria-hidden="true"><Icon name="clock" /></span>
           <span>
             <strong>{n} {n === 1 ? 'chat espera' : 'chats esperan'} tu respuesta</strong>
             <small>Abrir el más reciente: {esperando[0].nombreVisible || esperando[0].numero}</small>
@@ -513,7 +497,7 @@ function Guia({ modo, vacia, esperando, onAbrir }) {
 }
 
 const ESTADOS_RECLAMO = [
-  { valor: 'pendiente', label: 'Pendiente', tono: 'rojo', icono: 'clock', ayuda: 'Nadie lo tomó todavía.' },
+  { valor: 'pendiente', label: 'Pendiente', tono: 'oro', icono: 'clock', ayuda: 'Nadie lo tomó todavía.' },
   { valor: 'en_proceso', label: 'En proceso', tono: 'celeste', icono: 'refresh', ayuda: 'Alguien del equipo lo está viendo.' },
   { valor: 'resuelto', label: 'Resuelto', tono: 'verde', icono: 'check', ayuda: 'Es final: después no se puede cambiar.' },
 ];
@@ -593,7 +577,7 @@ function ItemChat({ c, activo, nuevo, onAbrir }) {
         <span className="bandeja-item-top">
           <span className="bandeja-item-nombre">{c.nombreVisible || c.numero}</span>
           <span className="bandeja-item-hora">
-            {espera && !sinLeer && <span className="bandeja-item-punto" title="El cliente escribió último" />}
+            {espera && !sinLeer && <span className="bandeja-item-reloj" title="El cliente escribió último"><Icon name="clock" /></span>}
             {c.fechaCorta}
           </span>
         </span>

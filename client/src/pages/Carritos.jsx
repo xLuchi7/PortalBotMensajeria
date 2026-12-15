@@ -393,7 +393,7 @@ function EstadoPlantilla({ clienteId, cfg }) {
         </button>
       )}
       {data.existe && data.estado !== 'APPROVED' && (
-        <button type="button" className="btn btn-outline btn-sm" onClick={() => api(`/clientes/${clienteId}/carritos/plantilla?fresco=1`).then(setData).catch(avisar)}>
+        <button type="button" className="btn btn-outline btn-sm btn-actualizar" onClick={() => api(`/clientes/${clienteId}/carritos/plantilla?fresco=1`).then(setData).catch(avisar)}>
           <Icon name="refresh" /> Actualizar
         </button>
       )}
@@ -495,6 +495,7 @@ function DetalleCarrito({ carrito: c, cfg, clienteId, onCerrar, onEnviado }) {
         titulo: '¿Reenviar el link?',
         mensaje: `Ya le mandamos el link${c.enviadoEn ? ` el ${fechaTexto(c.enviadoEn)}` : ''}. Lo va a recibir de nuevo por ${elegidos.map(k => (k === 'email' ? 'mail' : 'WhatsApp')).join(' y ')}.`,
         boton: 'Reenviar',
+        peligro: false,
       });
       if (!si) return;
     }

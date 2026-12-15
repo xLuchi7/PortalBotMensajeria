@@ -154,6 +154,7 @@ function plantillaPublica(t) {
     formatoEncabezado: comp('HEADER')?.format || null,
     encabezado: comp('HEADER')?.format === 'TEXT' ? comp('HEADER').text : null,
     cuerpo: comp('BODY')?.text || '',
+    ejemplos: (comp('BODY')?.example?.body_text?.[0] || []).map(String), // uno por {{n}} (para la vista previa y Duplicar)
     pie: comp('FOOTER')?.text || null,
     botones: (comp('BUTTONS')?.buttons || []).map(b => ({ tipo: b.type, texto: b.text, url: b.url || null, flowId: b.flow_id ? String(b.flow_id) : null })),
   };

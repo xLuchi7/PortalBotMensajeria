@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { rgbDe } from '../lib/paleta.js';
 
 // Fondo vivo de la cabecera del Dashboard: el mundo del Login, en calmo. Brasas
 // que flotan hacia arriba sobre la laca y encienden apenas el dibujo de olas
@@ -41,10 +42,12 @@ export default function Brasas({ className = '' }) {
     const ctx = canvas.getContext('2d');
     const luz = document.createElement('canvas');
     const lctx = luz.getContext('2d');
-    const oro = sprite(64, '242, 205, 120');
-    const roja = sprite(64, '229, 98, 58');
+    // Brasas de oro y del sello; el halo es sombra (negro), no un color de la paleta.
+    const tOro = rgbDe('--oro'), tOroClaro = rgbDe('--oro-claro'), tSello = rgbDe('--sello'), tSelloClaro = rgbDe('--bermellon-claro');
+    const oro = sprite(64, tOro);
+    const roja = sprite(64, tSello);
     const halo = sprite(128, '0, 0, 0');
-    const dibujo = seigaiha('rgba(250, 230, 170, 0.75)');
+    const dibujo = seigaiha(`rgba(${tOroClaro}, 0.75)`);
     let w = 0, h = 0, patron = null, brasas = [], cuadro = 0, antes = 0;
     let visible = true;
 
@@ -116,7 +119,7 @@ export default function Brasas({ className = '' }) {
         ctx.globalAlpha = a;
         ctx.drawImage(b.roja ? roja : oro, b.x - tam / 2, b.y - tam / 2, tam, tam);
         ctx.globalAlpha = Math.min(1, a * 1.2);
-        ctx.fillStyle = b.roja ? '#ffb08a' : '#fff1c9';
+        ctx.fillStyle = b.roja ? `rgb(${tSelloClaro})` : `rgb(${tOroClaro})`;
         ctx.beginPath();
         ctx.arc(b.x, b.y, b.r * 0.55, 0, Math.PI * 2);
         ctx.fill();

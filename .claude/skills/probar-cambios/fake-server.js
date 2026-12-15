@@ -19,6 +19,9 @@ process.env.ML_CLIENT_ID = '777';
 process.env.ML_CLIENT_SECRET = 'secreto-ml';
 process.env.META_APP_ID = '555';
 process.env.META_APP_SECRET = 'secreto-meta';
+// Adjuntos prendidos: el Blob es falso (en memoria, servido en /__blob/… del mismo puerto).
+process.env.ADJUNTOS_ACTIVOS = '1';
+process.env.AZURE_STORAGE_CONNECTION_STRING = 'AccountName=fake;AccountKey=ZmFrZQ==';
 
 function stub(rel, exports) {
   const file = path.resolve(root, rel);
@@ -45,12 +48,17 @@ addMsg(1, '5491132101982', 'assistant', '¡Hola! Qué bueno. ¿Qué producto est
 addMsg(1, '5491132101982', 'user', 'Hola test, todo bien?', null, 10);
 addMsg(1, '5491132101982', 'assistant', 'Todo bien, gracias! Decime qué producto buscás.', null, 9);
 // Adjuntos (MensajeAdjuntos): una foto PNG del cliente, un PDF y un audio que no se pudo guardar.
-const adjuntos = new Map(); // id → { tipo, mime, nombre, tamanio, notaVoz, datos }
+// Los archivos van a un Blob falso en memoria (ruta → { datos, mime }).
+const adjuntos = new Map(); // id → { tipo, mime, nombre, tamanio, notaVoz, blobRuta }
+const blobs = new Map();
 let adjId = 500;
 function addAdjunto(clienteId, userId, role, adj, content, enviadoPor = null, minutosAtras = 0) {
   addMsg(clienteId, userId, role, content, enviadoPor, minutosAtras);
   const id = ++adjId;
-  adjuntos.set(id, { clienteId, ...adj, tamanio: adj.datos ? adj.datos.length : adj.tamanio });
+  const { datos, ...resto } = adj;
+  let blobRuta = adj.blobRuta || null;
+  if (datos) { blobRuta = `c${clienteId}/prueba/${id}`; blobs.set(blobRuta, { datos, mime: adj.mime }); }
+  adjuntos.set(id, { clienteId, ...resto, blobRuta, tamanio: datos ? datos.length : adj.tamanio });
   mensajes[mensajes.length - 1].adjuntoId = id;
 }
 const PNG_PRUEBA = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAPAAAAC0CAIAAAAl/ja/AAAACXBIWXMAAAABAAAAAQBPJcTWAAAQAElEQVR4nO2dCXRTdb7H/zdJ0zRp0jYtTdN9STeRbgouLAIq4FOWURGejO8x4jhwRt/zOepxdIaC4jI6j9E5B9ERHZzh6eDK4pFFRFYLSimUpfu+pGnaNGmbNPt9/3tvaUPb1ASam+bm9+H4z80vN////57z9dtffvd/7yWKkRONxXrEGzM+UfDHHtbnOEj/jMv30wE7kX8OmEf6Vj/uEPhlVADwEYOC/juaO+KD73098sgBWWLudRvWkSMTMA3AR4BDA5zCraBJCdUSfPpNL0uzAYDrBBwa4BRXCToWleH26w0ZuBUSSbj91RstuCWk1KcfPEtFnHRV5NH1bbg1uOk0gm7/uSFlKPLIhqahbSauldhxu+hjqp866dj9ZPRR7f6HE4YizP4Mo+Oe9COxUeP+9y7N0KdvL1MMbY8f7wgdu39g8jDSoV/b9Bqyb/v9hnMRfLR+fdIf/vDLTZt24PgLLzyMbMdff70F8dBzzyW8svGxF4u3jdMv3gGR375I6/iVDSlD+w/FnUr09NMJTz/90ObNn47TD94BdZzcvLmN3h7e3138Z/tJkqLVqxWrVy/Yvv0gjuMNpD+/fbuG3v75ODDJETD1ZqamcaQYIdsTc/+EkAiRfLT0jZajz+z46hn6M/PHc7cgJEakAN3/TtvR32zbXYzm/p36JMeKnnpqRrg5/MUNhxkfxh8h57a5GwfHWLKh6UgxtT/FlfixTLR1b5tz3qfrliAePfwCNZbdrXhj8+ZTB5VUpGYJQrWfUp9mUm+H9qcYK85zU5px7Wc2ifbt0xydf/Cee+jPNAfvOIwQ7cU/G6ci/uOuA9+NGT+08E6WZzKZgRwa4BRjCDrNjoqL55AEeumlY67xTCt6/vnbSYTeeOMH13hlGFr73o+Ij5AKES79pVDJxny8gZ3bdX8mfllhwk7sGseufPATOqK8aj6uzu1J3B3M/rEDpu3by13jhQacVOThDQ/jwGQGHBrgFGMIukGAVr9yDOfQKOSqeI0Qrdn8A86hcYbtSoyDagl6qUKXS3+NeWjVl4epFL3gqv1xnv3LDYePzRnpxEwtgsG1XuHOud3F3cHsj3PowSrMFcoiUNlXtAd7FgcmMxPj0E89dT9u3377y+vsh6pFUCnEePUKABiHqwS9dBPauHH1rt9/v3FjE0FQZbtS4R2bNu0geFTZ7qv/Gi7blYTNfPPNT0dY9RAPfox++9tln604vXWrGvezdq3ykOym99//Gufljz32b/96tfTDDzVTa6hy29a4mZR83dSPM/dQEq8JHy7PDe6P3MTpfkZXS1z7Ycp2+yLzh8pzO+8ZLs/9TBzq0JOekQ5dXLz9o/UpxcUpiD6BwhShMa+++vEHzyY9/3wSc2KFUrMLb731JRauK1u27HpntXLdusFsAKuZ2di27Zu/rlA8+qjCGEINPcKMR3szjix4OAFLdsQO7uLuGNqfObEyVFTGG4XLFFiyQ2/HjwOTnKsEraeXsC57jaomk/QqjsG1HHT8F3+lzhqSzDfo9JrRcBezD384ohVS7fKd6qHvEsLhfVZ+rRnqXxFOtXX0h6PP8zGRzL3DZwddvdxdfHRu7drPbGa1nYvXrtg3fHbQk7i/GL/e7K5KjRbO98lsJitQ5QA4xVWCJmz0C9NK2JvErbRr2ml7Z64oKSPG2x8A3AEODXAKt4ImjC5vIlmYyVXk062dbhnPrgTPBjwAHBrgFJ4JWj+8yRglmeBmT5+RQfs0c+V0g4/dOs5CtbAeOhABhx4bWA8doFyjoIm2USHVdc7EC5Jpt3a4VEU6JtSzd94zGddDj4/7KrWfbkTiJ8ChAU4xcYKupZpBN5g6Yb16SAzdMm7tpN3a3fWOnsON9dALDoz9Z+UgR88ggkMDnMIngiYujQrd7ItxxkPC5Nn0tvmaMmxYDx2IgEMDnIItQZ8ZFZnN0sjoykEyGfZx2q1nj/vTf8U+WA8dqIBDjw2shw5Q/Cbo4y557a2sl0qPE8zdi+mWXuI9G5mHPmXOCE629dCAJ4BDA5xiUgj6lGsVgt7OZ30Oxwl6AfigW19/FXuywNV6szsmhaABYKKYpII+7/qG9uwMFvPs4yiKHpe+7HHQszvYG55FuHcecZIKGgCujUFB+/yJKqPgH/Fu/zqX7fW0WzOPFeint/toF2cusmHiTITZdo2bBvuQDLckdek5QVDnA0nm8nFSOvwpIUOUZ9OXp9Of8ulPHegZ7w4AYAVwaIBTBKSgXxpVFVnBeiWbT7xLv9JuTa5ie3jADQEpaABwB0cEvXPUerpCFkfnE3voVyb/pnJuB7qJxfGBYTgiaABg4Kygy1y241gfnY+q6VemluLm5qqTgMCtN7uDs4IGgpOgELTrWT5mVTSf/fswkS6XOkYG15XYbBIUggaChyAVtINkHugy/FgXAZt1iRbaofuJ4XY6ePbEEKSCBrgKCHoQO1k6tM1Hi9ke/jv6rn399BU0zKKTR9ieAjcAQQOcAgQ9Bg60d/jNYFXkabYnsdUlz36W7cEDFxA0wClA0B7hIDePiPDRu+wN/0e6HSzM0J79AVRFxgYEDXAKEPQ14iDXDm1fWW3HIivpdvCiHdqzj4FnU4CgAU4Bgp4AHOSSEZErq+1YpMjl4soatgefPICgAU4BgvYJDpQ1IsJn81knCmaVCNXw6EvenUHzpBUQNMApQNBsQbh4ZAvbgzPXzMjoS+QltFuznuOzBAga4BQgaH+Q5HrBDO3c37E9BeahN+G0Zx/hUIYNggY4BQh6cnAnb2RkK3uDL6WfZMDk1jI68m7AejYIGuAUIOjJyjqXPPuPbA/+O7plqiKMZ/9PgHg2CBrgFCDoQOBl1ze0U65kewrv027N1LNXTmK3BkEDnAIEHZj8y/UN7ZdF7A3OXHEpo2sjjGcXISd7w48LCBrgFCBornDWpSqiYHvw2lGVbH8BggY4BQiai2iGqxDMSmj271DtJJismrpUnUdGsDYuCBrgFCDooODKXVaHnftmFkcniXb6lbqExkHfIltATvfRWCBogFOAoIOUM4OvlGcvRWw/0MBBUM8YJwb/clCXPfLIhyekZxA0wClA0ADaPeo83+9Yn4OTfjIvSefZfPLan6MOggY4BQgaGIP/HXwdroq8z2Ke7SSK6Vcmw6Y8m0f+zcPvgqABTgGCBjzi1y5uvXec/XwDSfw7/UrfDIq+6SpBHh1zTxA0wClA0IDXXHlG2HBthFltxyYOopB+pfJsPlk7FAdBA5wCBA1MACq/XrHiJJToynlHEDTAKUDQgE/gkUxWTa2EJgkja+OCoAFOAYIGfA5Bxo+IMKvtfAEIGuAUIGjAD/DJ+SMizGq76wcEDXAKEDQwKeC5PJn3ymq7awEEDXAKEDQw6eCRG0dErqy2+3lA0ACnAEEDAQBBfjIicmW13UhA0ACnAEEDAQmfLBvaZlbbMYCgAU4BggYCHh6pHtoGQQOcAgQNcAoQNMApQNAApwBBA5wCBB34yBqpNukI1RpS6RB9PR/fjJvXc6nrsflOKrL43DTc5nTGedX9i8uoOyU98gN1z32tlLo6sFNG3btIJzHhVi+m2jsvZ+O2Td5DjVKef50HdD2AoAMeaUqKUMjLeTxNqzVrf7Kmpsqqq3W5uXKtwSEW8wskaofDYTVaoqKi0DlzSko86vTulgMzZswwm83CM8KYmBhBeD/uLT4nvampSZ4cLxAIjBE2vI/KGt/Q0JKbm9vZ2embo/QUEHTAM+Xx7vqffjrZUYZUqlCrqpLHG7jx8hmtFu2+LzI9/Z33SjQazT/+vKq7u3sgS3yy+/JdKMer/t8j9irTld8+aU1KSmpsb8aynr4ruo/os/aSRqOxdKbeZDL9Oc6UnJwsaUYDAwO3f5/ooyP1BBB0wFN/4QIKC5v6wAOXysokEonu5MnbnltRUlIiOZukV6s7OjpkMhk2zpCQkN7eXqVSiSq861+hUERGRrbU1GKf7u/vj4+Px/0UFhaWqyumTZt2htyXnp7eqdWGh4cr42XYuX1zlJ4Cgg58dILI5ORLv6lA/Oi8J3OOtfaXbHpesGSJ7ZY6mUh0y2dyLMEt9x7Pycn5sf5cdHT0Pw8/6FX3iw/kYHefNWN+7f7auFmxLXVNU8VUZGdySX6OqXfAaNO3CXqcdp65u90q4Yt9dJQeAoIOeMIUCn1jI4qJmbVg+pEdX6K+vsQnHsd+WXm006rTKTOVWNBIHl5VVZWXl0cQXt+3PDY2VqfTGQwG/F2pVIpbi8WCUwts0lqtVpGmwNuJSbHNzc2RvSKclvjiGD0HBB3wZC+acq60GRm6T9QdQF1V0cuWtW5pTL7tNmTdEz5z5pa0r3FKcOdHysIoVYm49dKlS6+hW73q37G/8xa5qqGxK4qMOyrWOgWCmv+w6XQV91y66dy5nqzEDJyjh3aj6fKCNqUhUeJdCWXCAUEHPOXl5fg/6S13Yqe0z5yJf7SJb41rPnw464nl1Rcu3LyIKqh1dXWlpqaGhXUXFRV52z9Ou/HX+0L7sPu2t593Op3RCRktLS2avkScwGDnxhYu5KGoqKjOEFNpaelDyJ8mDYIOeNJ0M+s0fJFOEUYQnbwjHTaRoWwAhYiqieMxdyum/UWYm5vbrGjRW/qjqvlGo9nb/l++bx9OWtZ8WNBR1jFnVl5NTU1Be2z2wLzG+Zbq6qb02iieTGQI67s80CqWSONvTEGf++IoPQUEHfDU19cjHk+LfRoh/t2xBp1uwcpFBz/4Jk2lati5Mz7+FzjTjYiIUKvVMenx2Fm97T8kJMRoNJpMJofDgbMLPp9fU1UjkUiqq1uxK8tkMpvNxuPx5HJ5h14bFhbmg0P0AhB0wEMKdUSWjOSVJ86b11Xb7+jpOVj+eeTdNzScLEtauKq9vF0sFk8JjaporUrbLb+l3+t84IbuOG2l9m83HROJRDJ9qIQU7t/YpVZf2PHSwzjJKXtQX9/YGJ0d36hushSFhof74hC9AAQd+ISFYddMXrCw/ujRgtnLz23bdsPK1Zf37EGKakE+dRa6p6dHSJKJiYmp1tRrqBMLhUKcK6vS47A98ww27MRmcyvOmwmCwONi/8YmjY2/oKDgJ2cV9ecCzfbBQXoKCDrgEd3fYv7wQ7vuLdQnMk2tjdtYJLY4UGE4Kspqc1ZGothQWfStpxJw4nEhucpCWLzt39igT09PP26piEqLCjdJG3Sal1+ehyVuno4qK5osJRZVTLy4j8c73ReWzYsjonxxjJ4Dgg54VCqVpbi45v+qkVJZfeIEam/vOP5Fyrp1TZq94dOmtbZSbtrV1RUaGopzBqom7SXYhnEnPUQPzqFJh6ytra2rK0Kv1w9Ekti84+Oj+/r68vLySktLwwrCcMQXx+g5ASPoDS9tGDu+fux48HDxTyWZCxYgY48kWm48EIOE8cJ7Y/hOITpxs+4LzfQp6dEouusB6vfcZzeXYmddtVHlVf/2HquDIKKSMMe5AAAABZtJREFUpIqw2NA9faumLWorbMc//vQZduz6oWGWyMjIJxZ+Yltue/M/78Dq99FhekjACBpwi5UiOiGh++LFu9asPPTFfuvevdY1a2YtnHdi1zcRERE4r+2RUKXohKUJOJ/2tvvU1FT8sxIlaM6fP78k8fbLly8TYTyz2Vxbq5FKpdiwqWVPAwN4oMzMTDyKLw7Rc0DQgU/JA2G9U5p0Fx761f1kFULfypF8TV5TTnQ8OnEpOqtbXiBOjC4Jxw6daI07ffrC7vzz+Evd9GpmPr2SNHKAWoDxXW41bjM6Y3A7t4o6HVMbq8FtwelU/Mtv+oWkpqYpKSkpTU3izAEl/l/oyLNdOAmZvy0aS/nlb+7r6tLZlYRcoHQ7T1YAQQc+en3lST2KaP/0lXZkk1ERrfabd7RIQJ1D6cD/EDIYqXIaVjNuMzIyTCZTjFJA5cRWO04exAYBjkyfHoEz4KhKHkEQoY2C2NgpU4oSS0svMEuc7e1tuK2ooJbq6Xp0uD158iRuZ1nvxokHMxGdjlr4n4z/+Q8QdOCjVw23o7jX5RndDE/N2WWz2SJuU168eDEuWoF/Jp4Nq8cenPolLykpSdweiT/tmqNos7Q2kFrR7aLFf8kes+d3doy8I2i67noP5foBQQcdN954I055+6VOLOUutRZnEfiXYkdHR2Hh7NbWVoPBEBcX19DQYLfbNZbe2NhYf8/XO0DQQUfm3lCnM+TbO+rjRVPys3JqztXkpiqT+kVlNeVY62p1c2hitENPikLFvY84D546/GtU4O8pewEIOujo6emRSqUikUitVofFhfb391sslqamplheJFOswEmzBPGSk5OP9Z6aNm2av+frHSDooEMzy9k40GE/q0+VxJQv7Twvajwyj/rZ98g+lSOSn/qVSCqd0m7UaAxN8TpeQoLXJ2L8Cwg66Ojr68P2nJOTg63aatVnZGRUh3Q5nc6qqqqEhISiiBtIksRpNHbxvuRQnFUjNNXfU/YCEHTQobZ0ySXyby2HZXGyxe9mh2AcArFYfFBcau00NdxkbG9vj89M6u5uPzy3ubGx8cWP7vL3lL0ABB10qFQq7MH5ufk2m81wyIAdurfTgHPovBV5HR0ddoMd74PTaL1eLxQK09LS/D1f7wBBBx0NzU1yuXz55/k6ne6ZF/bL5Z1P7rzNoDYdi7xsEppmHFKEEAJnGCEPj0k538vj8fw9X+8AQQcdeXl5lZWVdXV1WKzYg7Erq9Xq7u5uPp9vNpvT09Nx3qzR9ygUCovFYrfb/T1f7wBBBx0HYsqI2cTl5fW9vb0F3ckVFRXxWckdZ7tsVb2xQukx9Y/ZN2Trlcaz9aXZjuSBPpO/5+sdIOigA5uu1WptaurMysrS1+hxSn3qH6fwtia8PiYmht9p7O/vx4adn59PNJplMpm/5+sdIOigY/lXU41G4xdrBSEmXpE6bWBg4L01Z1JT++7YnRhqJSvSuiUS8x8OLa75pKZ8kdluH/D3fL0DBB109PT0ZGdnO521LS0t0prexMTEhIQEkqTWMOF8OqIoQqvV4jSaWsBEr6X293y9I2AEDVemTBRJKckEn/f41oLc3NwqVafBYHj/ualY0H1zQpt7mlM+iRSJRLZZot7Gxjl1Kap2qb/n6x0BI2hgomBMV2YWnT59ukJJrZaOaaOWnpafbMetoIu6pXmLTo/b3rpu+huBVIoGQQcda4+NfZuBuytzWZ6JLwBBA5wCBA1wChA0wClA0ACnAEEDnAIEDXAKEDTAKUDQAKcAQQOcAgQNcAoQNMApQNAApwBBA5wCBA1wChA0wClA0ACnAEEDnAIEDXAKEDTAKUDQAKcAQQOcAgQNcAoQNMApQNAApwBBA5wCBA1wChA0wClA0ACnAEEDnAIEDXAKEDTAKUDQAKcAQQOc4v8BxzMA/GGUDxIAAAAASUVORK5CYII=', 'base64');
@@ -147,7 +155,41 @@ const guardarImagenFalsa = (mapa, id, imagen, tipo) => {
   return { recordset: [{ version }], recordsets: [[{ version }]] };
 };
 const leerImagenFalsa = (mapa, id) => { const f = mapa.get(id); return { recordset: f ? [f] : [], recordsets: [f ? [f] : []] }; };
-spFalsos['dbo.usp_Portal_UsuarioFotoGuardar'] = p => guardarImagenFalsa(imagenesFalsas.foto, p.usuarioId, p.imagen, p.tipo);
+// Logs (/admin/logs): 60 registros de bot y portal, con llamadas a Claude, avisos y errores.
+const logsFalsos = Array.from({ length: 60 }, (_, i) => {
+  const t = new Date(Date.now() - i * 170 * 60000 - 3 * 3600000);
+  const p = n => String(n).padStart(2, '0');
+  const fecha = `${p(t.getUTCDate())}/${p(t.getUTCMonth() + 1)}/${t.getUTCFullYear()} ${p(t.getUTCHours())}:${p(t.getUTCMinutes())}:${p(t.getUTCSeconds())}`;
+  const claude = i % 3 === 0;
+  const nivel = i % 11 === 4 ? 'error' : i % 7 === 2 ? 'warn' : 'info';
+  const origen = claude || i % 2 ? 'bot' : 'portal';
+  const evento = claude ? 'claude.respuesta' : nivel === 'error' ? 'shopify.webhook' : nivel === 'warn' ? 'whatsapp.reintento' : origen === 'portal' ? 'api.request' : 'mensaje.entrante';
+  return {
+    id: 1000 - i, fecha, nivel, origen, evento, clienteId: i % 4 ? 1 : 2, razonSocial: i % 4 ? 'Cliente de Prueba' : 'Luma Uruguay',
+    userId: origen === 'bot' ? '5491132101982' : null, usuario: origen === 'portal' ? 'admin@test.com' : null,
+    modelo: claude ? 'claude-haiku-5-5' : null,
+    inputTokens: claude ? 1200 + i * 13 : null, outputTokens: claude ? 180 + i * 3 : null,
+    cacheLecturaTokens: claude ? 5400 : null, cacheEscrituraTokens: claude ? (i % 6 ? 0 : 900) : null,
+    costoUsd: claude ? 0.0021 + i * 0.00004 : null, duracionMs: claude ? 1400 + i * 37 : origen === 'portal' ? 120 + i : null,
+    detalle: nivel === 'error' ? JSON.stringify({ error: 'Firma inválida', topic: 'orders/create', shop: 'tienda-test.myshopify.com' })
+      : claude ? 'Respondió consulta de stock' : nivel === 'warn' ? 'Meta devolvió 429, reintento en 2 s' : 'POST /api/clientes/1/chats/5491132101982/mensajes 200',
+  };
+});
+const iso = f => `${f.slice(6, 10)}-${f.slice(3, 5)}-${f.slice(0, 2)}`; // dd/MM/yyyy → AAAA-MM-DD
+spFalsos['dbo.usp_Portal_LogsListar'] = p => {
+  const q = (p.q || '').toLowerCase();
+  const filas = logsFalsos.filter(l => (!p.origen || l.origen === p.origen) && (!p.nivel || l.nivel === p.nivel)
+    && (!p.clienteId || l.clienteId === p.clienteId) && (!p.evento || l.evento === p.evento)
+    && (!q || JSON.stringify(l).toLowerCase().includes(q))
+    && (!p.desde || iso(l.fecha) >= p.desde) && (!p.hasta || iso(l.fecha) <= p.hasta));
+  const suma = k => filas.reduce((s, l) => s + (l[k] || 0), 0);
+  return { recordsets: [
+    filas.slice(p.offset, p.offset + p.pageSize),
+    [{ total: filas.length, inputTokens: suma('inputTokens'), outputTokens: suma('outputTokens'), cacheLecturaTokens: suma('cacheLecturaTokens'), cacheEscrituraTokens: suma('cacheEscrituraTokens'), costoUsd: suma('costoUsd') }],
+    [...new Set(logsFalsos.map(l => l.evento))].sort().map(evento => ({ evento })),
+  ] };
+};
+spFalsos['dbo.usp_Portal_UsuarioFotoGuardar'] =p => guardarImagenFalsa(imagenesFalsas.foto, p.usuarioId, p.imagen, p.tipo);
 spFalsos['dbo.usp_Portal_UsuarioFotoObtener'] = p => leerImagenFalsa(imagenesFalsas.foto, p.usuarioId);
 spFalsos['dbo.usp_Portal_ClienteLogoGuardar'] = p => guardarImagenFalsa(imagenesFalsas.logo, p.clienteId, p.imagen, p.tipo);
 spFalsos['dbo.usp_Portal_ClienteLogoObtener'] = p => leerImagenFalsa(imagenesFalsas.logo, p.clienteId);
@@ -155,7 +197,7 @@ spFalsos['dbo.usp_Portal_ImagenesVersion'] = p => ({ recordset: [{ fotoVersion: 
 
 // Formularios (WhatsAppFlows / FlowRespuestas) en memoria.
 const flowsDb = new Map(); // flowId -> { clienteId, nombre, definicion, fechaAlta }
-const flowRespuestas = []; // { id, clienteId, flowId, userId, respuesta, fecha }
+const flowRespuestas = []; // { id, clienteId, flowId, userId, respuesta, fecha, atendidaEn, atendidaPor, escalamientoId }
 const isoAr = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 19);
 spFalsos['dbo.usp_Portal_FlowsListar'] = ({ clienteId }) => ({
   recordset: [...flowsDb.entries()].filter(([, x]) => x.clienteId === clienteId).map(([flowId, x]) => ({
@@ -174,13 +216,26 @@ spFalsos['dbo.usp_Portal_FlowGuardar'] = ({ clienteId, flowId, nombre, definicio
   return vacio();
 };
 spFalsos['dbo.usp_Portal_FlowBorrar'] = ({ clienteId, flowId }) => { if (flowsDb.get(flowId)?.clienteId === clienteId) flowsDb.delete(flowId); return vacio(); };
-spFalsos['dbo.usp_Portal_FlowRespuestasListar'] = ({ clienteId, flowId, desde, cantidad }) => {
-  const todas = flowRespuestas.filter(r => r.clienteId === clienteId && (!flowId || r.flowId === flowId)).sort((a, b) => b.id - a.id);
+const sinAtender = r => !r.atendidaEn && !r.escalamientoId;
+spFalsos['dbo.usp_Portal_FlowRespuestasListar'] = ({ clienteId, flowId, desde, cantidad, soloSinAtender }) => {
+  const delFlow = flowRespuestas.filter(r => r.clienteId === clienteId && (!flowId || r.flowId === flowId));
+  const todas = delFlow.filter(r => !soloSinAtender || sinAtender(r)).sort((a, b) => b.id - a.id);
   const filas = todas.slice(desde, desde + cantidad).map(r => {
     const x = flowsDb.get(r.flowId);
-    return { id: r.id, flowId: r.flowId, formulario: x?.nombre || null, definicion: x?.definicion || null, userId: r.userId, respuesta: r.respuesta, contacto: contactoNombre(clienteId, r.userId), fecha: r.fecha };
+    const e = escalamientos.find(y => y.id === r.escalamientoId);
+    return { id: r.id, flowId: r.flowId, formulario: x?.nombre || null, definicion: x?.definicion || null, userId: r.userId, respuesta: r.respuesta, contacto: contactoNombre(clienteId, r.userId), fecha: r.fecha,
+      atendidaEn: r.atendidaEn || null, atendidaPor: r.atendidaPor || null, escalamientoId: r.escalamientoId || null, reclamoEstado: e?.estado || null };
   });
-  return { recordsets: [filas, [{ total: todas.length }]], recordset: filas };
+  return { recordsets: [filas, [{ total: todas.length, sinAtender: delFlow.filter(sinAtender).length }]], recordset: filas };
+};
+spFalsos['dbo.usp_Portal_FlowRespuestaAtender'] = ({ clienteId, id, flowId, atendida, usuario }) => {
+  if (!id && !atendida) return { recordset: [{ cambiadas: 0 }] };
+  let n = 0;
+  for (const r of flowRespuestas) {
+    if (r.clienteId !== clienteId || r.escalamientoId || (id && String(r.id) !== String(id)) || (flowId && r.flowId !== flowId) || Boolean(r.atendidaEn) === Boolean(atendida)) continue;
+    r.atendidaEn = atendida ? isoAr() : null; r.atendidaPor = atendida ? usuario : null; n++;
+  }
+  return { recordset: [{ cambiadas: n }] };
 };
 // Sesiones en memoria (el real las guarda en la tabla Sesiones).
 stub('src/services/sesionStore.js', require(path.resolve(root, 'node_modules/express-session')).MemoryStore);
@@ -390,7 +445,7 @@ stub('src/services/chatService.js', {
         return {
           id: m.id, role: m.role, content: m.content, esError: false, enviadoPor: m.enviadoPor, hora: m.at.toTimeString().slice(0, 5), dia: m.at.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }),
           adjuntoId: a ? m.adjuntoId : null, adjuntoTipo: a?.tipo ?? null, adjuntoMime: a?.mime ?? null, adjuntoNombre: a?.nombre ?? null,
-          adjuntoTamanio: a?.tamanio ?? null, adjuntoNotaVoz: a ? Boolean(a.notaVoz) : null, adjuntoDisponible: a ? Boolean(a.datos) : null,
+          adjuntoTamanio: a?.tamanio ?? null, adjuntoNotaVoz: a ? Boolean(a.notaVoz) : null, adjuntoDisponible: a ? Boolean(a.blobRuta) : null,
         };
       }),
     };
@@ -434,6 +489,7 @@ stub('src/services/inicioService.js', {
     return {
       chats: [...chatsMeta.entries()].filter(([k, v]) => k.startsWith(`${clienteId}|`) && v.botActivo === false).length,
       escalamientos: escalamientos.filter(e => e.clienteId === clienteId && e.estado !== 'resuelto').length,
+      formularios: flowRespuestas.filter(r => r.clienteId === clienteId && !r.atendidaEn && !r.escalamientoId).length,
       pedidos: pedidos.filter(p => p.clienteId === clienteId && p.estado === 'pendiente').length,
       revision: clienteId === 1 ? 1 : 0,
       revisionChats: clienteId === 1 ? [{ userId: '59891000111', nombre: 'Natalia', motivo: 'La clienta pregunta si alguien del equipo la va a ayudar; ya había pedido que la contactaran' }] : [],
@@ -547,7 +603,7 @@ stub('src/services/metaService.js', {
     plantillasMeta[waba] = plantillasMeta[waba] || [];
     if (plantillasMeta[waba].some(p => p.nombre === d.nombre)) throw new ErrorMetaFake('Template already exists', { subcodigo: 2388024 });
     plantillasMeta[waba].push({ id: String(Date.now()), nombre: d.nombre, estado: d.nombre.startsWith('rechazar') ? 'REJECTED' : 'PENDING', idioma: d.idioma, categoria: d.categoria,
-      motivo: d.nombre.startsWith('rechazar') ? 'TAG_CONTENT_MISMATCH' : null, encabezado: d.encabezado, cuerpo: d.cuerpo, pie: d.pie, botones: (d.botones || []).map(b => ({ tipo: b.tipo, texto: b.texto, url: b.url || null, flowId: b.flowId || null })) });
+      motivo: d.nombre.startsWith('rechazar') ? 'TAG_CONTENT_MISMATCH' : null, encabezado: d.encabezado, cuerpo: d.cuerpo, ejemplos: d.ejemplos || [], pie: d.pie, botones: (d.botones || []).map(b => ({ tipo: b.tipo, texto: b.texto, url: b.url || null, flowId: b.flowId || null })) });
     return { id: '1', estado: 'PENDING', categoria: d.categoria };
   },
   async borrarPlantilla(waba, nombre) { plantillasMeta[waba] = (plantillasMeta[waba] || []).filter(p => p.nombre !== nombre); },
@@ -584,13 +640,33 @@ stub('src/services/metaService.js', {
 
 
 
+// Azure Blob falso: los "links SAS" son /__blob/<ruta> del mismo portal (ver el
+// parche de http.Server al final), con el Content-Type y Content-Disposition del link.
+stub('src/services/blobService.js', {
+  configurado: () => true,
+  origen: () => null,
+  linkSas(ruta, { tipo = '', disposicion = '' } = {}) {
+    const q = new URLSearchParams();
+    if (tipo) q.set('rsct', tipo);
+    if (disposicion) q.set('rscd', disposicion);
+    return `/__blob/${ruta}?${q}`;
+  },
+  rutaNueva: (clienteId, mime) => `c${clienteId}/${Date.now()}-${crypto.randomUUID()}.${(mime.split('/')[1] || 'bin').replace(/[^a-z0-9]/g, '')}`,
+  async subir(ruta, datos, mime) { blobs.set(ruta, { datos, mime }); },
+  async borrar(ruta) { blobs.delete(ruta); },
+});
+
 stub('src/services/botService.js', {
   envioHabilitado: () => true,
   async enviarMensaje({ clienteId, userId, texto, enviadoPor }) { addMsg(clienteId, userId, 'assistant', texto, enviadoPor); return { ok: true }; },
   // Archivos del chat: quedan en memoria como los guardaría el bot ("[Foto] epígrafe").
-  async enviarAdjunto({ clienteId, userId, tipo, mime, nombre, buffer, texto, notaVoz, enviadoPor }) {
+  // El portal ya lo subió al Blob falso (blobRuta).
+  async enviarAdjunto({ clienteId, userId, tipo, mime, nombre, tamanio, blobRuta, link, texto, notaVoz, enviadoPor }) {
+    if (!blobs.has(blobRuta) || !link) return { ok: false, error: 'datos_invalidos', mensaje: 'No Se Pudo Enviar El Mensaje' };
     const etiqueta = tipo === 'audio' && notaVoz ? 'Nota de voz' : { imagen: 'Foto', video: 'Video', audio: 'Audio', documento: `Documento: ${nombre}` }[tipo];
-    addAdjunto(clienteId, userId, 'assistant', { tipo, mime, nombre: nombre || null, notaVoz, datos: buffer }, texto ? `[${etiqueta}] ${texto}` : `[${etiqueta}]`, enviadoPor);
+    const conEpigrafe = texto && tipo !== 'audio';
+    addAdjunto(clienteId, userId, 'assistant', { tipo, mime, nombre: nombre || null, notaVoz, tamanio, blobRuta }, conEpigrafe ? `[${etiqueta}] ${texto}` : `[${etiqueta}]`, enviadoPor);
+    if (texto && tipo === 'audio') addMsg(clienteId, userId, 'assistant', texto, enviadoPor);
     return { ok: true };
   },
   async enviarEmail() { return { ok: true }; },
@@ -916,8 +992,19 @@ http.createServer((req, res) => {
   // Simula que alguien completó un formulario: /inject-formulario?cliente=1&user=...&flow=...&json={...}
   if (u.pathname === '/inject-formulario') {
     const cliente = Number(u.searchParams.get('cliente') || 1);
-    flowRespuestas.push({ id: flowRespuestas.length + 1, clienteId: cliente, flowId: u.searchParams.get('flow') || null, userId: u.searchParams.get('user'), respuesta: u.searchParams.get('json'), fecha: isoAr() });
-    require(path.resolve(root, 'src/services/eventosService')).emitir(cliente, 'formulario', { userId: u.searchParams.get('user') });
+    const r = { id: flowRespuestas.length + 1, clienteId: cliente, flowId: u.searchParams.get('flow') || null, userId: u.searchParams.get('user'), respuesta: u.searchParams.get('json'), fecha: isoAr() };
+    flowRespuestas.push(r);
+    // Como el bot: si el formulario abre reclamos, cada respuesta abre uno enlazado.
+    let def = null;
+    try { def = JSON.parse(flowsDb.get(r.flowId)?.definicion || 'null'); } catch { /* sin definición */ }
+    const ev = require(path.resolve(root, 'src/services/eventosService'));
+    if (def?.reclamo === true) {
+      const id = Math.max(0, ...escalamientos.map(e => e.id)) + 1;
+      escalamientos.push({ id, clienteId: cliente, userId: r.userId, motivo: `Formulario «${def.nombre}»`, estado: 'pendiente' });
+      r.escalamientoId = id;
+      ev.emitir(cliente, 'escalamiento', { userId: r.userId });
+    }
+    ev.emitir(cliente, 'formulario', { userId: u.searchParams.get('user') });
     return res.end('ok');
   }
   if (u.pathname === '/ultimo-flow-json') { res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify(ultimoFlowJson)); }
@@ -1037,7 +1124,7 @@ plantillasMeta['100100'] = [];
 // Plantilla apta "promo_mes" (2 variables) y una no apta (con foto). Un número de baja.
 {
   plantillasMeta['100100'].push(
-    { id: 'p1', nombre: 'promo_mes', estado: 'APPROVED', idioma: 'es_AR', categoria: 'MARKETING', formatoEncabezado: null, encabezado: null, cuerpo: 'Hola {{1}}! Este mes tenés {{2}} en toda la tienda.', pie: 'Respondé BAJA para no recibir más', botones: [{ tipo: 'QUICK_REPLY', texto: 'Dejar de recibir' }] },
+    { id: 'p1', nombre: 'promo_mes', estado: 'APPROVED', idioma: 'es_AR', categoria: 'MARKETING', formatoEncabezado: null, encabezado: null, cuerpo: 'Hola {{1}}! Este mes tenés {{2}} en toda la tienda.', ejemplos: ['María', '15% off'], pie: 'Respondé BAJA para no recibir más', botones: [{ tipo: 'QUICK_REPLY', texto: 'Dejar de recibir' }] },
     { id: 'p2', nombre: 'promo_foto', estado: 'APPROVED', idioma: 'es_AR', categoria: 'MARKETING', formatoEncabezado: 'IMAGE', encabezado: null, cuerpo: 'Mirá lo nuevo', pie: null, botones: [] },
   );
   const camps = [];
@@ -1121,5 +1208,29 @@ plantillasMeta['100100'] = [];
     }
   }, 2000).unref();
 }
+
+// El Blob falso responde antes que Express (con Range, como Azure).
+const emitirOriginal = http.Server.prototype.emit;
+http.Server.prototype.emit = function (evento, req, res) {
+  if (evento === 'request' && req.url.startsWith('/__blob/')) {
+    const u = new URL(req.url, 'http://x');
+    const b = blobs.get(decodeURIComponent(u.pathname.slice('/__blob/'.length)));
+    if (!b) { res.writeHead(404); res.end(); return true; }
+    const headers = { 'Content-Type': u.searchParams.get('rsct') || b.mime, 'Accept-Ranges': 'bytes' };
+    if (u.searchParams.get('rscd')) headers['Content-Disposition'] = u.searchParams.get('rscd');
+    const rango = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (rango && rango[1]) {
+      const inicio = Number(rango[1]);
+      const fin = rango[2] ? Math.min(Number(rango[2]), b.datos.length - 1) : b.datos.length - 1;
+      res.writeHead(206, { ...headers, 'Content-Range': `bytes ${inicio}-${fin}/${b.datos.length}` });
+      res.end(b.datos.subarray(inicio, fin + 1));
+    } else {
+      res.writeHead(200, headers);
+      res.end(b.datos);
+    }
+    return true;
+  }
+  return emitirOriginal.apply(this, arguments);
+};
 
 require(path.resolve(root, 'index.js'));

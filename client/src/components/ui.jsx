@@ -86,6 +86,35 @@ export function Stat({ icono, tono = 'primary', valor, texto, alerta, cargando }
   );
 }
 
+// Tarjeta de resumen de arriba (la de Artículos, para Clientes, Usuarios y Logs):
+// el número grande, qué es y una línea con lo que significa. `valor` null = cargando.
+// `barra` (0 a 1) dibuja la proporción al pie. Tonos: oro, jade, plata, apagado, bermellon.
+export function TarjetaKpi({ icono, tono = 'oro', valor, texto, detalle, barra, alerta = false, cero = false }) {
+  const cargando = valor == null || valor === false;
+  return (
+    <div className={`art-kpi tono-${tono} ${alerta ? 'is-alerta' : ''} ${cero ? 'is-cero' : ''}`}>
+      <span className="art-kpi-icono" aria-hidden="true"><Icon name={icono} /></span>
+      <span className="art-kpi-cuerpo">
+        <strong>{cargando ? <span className="skeleton skeleton-num" /> : valor}</strong>
+        <span className="art-kpi-texto">{texto}</span>
+        {detalle !== undefined && <small>{cargando ? ' ' : detalle}</small>}
+      </span>
+      {barra != null && barra !== false && (
+        <span className="art-kpi-barra" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.max(0, barra * 100))}%` }} /></span>
+      )}
+    </div>
+  );
+}
+
+// Botón Actualizar de las pantallas: el ícono gira mientras recarga.
+export function BotonActualizar({ onClick, cargando = false, texto = 'Actualizar', className = '' }) {
+  return (
+    <button type="button" className={`btn btn-outline btn-actualizar ${cargando ? 'is-girando' : ''} ${className}`} onClick={onClick} disabled={cargando}>
+      <Icon name="refresh" /> {cargando ? 'Actualizando…' : texto}
+    </button>
+  );
+}
+
 export function Empty({ icono, titulo, children }) {
   return (
     <div className="empty-state">

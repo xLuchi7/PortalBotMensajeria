@@ -513,7 +513,7 @@ const ESTADO_ORDEN = {
   reembolsada: ['Reembolsada', 'danger', 'Reembolsada entera: no cuenta'], cancelada: ['Cancelada', 'neutral', 'Cancelada: no cuenta'],
 };
 const ESTADO_MP = {
-  approved: ['Aprobado', 'success'], pending: ['Pendiente', 'warning'], in_process: ['En proceso', 'warning'], authorized: ['Autorizado', 'info'],
+  approved: ['Aprobado', 'success'], pending: ['Pendiente', 'pendiente'], in_process: ['En proceso', 'info'], authorized: ['Autorizado', 'info'],
   rejected: ['Rechazado', 'danger'], cancelled: ['Cancelado', 'neutral'], refunded: ['Devuelto', 'danger'], charged_back: ['Contracargo', 'danger'], in_mediation: ['En mediación', 'warning'],
 };
 const monedaLocal = (n, moneda) => (moneda && moneda !== 'USD' ? `${moneda} ${Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 })}` : null);
@@ -1091,16 +1091,16 @@ const VISTAS_GRAFICO = {
   plata: {
     label: 'Plata', titulo: 'Ventas, ganancia y publicidad', fmt: dinero, eje: dineroCorto,
     series: [
-      { clave: 'ventas', label: 'Facturación', tipo: 'barra', color: 'var(--oro)' },
-      { clave: 'ganancia', label: 'Ganancia', tipo: 'linea', color: '#86efac', area: true },
-      { clave: 'inversion', label: 'Publicidad', tipo: 'linea', color: 'var(--bermellon)', punteada: true, conMeta: true },
+      { clave: 'ventas', label: 'Facturación', tipo: 'barra', color: 'var(--serie-1)' },
+      { clave: 'ganancia', label: 'Ganancia', tipo: 'linea', color: 'var(--serie-3)', area: true },
+      { clave: 'inversion', label: 'Publicidad', tipo: 'linea', color: 'var(--serie-costo)', punteada: true, conMeta: true },
     ],
   },
   ordenes: {
     label: 'Órdenes', titulo: 'Órdenes por día', fmt: entero, eje: enteroCorto,
     series: [
-      { clave: 'ordenes', label: 'Órdenes', tipo: 'barra', color: 'var(--oro)' },
-      { clave: 'ordenesWhatsapp', label: 'Del bot', tipo: 'barra', color: '#86efac', dentro: true },
+      { clave: 'ordenes', label: 'Órdenes', tipo: 'barra', color: 'var(--serie-1)' },
+      { clave: 'ordenesWhatsapp', label: 'Del bot', tipo: 'barra', color: 'var(--serie-3)', dentro: true },
     ],
   },
 };
@@ -1215,12 +1215,12 @@ function Grafico({ data }) {
           <svg key={vista} width={ancho} height={ALTO} role="img" aria-label={`${v.titulo} por día`}>
             <defs>
               <linearGradient id="gc-oro" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#f7e3a6" />
-                <stop offset="100%" stopColor="#a87d32" stopOpacity="0.85" />
+                <stop offset="0%" style={{ stopColor: 'var(--oro-claro)' }} />
+                <stop offset="100%" style={{ stopColor: 'var(--oro-hondo)', stopOpacity: 0.85 }} />
               </linearGradient>
               <linearGradient id="gc-oro-hover" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#fff1c9" />
-                <stop offset="100%" stopColor="#e8c36a" />
+                <stop offset="0%" style={{ stopColor: 'color-mix(in oklab, var(--oro-claro) 60%, var(--papel))' }} />
+                <stop offset="100%" style={{ stopColor: 'var(--oro)' }} />
               </linearGradient>
               {series.filter(s => s.area).map(s => (
                 <linearGradient key={s.clave} id={`gc-area-${s.clave}`} x1="0" y1="0" x2="0" y2="1">
@@ -1460,8 +1460,8 @@ function Publicidad({ data, onMeta, onDetalle }) {
              aria-label={eq != null ? `Retorno por día contra el equilibrio de ${veces(eq)}: ${diasDebajo} de ${conDato.length} días por debajo.` : 'Retorno por día.'}>
           <defs>
             <linearGradient id="publicidad-area" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#e8c36a" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="#e8c36a" stopOpacity="0" />
+              <stop offset="0%" style={{ stopColor: 'var(--oro)', stopOpacity: 0.28 }} />
+              <stop offset="100%" style={{ stopColor: 'var(--oro)', stopOpacity: 0 }} />
             </linearGradient>
           </defs>
           {eq != null && <rect x="0" y={y(eq)} width="100" height={40 - y(eq)} className="publicidad-zona" />}

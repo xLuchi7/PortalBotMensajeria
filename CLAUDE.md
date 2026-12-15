@@ -31,3 +31,4 @@ Panel web multi-cliente del bot de WhatsApp (`../Bot_Mensajeria`). Node 22 + Exp
 - `Grep` para ubicar, `Read` con `offset/limit`; no releer ni leer archivos enteros grandes (`api.js`, `styles.css`, `FUNCIONES.md`).
 - No usar subagentes salvo pedido. Verificar con skill `probar-cambios` solo si el cambio lo amerita. Página nueva: skill `nueva-pagina`.
 - Respuestas cortas, en español, sin resumir lo que ya se ve en el diff.
+- Front: `components/Desplegable.jsx` en vez de `<select>` nativo. Estilos nuevos solo con roles/tokens de la paleta Laca (`DESIGN.md`), nada de hex ni rgba sueltos.

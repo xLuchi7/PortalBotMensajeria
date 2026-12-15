@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const config = require('../config');
-const { ejecutar, sql } = require('./db');
+const { ejecutarBot, sql } = require('./db');
 const { cifrar } = require('./cryptoService');
 const meta = require('./metaService');
 const carritos = require('./carritoService');
@@ -61,7 +61,7 @@ function plantillasSistema(cliente, baseUrl) {
 }
 
 async function leer(clienteId) {
-  const r = await ejecutar('dbo.usp_Portal_WhatsAppConexionObtener', { clienteId: [sql.Int, clienteId] });
+  const r = await ejecutarBot('dbo.usp_Portal_WhatsAppConexionObtener', { clienteId: [sql.Int, clienteId] });
   return r.recordset[0] ?? null;
 }
 
@@ -140,7 +140,7 @@ async function conectar(clienteId, { code, wabaId, phoneNumberId, coexistencia =
 
   const telefono = String(numero.display_phone_number || '').replace(/\D/g, '').slice(0, 20) || null;
   try {
-    await ejecutar('dbo.usp_Portal_WhatsAppConexionGuardar', {
+    await ejecutarBot('dbo.usp_Portal_WhatsAppConexionGuardar', {
       clienteId: [sql.Int, clienteId],
       wabaId: [sql.NVarChar(50), String(wabaId)],
       phoneNumberId: [sql.NVarChar(50), String(phoneNumberId)],
@@ -186,7 +186,7 @@ async function crearPlantillasSistema(clienteId, { cliente, baseUrl, wabaId }) {
       }
     }
     if (p.clave === 'alerta') {
-      await ejecutar('dbo.usp_Portal_WhatsAppConexionAlerta', {
+      await ejecutarBot('dbo.usp_Portal_WhatsAppConexionAlerta', {
         clienteId: [sql.Int, clienteId], plantilla: [sql.NVarChar(512), p.nombre], idioma: [sql.NVarChar(10), IDIOMA],
       }).catch(err => console.error('[whatsapp] No se pudo guardar la plantilla de alertas:', err.message));
     }

@@ -11,6 +11,7 @@ process.env.PORT = '3197';
 process.env.DB_SERVER = 'fake';
 process.env.BOT_URL = 'http://fake-bot';
 process.env.BOT_API_TOKEN = 'x';
+process.env.MP_SALDO_ACCESS_TOKEN = 'APP_USR-falso'; // recargas de Saldo de IA (saldo-stub.js)
 // Tiendanube y Mercado Libre "configurados" (las llamadas a sus APIs están parchadas abajo).
 process.env.TIENDANUBE_APP_ID = '999';
 process.env.TIENDANUBE_CLIENT_SECRET = 'secreto-tn';
@@ -132,6 +133,10 @@ const ejecutarFalso = async (proc, params = {}) => {
 stub('src/services/db.js', { sql: require(path.resolve(root, 'node_modules/mssql')), getPool: async () => ({ request: requestFalso }), ejecutar: ejecutarFalso, conectada: async () => true });
 // Meta Ads (lanzador, creativos, gestor): procedures en memoria + Graph API falsa. Ver meta-stub.js.
 require('./meta-stub.js')({ spFalsos, vacio });
+// Usuarios y perfiles de cada Cliente + Claude (MCP). Ver equipo-stub.js.
+const equipoMem = require('./equipo-stub.js')({ spFalsos, usuarios, clientes });
+// Saldo de IA + Mercado Pago falso. Ver saldo-stub.js.
+require('./saldo-stub.js')({ spFalsos });
 
 // Perfil y Configuración: foto de cada usuario y logo de cada Cliente (imagenService real).
 const imagenesFalsas = { foto: new Map(), logo: new Map() };
@@ -256,6 +261,7 @@ stub('src/services/invitacionService.js', {
   },
 });
 
+const permisoSvc = require(path.resolve(root, 'src/services/permisoService.js'));
 stub('src/services/usuarioService.js', {
   PASSWORD_MIN: 10,
   COSTO_BCRYPT: 4,
@@ -264,7 +270,8 @@ stub('src/services/usuarioService.js', {
     const u = usuarios.find(x => x.email === email && x.password && x.password === password && x.activo);
     if (!u) return null;
     const c = clientes.find(x => x.id === u.clienteId);
-    return { id: u.id, clienteId: u.clienteId, email: u.email, rol: u.rol, razonSocial: c ? c.razonSocial : null, passwordCambiadaEn: u.passwordCambiadaEn ?? null };
+    const p = equipoMem.perfilDeUsuario(u);
+    return { id: u.id, clienteId: u.clienteId, email: u.email, rol: u.rol, razonSocial: c ? c.razonSocial : null, passwordCambiadaEn: u.passwordCambiadaEn ?? null, perfilId: p.perfilId, perfilNombre: p.perfilNombre };
   },
   // Lo que mira requireAuth: usuario borrado/inactivo, Cliente inactivo, contraseña cambiada.
   async estadoSesion(id) {
@@ -272,8 +279,10 @@ stub('src/services/usuarioService.js', {
     if (!u) return null;
     const c = clientes.find(x => x.id === u.clienteId);
     return { id: u.id, email: u.email, rol: u.rol, clienteId: u.clienteId, razonSocial: c ? c.razonSocial : null,
-      activo: Boolean(u.activo) && (!c || c.activo), passwordCambiadaEn: u.passwordCambiadaEn ?? null };
+      activo: Boolean(u.activo) && (!c || c.activo), passwordCambiadaEn: u.passwordCambiadaEn ?? null,
+      ...(p => ({ perfilId: p.perfilId, perfilNombre: p.perfilNombre, permisos: u.rol === 'admin' ? null : permisoSvc.desdeJson(p.perfilId, p.permisosJson) }))(equipoMem.perfilDeUsuario(u)) };
   },
+  datosDeSesion: e => ({ id: e.id, clienteId: e.clienteId, email: e.email, rol: e.rol, razonSocial: e.razonSocial, perfilId: e.perfilId, perfilNombre: e.perfilNombre, permisos: e.permisos }),
   async listarUsuarios(page) { return pag(usuarios.map(u => ({ ...u, password: undefined, pendiente: !u.password, razonSocial: clientes.find(c => c.id === u.clienteId)?.razonSocial })), page); },
   async obtenerUsuario(id) { const u = usuarios.find(x => x.id === id); return u ? { id: u.id, email: u.email, rol: u.rol, clienteId: u.clienteId, activo: u.activo } : null; },
   async crearUsuario(d) { if (usuarios.some(u => u.email === d.email)) { const e = new Error('dup'); e.number = 2627; throw e; } usuarios.push({ id: usuarios.length + 1, activo: true, ...d }); },

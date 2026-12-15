@@ -5,6 +5,7 @@ const apps = require('./shopifyAppService');
 const sync = require('./shopifySyncService');
 const orders = require('./shopifyOrderService');
 const linksCompra = require('./linkCompraService');
+const seguimientos = require('./seguimientoService');
 const eventos = require('./eventosService');
 const dashboard = require('./dashboardService');
 
@@ -76,14 +77,23 @@ async function procesar(topic, shopDomain, payload, appId) {
     case 'orders/cancelled':
       // Toda orden de la tienda (venga de donde venga) entra al Dashboard.
       dashboard.programarSync(clienteId);
-      // Compra hecha con un link de compra del bot (LinksCompra); si no, puede ser un
-      // Pedido del portal enviado a Shopify (orders/create de esos no trae nada nuevo).
+      // Compra hecha con un link de compra del bot (LinksCompra): su seguimiento lo
+      // maneja linkCompraService.
       if (await linksCompra.actualizarDesdeOrden(clienteId, payload)) {
         eventos.emitir(clienteId, 'pedido');
         break;
       }
-      if (topic === 'orders/create') break;
-      await orders.actualizarDesdeShopify(clienteId, payload);
+      {
+        // Cualquier otra compra de la tienda (web, o un Pedido del portal enviado a
+        // Shopify): seguimiento del envío con avisos por WhatsApp y mail.
+        const conSeguimiento = await seguimientos.desdeOrdenTienda(clienteId, payload).catch((err) => {
+          console.error(`[seguimiento] Orden ${payload.name || payload.id} (cliente ${clienteId}) falló:`, err.message);
+          return false;
+        });
+        // Pedido del portal (orders/create de esos no trae nada nuevo). Con seguimiento,
+        // sin los avisos viejos de pago/envío (serían repetidos).
+        if (topic !== 'orders/create') await orders.actualizarDesdeShopify(clienteId, payload, { sinAvisos: conSeguimiento });
+      }
       eventos.emitir(clienteId, 'pedido');
       break;
     case 'inventory_levels/update':

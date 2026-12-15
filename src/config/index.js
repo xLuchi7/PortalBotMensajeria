@@ -41,6 +41,15 @@ module.exports = {
     clientSecret: process.env.MP_CLIENT_SECRET,
     authUrl: process.env.MP_AUTH_URL || 'https://auth.mercadopago.com/authorization',
   },
+  // Saldo de IA (pantalla /saldo): las recargas se cobran con Checkout Pro en la
+  // cuenta de Mercado Pago de Ryu (Access Token de producción). Sin esto, el botón
+  // Recargar no aparece y el admin carga saldo a mano. Ver docs/FUNCIONES.md › Saldo de IA.
+  saldo: {
+    mpToken: process.env.MP_SALDO_ACCESS_TOKEN,
+    // Public Key de la MISMA cuenta (es pública, va al navegador): con esto aparece
+    // "Tarjeta" en el modal de pago (Card Payment Brick, se cobra con /v1/payments).
+    mpPublicKey: (process.env.MP_SALDO_PUBLIC_KEY || '').trim(),
+  },
   // Opcionales: Tiendanube (app de partners.tiendanube.com) y Mercado Libre (app de
   // developers.mercadolibre.com.ar). Sin esto la tarjeta de Integraciones dice que
   // todavía no está disponible. Ver docs/FUNCIONES.md › Tiendanube y Mercado Libre.
@@ -78,4 +87,9 @@ module.exports = {
   // Fotos, audios y documentos en el chat: "Próximamente" hasta pasar los archivos a
   // Azure Blob Storage. Prenderlo (=1) junto con el ADJUNTOS_ACTIVOS del bot.
   adjuntosActivos: process.env.ADJUNTOS_ACTIVOS === '1',
+  // Los mismos valores que el bot (AZURE_STORAGE_CONNECTION_STRING con AccountKey).
+  adjuntos: {
+    blobConexion: process.env.AZURE_STORAGE_CONNECTION_STRING || '',
+    blobContenedor: process.env.AZURE_STORAGE_CONTENEDOR || 'adjuntos',
+  },
 };

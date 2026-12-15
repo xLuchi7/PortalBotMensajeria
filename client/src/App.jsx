@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { inicioDe, useAuth } from './lib/auth.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
+// La landing pública (pages/Landing.jsx) está lista pero fuera de las rutas mientras
+// Meta revisa la app: "/" tiene que seguir llevando al login. Para volverla: ruta "/"
+// con <Raiz /> (logueado → <Inicio />, si no → <Landing />) y sacar el index del Layout.
+import Privacidad from './pages/Privacidad.jsx';
 import Activar from './pages/Activar.jsx';
 import Recuperar from './pages/Recuperar.jsx';
 import Clientes from './pages/Clientes.jsx';
@@ -16,6 +20,9 @@ import Pedidos from './pages/Pedidos.jsx';
 import PedidosShopify from './pages/PedidosShopify.jsx';
 import VentasBot from './pages/VentasBot.jsx';
 import Ventas from './pages/Ventas.jsx';
+import Facturas from './pages/Facturas.jsx';
+import FacturaImprimir from './pages/FacturaImprimir.jsx';
+import FacturaGuia from './pages/FacturaGuia.jsx';
 import Carritos from './pages/Carritos.jsx';
 import Envios from './pages/Envios.jsx';
 import Seguimiento from './pages/Seguimiento.jsx';
@@ -34,8 +41,12 @@ import Logs from './pages/Logs.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Perfil from './pages/Perfil.jsx';
 import Configuracion from './pages/Configuracion.jsx';
+import Equipo from './pages/Equipo.jsx';
+import Saldo from './pages/Saldo.jsx';
+import Autorizar from './pages/Autorizar.jsx';
 import NoEncontrada from './pages/NoEncontrada.jsx';
-import { CargaRyu } from './components/ui.jsx';
+import { CargaRyu, Empty, PageHead } from './components/ui.jsx';
+import { moduloDePantalla, primeraPantalla, puedeVerPantalla } from './lib/permisos.js';
 
 function PantallaCarga() {
   return <div className="pantalla-carga"><CargaRyu grande /></div>;
@@ -52,10 +63,30 @@ function Privada({ admin = false, children }) {
 
 // Pantallas de un negocio: hace falta saber cuál. El usuario del negocio
 // siempre tiene el suyo; el admin primero elige uno en Administración › Clientes.
+// Además, la sección tiene que estar en el perfil del usuario (lib/permisos.js).
 function ConCliente({ children }) {
-  const { clienteId } = useAuth();
+  const { clienteId, permisos } = useAuth();
+  const { pathname } = useLocation();
   if (!clienteId) return <Navigate to="/admin/clientes" replace />;
+  if (!puedeVerPantalla(permisos, pathname)) return <SinAcceso permisos={permisos} pathname={pathname} />;
   return children;
+}
+
+function SinAcceso({ permisos, pathname }) {
+  const inicio = primeraPantalla(permisos);
+  // El Dashboard es el inicio de siempre: si no lo puede ver, va directo a su primera sección.
+  if (moduloDePantalla(pathname) === 'dashboard' && inicio !== '/dashboard') return <Navigate to={inicio} replace />;
+  return (
+    <>
+      <PageHead icono="lock" titulo="Sin acceso" sub="Tu perfil no incluye esta sección." />
+      <div className="card">
+        <Empty icono="lock" titulo="No tenés acceso a esta sección">
+          Si la necesitás, pedíselo a quien administra los usuarios de tu negocio (Configuración › Usuarios).
+        </Empty>
+        <div className="sin-acceso-acciones"><Link to={inicio} className="btn btn-primary">Ir a mi inicio</Link></div>
+      </div>
+    </>
+  );
 }
 
 function Inicio() {
@@ -106,12 +137,15 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/privacidad" element={<Privacidad />} />
       {/* Públicas: activar la cuenta (invitación), recuperar la contraseña y el
           link de seguimiento que recibe el comprador. */}
       <Route path="/activar/:token" element={<Activar />} />
       <Route path="/recuperar" element={<Recuperar />} />
       <Route path="/recuperar/:token" element={<Activar modo="reset" />} />
       <Route path="/seguimiento/:token" element={<Seguimiento />} />
+      {/* Claude pide permiso para entrar al negocio (conector MCP, OAuth). */}
+      <Route path="/autorizar" element={<Privada><Autorizar /></Privada>} />
       <Route element={<Privada><Layout /></Privada>}>
         <Route index element={<Inicio />} />
 
@@ -141,6 +175,9 @@ export default function App() {
         <Route path="pedidos-shopify" element={negocio(<PedidosShopify />)} />
         <Route path="ventas" element={negocio(<Ventas />)} />
         <Route path="ventas-bot" element={negocio(<VentasBot />)} />
+        <Route path="facturas" element={negocio(<Facturas />)} />
+        <Route path="facturas/guia" element={negocio(<FacturaGuia />)} />
+        <Route path="facturas/:id" element={negocio(<FacturaImprimir />)} />
         <Route path="links-compra" element={<Navigate to="/ventas-bot" replace />} />
         <Route path="carritos-abandonados" element={negocio(<Carritos />)} />
         <Route path="envios" element={negocio(<Envios />)} />
@@ -155,6 +192,8 @@ export default function App() {
         <Route path="integraciones" element={negocio(<Integraciones />)} />
         <Route path="plantillas" element={negocio(<Plantillas />)} />
         <Route path="formularios" element={negocio(<Formularios />)} />
+        <Route path="usuarios" element={negocio(<Equipo />)} />
+        <Route path="saldo" element={negocio(<Saldo />)} />
         <Route path="tiendas" element={negocio(<Tiendas />)} />
         <Route path="campanias" element={negocio(<Campanias />)} />
         <Route path="meta-ads" element={negocio(<MetaAdsCampanias />)} />
@@ -164,7 +203,6 @@ export default function App() {
         {/* Compatibilidad con los links de antes. */}
         <Route path="clientes" element={<RedirAdmin a="clientes" />} />
         <Route path="clientes/nuevo" element={<RedirAdmin a="clientes/nuevo" />} />
-        <Route path="usuarios" element={<RedirAdmin a="usuarios" />} />
         <Route path="logs" element={<RedirAdmin a="logs" />} />
         <Route path="clientes/:clienteId/editar" element={<RedirEditar tipo="clientes" param="clienteId" />} />
         <Route path="usuarios/:id/editar" element={<RedirEditar tipo="usuarios" param="id" />} />

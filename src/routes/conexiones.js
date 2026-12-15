@@ -2,6 +2,7 @@ const express = require('express');
 const metaAds = require('../services/metaAdsService');
 const mercadoPago = require('../services/mercadoPagoService');
 const dashboard = require('../services/dashboardService');
+const saldo = require('../services/saldoService');
 const oauthState = require('../services/oauthStateService');
 const { cifrar } = require('../services/cryptoService');
 const { setFlash } = require('../services/flash');
@@ -98,6 +99,23 @@ router.get('/mercadopago/callback', async (req, res) => {
     setFlash(req, 'warning', 'No Se Pudo Conectar Con Mercado Pago, Probá De Nuevo');
   }
   return alDashboard(res, clienteId);
+});
+
+// Webhook de Mercado Pago para las recargas de Saldo de IA (cuenta de Ryu). No se
+// confía en lo que llega: con el id del pago se lo pide a Mercado Pago con nuestro
+// token y se acredita solo si está aprobado y apunta a una recarga (saldoService).
+// Se responde 200 siempre, si no Mercado Pago reintenta por días.
+router.post('/mercadopago/saldo/webhook', async (req, res) => {
+  res.sendStatus(200);
+  const tipo = req.body?.type || req.query.type || req.query.topic;
+  const pagoId = req.body?.data?.id || req.query['data.id'] || req.query.id;
+  if (tipo !== 'payment' || !pagoId) return;
+  try {
+    const r = await saldo.procesarPago(String(pagoId));
+    if (r?.estado === 'acreditada') saldo.avisarAcreditada(r);
+  } catch (err) {
+    console.warn(`[saldo] Webhook de Mercado Pago (pago ${pagoId}):`, err.message);
+  }
 });
 
 module.exports = router;

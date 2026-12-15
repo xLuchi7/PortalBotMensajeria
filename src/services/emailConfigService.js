@@ -1,25 +1,33 @@
-const { ejecutar, sql } = require('./db');
-const { cifrar } = require('./cryptoService');
+const { ejecutarBot, sql } = require('./db');
+const { cifrar, descifrar, hashCuenta } = require('./cryptoService');
 const bot = require('./botService');
 
-// Desde qué cuenta salen los mails del Cliente (carritos abandonados, etc.):
-// - 'ryu' (por defecto): el Gmail de la plataforma, con el nombre del negocio como
-//   remitente y "responder a" el email del negocio.
-// - 'gmail': su propio Gmail, con una contraseña de aplicación de Google. Se guarda
-//   CIFRADA (AES-256-GCM, cryptoService): no se puede hashear porque el bot la
-//   necesita para entrar a Gmail. Nunca vuelve al navegador.
+// Desde qué cuenta salen los mails del Cliente (carritos abandonados, envíos, etc.):
+// - 'ryu' (por defecto): el Gmail de Ryu Hub (ryuhub.info@gmail.com, GMAIL_USER del bot),
+//   con el nombre del negocio como remitente y "responder a" el email del negocio.
+// - 'gmail': su propio Gmail, con una contraseña de aplicación de Google. La dirección y
+//   la contraseña se guardan CIFRADAS (AES-256-GCM, cryptoService): no se pueden hashear
+//   porque el bot las necesita para entrar a Gmail. La contraseña nunca vuelve al
+//   navegador. El contador de envíos (EmailEnvios) va por cuentaHash (SHA-256).
 // El que manda es el bot (emailService). Ver docs/FUNCIONES.md › Mail de cada Cliente.
 
 class ErrorEmail extends Error {}
 
 const ES_EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 
+// Las filas viejas tienen la dirección en claro (con '@'; lo cifrado no tiene).
+function leerUsuario(v) {
+  if (!v) return null;
+  if (String(v).includes('@')) return v;
+  try { return descifrar(v); } catch { return null; }
+}
+
 async function estado(clienteId) {
-  const r = await ejecutar('dbo.usp_Portal_EmailConfigObtener', { clienteId: [sql.Int, clienteId] });
+  const r = await ejecutarBot('dbo.usp_Portal_EmailConfigObtener', { clienteId: [sql.Int, clienteId] });
   const c = r.recordset[0];
   return {
     modo: c?.modo || 'ryu',
-    usuario: c?.modo === 'gmail' ? c.usuario : null,
+    usuario: c?.modo === 'gmail' ? leerUsuario(c.usuario) : null,
     nombreRemitente: c?.nombreRemitente || null,
     verificadoEn: c?.verificadoEn || null,
     ultimoError: c?.ultimoError || null,
@@ -52,10 +60,11 @@ async function conectarGmail(clienteId, { usuario, password, nombreRemitente }, 
     throw new ErrorEmail('No Pudimos Probar Tu Gmail: Probá De Nuevo En Un Rato');
   }
 
-  await ejecutar('dbo.usp_Portal_EmailConfigGuardar', {
+  await ejecutarBot('dbo.usp_Portal_EmailConfigGuardar', {
     clienteId: [sql.Int, clienteId],
     modo: [sql.NVarChar(10), 'gmail'],
-    usuario: [sql.NVarChar(200), email],
+    usuario: [sql.NVarChar(500), cifrar(email)],
+    cuentaHash: [sql.NVarChar(64), hashCuenta(email)],
     passwordEnc: [sql.NVarChar(500), cifrar(pass)],
     nombreRemitente: [sql.NVarChar(100), nombre],
   });
@@ -65,10 +74,11 @@ async function conectarGmail(clienteId, { usuario, password, nombreRemitente }, 
 
 // Vuelve al Gmail de Ryu (borra la cuenta propia) o cambia solo el nombre del remitente.
 async function usarRyu(clienteId, { nombreRemitente }) {
-  await ejecutar('dbo.usp_Portal_EmailConfigGuardar', {
+  await ejecutarBot('dbo.usp_Portal_EmailConfigGuardar', {
     clienteId: [sql.Int, clienteId],
     modo: [sql.NVarChar(10), 'ryu'],
-    usuario: [sql.NVarChar(200), null],
+    usuario: [sql.NVarChar(500), null],
+    cuentaHash: [sql.NVarChar(64), null],
     passwordEnc: [sql.NVarChar(500), null],
     nombreRemitente: [sql.NVarChar(100), limpiarNombre(nombreRemitente)],
   });

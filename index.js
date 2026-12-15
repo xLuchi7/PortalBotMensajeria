@@ -33,10 +33,12 @@ const campanias = require('./src/services/campaniaService');
 const shopifySync = require('./src/services/shopifySyncService');
 const carritos = require('./src/services/carritoService');
 const seguimientos = require('./src/services/seguimientoService');
+const alertasMail = require('./src/services/alertasMailService');
 const dashboard = require('./src/services/dashboardService');
 const { getPool, conectada } = require('./src/services/db');
 const logs = require('./src/services/logService');
 const SesionStore = require('./src/services/sesionStore');
+const embebido = require('./src/services/embebidoService');
 
 // Tabla Logs: eventos del portal + todo console.warn/error. Se purga sola a los 7 días.
 logs.iniciar();
@@ -57,16 +59,19 @@ app.disable('x-powered-by');
 // los style="" de los íconos SVG); imágenes de cualquier https (fotos de Shopify).
 // Facebook: SDK de JS para el botón Conectar WhatsApp (Embedded Signup), que abre
 // un popup y usa iframes de facebook.com.
+// Mercado Pago: SDK v2 + Card Payment Brick del saldo de IA (campos seguros en iframes,
+// tokeniza contra api.mercadopago.com, huella del dispositivo en mercadolibre/mlstatic).
+const MP = 'https://*.mercadopago.com https://*.mercadolibre.com https://*.mlstatic.com';
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' https://connect.facebook.net",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
+  `script-src 'self' https://connect.facebook.net https://sdk.mercadopago.com ${MP}`,
+  `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com ${MP}`,
+  `font-src 'self' https://fonts.gstatic.com ${MP}`,
   "img-src 'self' data: blob: https:",
   // Videos que se eligen para subir a Meta Ads: se miran (y se saca la portada) desde blob:.
-  "media-src 'self' blob:",
-  "connect-src 'self' https://graph.facebook.com https://*.facebook.com",
-  "frame-src https://www.facebook.com https://web.facebook.com https://*.facebook.com",
+  "media-src 'self' blob: https://*.blob.core.windows.net",
+  `connect-src 'self' https://graph.facebook.com https://*.facebook.com ${MP}`,
+  `frame-src https://www.facebook.com https://web.facebook.com https://*.facebook.com ${MP}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -113,6 +118,10 @@ app.use('/assets', express.static(path.join(CLIENT_DIST, 'assets'), { immutable:
 app.use(express.static(CLIENT_DIST, { index: false }));
 app.use(express.static('public', { index: false })); // favicon, plantilla de Excel
 
+// Conector MCP de Claude + su OAuth (/mcp, /oauth/*, /.well-known/*): con Bearer,
+// sin cookies ni sesión, y con sus propios parsers (el token de OAuth llega como formulario).
+app.use('/', require('./src/routes/mcp'));
+
 // Solo JSON: el frontend nunca manda formularios clásicos (y aceptarlos facilita CSRF).
 app.use(express.json({ limit: '1mb' }));
 app.use(session({
@@ -126,6 +135,31 @@ app.use(session({
   cookie: { maxAge: 8 * 60 * 60 * 1000, sameSite: 'lax', httpOnly: true, secure: 'auto' }, // 8hs
 }));
 
+// Módulo embebido (embebidoService): las páginas de una sesión embebida se pueden mostrar
+// en un iframe, solo desde los orígenes de EMBEBIDO_ORIGENES.
+app.use((req, res, next) => {
+  if (req.session?.usuario?.embebido || req.path === '/embebido') {
+    const origenes = embebido.origenes();
+    res.set('Content-Security-Policy', CSP.replace("frame-ancestors 'none'", `frame-ancestors ${origenes.length ? origenes.join(' ') : "'none'"}`));
+    if (origenes.length) res.removeHeader('X-Frame-Options');
+  }
+  next();
+});
+// Entrada del módulo embebido: link firmado de un solo uso → sesión solo de ese Cliente
+// y de las secciones del núcleo. Con https la cookie es SameSite=None + Partitioned (iframe).
+app.get('/embebido', (req, res, next) => {
+  const p = embebido.consumir(req.query.t);
+  if (!p) return res.status(401).type('text/plain').send('El link venció o ya se usó: volvé a abrir el módulo desde tu sistema.');
+  req.session.regenerate((err) => {
+    if (err) return next(err);
+    req.session.usuario = embebido.sesionDe(p, p.r || null);
+    if (req.secure) Object.assign(req.session.cookie, { sameSite: 'none', secure: true, partitioned: true });
+    req.session.save((err2) => {
+      if (err2) return next(err2);
+      res.redirect(embebido.PANTALLAS[p.p] || '/chats');
+    });
+  });
+});
 app.use('/api', apiRoutes);
 // Flujo de instalación de Shopify (/shopify y /shopify/callback): lo navega el
 // navegador, así que redirige a páginas del frontend con un toast en la sesión.
@@ -166,6 +200,7 @@ const server = app.listen(config.port, () => {
     shopifySync.iniciarSyncPeriodica();
     carritos.iniciarRevisionPeriodica();
     seguimientos.iniciarRevisionPeriodica();
+    alertasMail.iniciarRevisionPeriodica();
     dashboard.iniciarSyncPeriodica();
     tiendasSync.iniciarSyncPeriodica();
     campanias.iniciarEnvioPeriodico();

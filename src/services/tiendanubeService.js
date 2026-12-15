@@ -114,12 +114,24 @@ async function todasLasPaginas(conexion, path, params = {}) {
 
 // ── Conexión ──
 async function conectar(clienteId, code) {
-  const { token, storeId } = await canjearCodigo(code);
+  return guardarConexion(clienteId, await canjearCodigo(code));
+}
+
+// Nombre de la tienda (para mostrar antes de confirmar una instalación desde el App Store).
+async function datosTienda({ token, storeId }) {
+  const tienda = (await api({ cuentaId: storeId, accessToken: token }, '/store'))?.data || {};
+  return {
+    nombre: texto(tienda.name) || `Tienda ${storeId}`,
+    url: tienda.url_with_protocol || (tienda.original_domain ? `https://${tienda.original_domain}` : null),
+    moneda: tienda.main_currency || null,
+  };
+}
+
+// Con el acceso ya canjeado: lo guarda en el Cliente y registra los webhooks.
+async function guardarConexion(clienteId, { token, storeId }) {
   const conexion = { cuentaId: storeId, accessToken: token };
-  const tienda = (await api(conexion, '/store'))?.data || {};
-  const nombre = texto(tienda.name) || `Tienda ${storeId}`;
-  const url = tienda.url_with_protocol || (tienda.original_domain ? `https://${tienda.original_domain}` : null);
-  await tiendas.guardar(clienteId, PLATAFORMA, { cuentaId: storeId, nombre, url, moneda: tienda.main_currency || null, accessToken: token });
+  const { nombre, url, moneda } = await datosTienda({ token, storeId });
+  await tiendas.guardar(clienteId, PLATAFORMA, { cuentaId: storeId, nombre, url, moneda, accessToken: token });
   const fallas = await registrarWebhooks({ ...conexion, clienteId }).catch(err => [err.message]);
   if (fallas.length) console.warn(`[tiendanube] Webhooks con problemas (cliente ${clienteId}):`, fallas.join(' | '));
   return { nombre, fallas };
@@ -289,15 +301,28 @@ async function procesarAviso(aviso) {
   const storeId = String(aviso.store_id ?? '');
   const evento = String(aviso.event || '');
   if (!storeId || !evento) return;
-  // Compliance: no guardamos datos de compradores aparte de los pedidos.
-  if (evento === 'customers/data_request' || evento === 'customers/redact') {
-    console.log(`[tiendanube] Compliance ${evento} de la tienda ${storeId}.`);
+  // Privacidad (LGPD). Lo único personal que guardamos de Tiendanube es el comprador
+  // (nombre, teléfono, email) de cada pedido. data_request: el pedido de datos lo
+  // atiende Ryu por mail (ver /privacidad); acá solo queda registrado.
+  if (evento === 'customers/data_request') {
+    console.log(`[tiendanube] Pedido de datos de un comprador (tienda ${storeId}, cliente ${aviso.customer?.id ?? '?'}).`);
     return;
   }
   const conexiones = await tiendas.porPlataforma(PLATAFORMA, storeId);
+  if (evento === 'customers/redact' || evento === 'store/redact') {
+    const redactCliente = evento === 'customers/redact';
+    const pedidoIds = redactCliente ? (aviso.orders_to_redact || []) : null;
+    const email = redactCliente ? (aviso.customer?.email || null) : null;
+    for (const { clienteId } of conexiones) {
+      const n = await tiendas.anonimizarPedidos(clienteId, PLATAFORMA, { pedidoIds, email });
+      if (!redactCliente) await tiendas.borrar(clienteId, PLATAFORMA);
+      console.log(`[tiendanube] ${evento} de la tienda ${storeId} (cliente ${clienteId}): ${n} pedidos anonimizados.`);
+    }
+    return;
+  }
   for (const conexion of conexiones) {
     const { clienteId } = conexion;
-    if (evento === 'app/uninstalled' || evento === 'store/redact') {
+    if (evento === 'app/uninstalled') {
       await tiendas.marcar(clienteId, PLATAFORMA, 'estado', { estado: 'desinstalada', ultimoError: 'La app se desinstaló desde Tiendanube.' });
       continue;
     }
@@ -357,6 +382,9 @@ module.exports = {
   disponible,
   urlAutorizacion,
   conectar,
+  canjearCodigo,
+  datosTienda,
+  guardarConexion,
   desconectar,
   registrarWebhooks,
   sincronizarCatalogo,

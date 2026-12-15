@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const { ejecutar, sql } = require('./db');
+const permisos = require('./permisoService');
 
 const PAGE_SIZE = 20;
 const COSTO_BCRYPT = 12;
@@ -11,8 +12,9 @@ const HASH_FALSO = bcrypt.hashSync('contraseña-que-no-existe', COSTO_BCRYPT);
 // passwordCambiadaEn viaja en la sesión como texto: si cambia, requireAuth corta la sesión.
 const marcaPassword = fecha => (fecha ? new Date(fecha).toISOString() : null);
 
-async function autenticar(email, password) {
-  const result = await ejecutar('dbo.usp_Portal_UsuarioAutenticar', { email: [sql.NVarChar(200), email] });
+// login: el nombre de usuario o el email (los usuarios viejos no tienen usuario).
+async function autenticar(login, password) {
+  const result = await ejecutar('dbo.usp_Portal_UsuarioAutenticar', { email: [sql.NVarChar(200), login] });
   const usuario = result.recordset[0];
 
   const ok = await bcrypt.compare(password, usuario?.passwordHash || HASH_FALSO);
@@ -30,6 +32,8 @@ async function autenticar(email, password) {
     id: usuario.id,
     clienteId: usuario.clienteId,
     email: usuario.email,
+    usuario: usuario.usuario ?? null,
+    nombre: usuario.nombre ?? null,
     rol: usuario.rol,
     razonSocial: usuario.razonSocial,
     passwordCambiadaEn: marcaPassword(usuario.passwordCambiadaEn),
@@ -44,13 +48,33 @@ async function estadoSesion(usuarioId) {
   return {
     id: u.id,
     email: u.email,
+    usuario: u.usuario ?? null,
+    nombre: u.nombre ?? null,
     rol: u.rol,
     clienteId: u.clienteId,
     razonSocial: u.razonSocial,
     activo: Boolean(u.activo) && Boolean(u.clienteActivo),
     passwordCambiadaEn: marcaPassword(u.passwordCambiadaEn),
+    // Perfil del usuario en su Cliente (null = acceso total; el admin, siempre total).
+    perfilId: u.rol === 'admin' ? null : u.perfilId ?? null,
+    perfilNombre: u.rol === 'admin' ? null : u.perfilNombre ?? null,
+    permisos: u.rol === 'admin' ? null : permisos.desdeJson(u.perfilId ?? null, u.permisos),
   };
 }
+
+// Lo que va en req.session.usuario (login, invitación y requireAuth).
+const datosDeSesion = estado => ({
+  id: estado.id,
+  clienteId: estado.clienteId,
+  email: estado.email,
+  usuario: estado.usuario ?? null,
+  nombre: estado.nombre ?? null,
+  rol: estado.rol,
+  razonSocial: estado.razonSocial,
+  perfilId: estado.perfilId,
+  perfilNombre: estado.perfilNombre,
+  permisos: estado.permisos,
+});
 
 async function listarUsuarios(page = 1) {
   const result = await ejecutar('dbo.usp_Portal_UsuariosListar', {
@@ -95,8 +119,16 @@ async function actualizarUsuario(id, { email, rol, clienteId, password }) {
   return marcaPassword(result.recordset[0]?.passwordCambiadaEn);
 }
 
+// Nombre de usuario: 3 a 40 minúsculas, números, punto, guion o guion bajo (empieza con letra o número).
+const USUARIO_RE = /^[a-z0-9][a-z0-9._-]{2,39}$/;
+const normalizarUsuario = v => String(v ?? '').trim().toLowerCase();
+
+async function cambiarNombre(id, nombre) {
+  await ejecutar('dbo.usp_Portal_UsuarioNombreSet', { usuarioId: [sql.Int, id], nombre: [sql.NVarChar(100), nombre || null] });
+}
+
 async function borrarUsuario(id) {
   await ejecutar('dbo.usp_Portal_UsuarioBorrar', { id: [sql.Int, id] });
 }
 
-module.exports = { autenticar, estadoSesion, listarUsuarios, obtenerUsuario, crearUsuario, actualizarUsuario, borrarUsuario, PASSWORD_MIN, COSTO_BCRYPT, marcaPassword };
+module.exports = { autenticar, estadoSesion, datosDeSesion, listarUsuarios, obtenerUsuario, crearUsuario, actualizarUsuario, borrarUsuario, cambiarNombre, PASSWORD_MIN, COSTO_BCRYPT, marcaPassword, USUARIO_RE, normalizarUsuario };

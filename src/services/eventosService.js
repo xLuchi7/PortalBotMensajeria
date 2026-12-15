@@ -13,8 +13,11 @@
 
 const cache = require('./cacheCorto');
 
+const permisos = require('./permisoService');
+
 // plantilla / formulario: Meta aprobó o rechazó algo (lo reenvía el bot); campania: avance de un envío masivo.
-const TIPOS = new Set(['mensaje', 'chat', 'revision', 'escalamiento', 'pedido', 'plantilla', 'formulario', 'campania', 'tienda', 'pregunta', 'anuncios']);
+// permisos: cambiaron perfiles o usuarios del Cliente (las pestañas vuelven a pedir la sesión).
+const TIPOS = new Set(['mensaje', 'chat', 'revision', 'escalamiento', 'pedido', 'plantilla', 'formulario', 'campania', 'tienda', 'pregunta', 'anuncios', 'permisos', 'saldo', 'factura']);
 const PING_MS = 25 * 1000; // los proxies cortan conexiones que no mandan nada
 const MAX_POR_CLIENTE = 100;
 const MAX_POR_SESION = 15; // que un solo usuario no ocupe los lugares de sus compañeros
@@ -48,7 +51,9 @@ function suscribir(clienteId, req, res) {
     if (!conjunto.size) suscriptores.delete(clienteId);
     return res.status(429).json({ ok: false, mensaje: 'Demasiadas Pestañas Abiertas' });
   }
-  duenios.set(res, { usuarioId: req.session?.usuario?.id, sid });
+  // Quien no ve chats no recibe los números (userId) de los eventos.
+  const p = req.session?.usuario?.rol === 'admin' ? null : req.session?.usuario?.permisos ?? null;
+  duenios.set(res, { usuarioId: req.session?.usuario?.id, sid, sinChats: !permisos.puede(p, ['chats', 'reclamos']) });
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -76,7 +81,9 @@ function emitir(clienteId, tipo, datos = {}) {
   const conjunto = suscriptores.get(Number(clienteId));
   if (!conjunto || !TIPOS.has(tipo)) return;
   const linea = `data: ${JSON.stringify({ ...datos, tipo })}\n\n`;
-  for (const res of conjunto) res.write(linea);
+  const { userId, ...sinNumero } = datos;
+  const lineaSinNumero = userId === undefined ? linea : `data: ${JSON.stringify({ ...sinNumero, tipo })}\n\n`;
+  for (const res of conjunto) res.write(duenios.get(res)?.sinChats ? lineaSinNumero : linea);
 }
 
 module.exports = { TIPOS, suscribir, emitir, cerrarUsuario, cerrarCliente };

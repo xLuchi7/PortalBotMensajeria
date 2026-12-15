@@ -1,4 +1,4 @@
-const { ejecutar, sql } = require('./db');
+const { ejecutarBot, sql } = require('./db');
 const { numero: formatearNumero } = require('../viewHelpers');
 
 const PAGE_SIZE = 25;
@@ -60,7 +60,7 @@ function filtrosDe({ q, estado, bot }) {
 
 async function listarChats(clienteId, { page = 1, pageSize = PAGE_SIZE, q, estado, bot } = {}) {
   const f = filtrosDe({ q, estado, bot });
-  const resultado = await ejecutar('dbo.usp_Portal_ChatsListar', {
+  const resultado = await ejecutarBot('dbo.usp_Portal_ChatsListar', {
     clienteId: [sql.Int, clienteId],
     q: [sql.NVarChar(60), f.q],
     qDigitos: [sql.NVarChar(60), f.qDigitos],
@@ -105,7 +105,7 @@ async function listarChats(clienteId, { page = 1, pageSize = PAGE_SIZE, q, estad
 // Conversación completa de un número (los últimos MAX_MENSAJES_CHAT), más el estado
 // del interruptor. null si ese número nunca le escribió a este Cliente.
 async function obtenerChat(clienteId, userId) {
-  const r = await ejecutar('dbo.usp_Portal_ChatObtener', {
+  const r = await ejecutarBot('dbo.usp_Portal_ChatObtener', {
     clienteId: [sql.Int, clienteId],
     userId: [sql.NVarChar(100), userId],
     max: [sql.Int, MAX_MENSAJES_CHAT],
@@ -136,7 +136,7 @@ async function obtenerChat(clienteId, userId) {
 // "quiero hablar con una persona" ya atendido y se vuelva a pausar solo.
 // Devuelve false si ese número no tiene mensajes con este Cliente.
 async function setBotChat(clienteId, userId, activo, actualizadoPor) {
-  const r = await ejecutar('dbo.usp_Portal_ChatBotSet', {
+  const r = await ejecutarBot('dbo.usp_Portal_ChatBotSet', {
     clienteId: [sql.Int, clienteId],
     userId: [sql.NVarChar(100), userId],
     activo: [sql.Bit, activo],
@@ -149,7 +149,7 @@ async function setBotChat(clienteId, userId, activo, actualizadoPor) {
 // con este Cliente o estado inválido.
 async function setEstadoManual(clienteId, userId, estado, por) {
   if (estado != null && !ESTADOS_MANUALES.includes(estado)) return false;
-  const r = await ejecutar('dbo.usp_Portal_ChatEstadoManual', {
+  const r = await ejecutarBot('dbo.usp_Portal_ChatEstadoManual', {
     clienteId: [sql.Int, clienteId],
     userId: [sql.NVarChar(100), userId],
     estado: [sql.NVarChar(20), estado ?? null],
@@ -162,7 +162,7 @@ async function setEstadoManual(clienteId, userId, estado, por) {
 // Si el chat todavía no tiene fila en Chats (chats de antes de que existiera la
 // tabla), se crea con el bot activo, que es como ya venía funcionando.
 async function setNombreChat(clienteId, userId, nombre) {
-  const result = await ejecutar('dbo.usp_Portal_ChatNombreSet', {
+  const result = await ejecutarBot('dbo.usp_Portal_ChatNombreSet', {
     clienteId: [sql.Int, clienteId],
     userId: [sql.NVarChar(100), userId],
     nombre: [sql.NVarChar(100), nombre ? String(nombre).trim().slice(0, 100) : null],
@@ -174,10 +174,10 @@ async function setNombreChat(clienteId, userId, nombre) {
 // último mensaje (sube con cada mensaje nuevo, de cualquier chat) más cuántos
 // chats tienen el bot pausado. Si cambia, la página se vuelve a pedir.
 async function huellaBandeja(clienteId) {
-  const result = await ejecutar('dbo.usp_Portal_ChatsHuella', { clienteId: [sql.Int, clienteId] });
+  const result = await ejecutarBot('dbo.usp_Portal_ChatsHuella', { clienteId: [sql.Int, clienteId] });
   const r = result.recordset[0] || {};
   // activos (chats con mensajes en las últimas 3 h) cambia cuando un chat pasa a Solo Consulta por tiempo.
-  return `${r.ultimoId || 0}-${r.pausados || 0}-${r.revision || 0}-${r.activos ?? ''}`;
+  return `${r.ultimoId || 0}-${r.pausados || 0}-${r.revision || 0}-${r.activos ?? ''}-${r.ultimoEvento || 0}`;
 }
 
 // "Humano Solicitado" (Reclamos > Humano Solicitado): Pendiente mientras
@@ -188,7 +188,7 @@ const ESTADOS_HUMANO = ['pendiente', 'atendido'];
 // Devuelve true si cambió (false = no tenía un pedido de persona o ya estaba así).
 async function setEstadoHumano(clienteId, userId, estado, por) {
   if (!ESTADOS_HUMANO.includes(estado)) return false;
-  const r = await ejecutar('dbo.usp_Portal_HumanoSolicitadoEstado', {
+  const r = await ejecutarBot('dbo.usp_Portal_HumanoSolicitadoEstado', {
     clienteId: [sql.Int, clienteId],
     userId: [sql.NVarChar(100), userId],
     estado: [sql.NVarChar(20), estado],
@@ -211,7 +211,7 @@ const ESTADOS_HUMANO_INFO = {
 // para que el frontend use la misma lista y la misma conversación.
 async function listarHumanoSolicitado(clienteId, { page = 1, pageSize = PAGE_SIZE, estado, q } = {}) {
   const f = filtrosDe({ q });
-  const r = await ejecutar('dbo.usp_Portal_HumanoSolicitadoListar', {
+  const r = await ejecutarBot('dbo.usp_Portal_HumanoSolicitadoListar', {
     clienteId: [sql.Int, clienteId],
     estado: [sql.NVarChar(20), ESTADOS_HUMANO.includes(estado) ? estado : null],
     q: [sql.NVarChar(60), f.q],
@@ -247,7 +247,7 @@ const ESTADOS_RECLAMO_INFO = {
 
 async function listarReclamosBandeja(clienteId, { page = 1, pageSize = PAGE_SIZE, estado, q } = {}) {
   const f = filtrosDe({ q });
-  const r = await ejecutar('dbo.usp_Portal_ReclamosBandeja', {
+  const r = await ejecutarBot('dbo.usp_Portal_ReclamosBandeja', {
     clienteId: [sql.Int, clienteId],
     estado: [sql.NVarChar(20), ESTADOS_RECLAMO_INFO[estado] ? estado : null],
     q: [sql.NVarChar(60), f.q],
@@ -281,7 +281,7 @@ async function listarReclamosBandeja(clienteId, { page = 1, pageSize = PAGE_SIZE
 // todo arranca leído (usp_Portal_ChatsNoLeidos guarda ese punto de partida).
 async function noLeidos(clienteId, usuarioId, userIds) {
   if (!usuarioId || !userIds.length) return new Map();
-  const r = await ejecutar('dbo.usp_Portal_ChatsNoLeidos', {
+  const r = await ejecutarBot('dbo.usp_Portal_ChatsNoLeidos', {
     clienteId: [sql.Int, clienteId],
     usuarioId: [sql.Int, usuarioId],
     userIds: [sql.NVarChar(sql.MAX), JSON.stringify(userIds)],
@@ -292,7 +292,7 @@ async function noLeidos(clienteId, usuarioId, userIds) {
 // Abrir (o tener abierto) un chat lo marca leído hasta su último mensaje.
 async function marcarVisto(clienteId, usuarioId, userId) {
   if (!usuarioId) return;
-  await ejecutar('dbo.usp_Portal_ChatVistoMarcar', {
+  await ejecutarBot('dbo.usp_Portal_ChatVistoMarcar', {
     clienteId: [sql.Int, clienteId],
     usuarioId: [sql.Int, usuarioId],
     userId: [sql.NVarChar(100), userId],
@@ -313,11 +313,43 @@ function tipoAdjunto(mime) {
 }
 
 async function obtenerAdjunto(clienteId, id) {
-  const r = await ejecutar('dbo.usp_Portal_MensajeAdjuntoObtener', {
+  const r = await ejecutarBot('dbo.usp_Portal_MensajeAdjuntoObtener', {
     clienteId: [sql.Int, clienteId],
     id: [sql.BigInt, id],
   });
   return r.recordset[0] || null;
 }
 
-module.exports = { MAX_ADJUNTO, tipoAdjunto, obtenerAdjunto, ESTADOS, ESTADOS_MANUALES, noLeidos, marcarVisto, listarChats, obtenerChat,setBotChat, setEstadoManual, setNombreChat, atenderRevision, setEstadoHumano, listarHumanoSolicitado, listarReclamosBandeja, huellaBandeja };
+// Los chats viven en la base del bot: las pantallas de RyuHub (pedidos, links, envíos,
+// facturas…) traen el nombre vacío y lo completan acá por número.
+async function nombresChat(clienteId, userIds) {
+  const ids = [...new Set((userIds || []).filter(Boolean).map(String))];
+  const mapa = new Map();
+  if (!ids.length) return mapa;
+  const r = await ejecutarBot('dbo.usp_Portal_ChatsNombres', {
+    clienteId: [sql.Int, clienteId], userIds: [sql.NVarChar(sql.MAX), JSON.stringify(ids)],
+  });
+  for (const f of r.recordset) mapa.set(f.userId, f.nombreChat);
+  return mapa;
+}
+
+// Completa `campo` (si está vacío) en cada fila con el nombre del chat de `fila.userId`.
+async function conNombres(clienteId, filas, campo = 'contactoNombre', campoUser = 'userId') {
+  if (!filas?.length) return filas;
+  const mapa = await nombresChat(clienteId, filas.map(f => f[campoUser]));
+  for (const f of filas) if (f[campoUser] && !f[campo]) f[campo] = mapa.get(String(f[campoUser])) || null;
+  return filas;
+}
+
+// JSON de números cuyo chat se llama como lo buscado (para los filtros por nombre de RyuHub).
+async function idsPorNombre(clienteId, texto) {
+  texto = String(texto || '').trim();
+  if (!texto) return null;
+  const patron = `%${texto.replace(/[[%_]/g, c => `[${c}]`)}%`;
+  const r = await ejecutarBot('dbo.usp_Portal_ChatsBuscarNombre', {
+    clienteId: [sql.Int, clienteId], q: [sql.NVarChar(120), patron],
+  });
+  return JSON.stringify(r.recordset.map(f => f.userId));
+}
+
+module.exports = { nombresChat, conNombres, idsPorNombre, MAX_ADJUNTO, tipoAdjunto, obtenerAdjunto, ESTADOS, ESTADOS_MANUALES, noLeidos, marcarVisto, listarChats, obtenerChat,setBotChat, setEstadoManual, setNombreChat, atenderRevision, setEstadoHumano, listarHumanoSolicitado, listarReclamosBandeja, huellaBandeja };

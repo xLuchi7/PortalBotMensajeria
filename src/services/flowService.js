@@ -1,4 +1,4 @@
-const { ejecutar, sql } = require('./db');
+const { ejecutarBot, sql } = require('./db');
 const meta = require('./metaService');
 const whatsapp = require('./whatsappService');
 const bot = require('./botService');
@@ -155,7 +155,7 @@ async function conexion(clienteId) {
 }
 
 async function propios(clienteId) {
-  const r = await ejecutar('dbo.usp_Portal_FlowsListar', { clienteId: [sql.Int, clienteId] });
+  const r = await ejecutarBot('dbo.usp_Portal_FlowsListar', { clienteId: [sql.Int, clienteId] });
   return new Map(r.recordset.map(f => [f.flowId, f]));
 }
 
@@ -189,7 +189,7 @@ async function delCliente(clienteId, flowId) {
 }
 
 async function guardarDefinicion(clienteId, flowId, d, usuario) {
-  await ejecutar('dbo.usp_Portal_FlowGuardar', {
+  await ejecutarBot('dbo.usp_Portal_FlowGuardar', {
     clienteId: [sql.Int, clienteId],
     flowId: [sql.NVarChar(50), String(flowId)],
     nombre: [sql.NVarChar(200), d.nombre],
@@ -244,7 +244,7 @@ async function quitar(clienteId, flowId) {
   const { wabaId, flow } = await delCliente(clienteId, flowId);
   if (flow.estado === 'DRAFT') {
     await meta.borrarFlow(wabaId, flow.id);
-    await ejecutar('dbo.usp_Portal_FlowBorrar', { clienteId: [sql.Int, clienteId], flowId: [sql.NVarChar(50), flow.id] });
+    await ejecutarBot('dbo.usp_Portal_FlowBorrar', { clienteId: [sql.Int, clienteId], flowId: [sql.NVarChar(50), flow.id] });
     return 'borrado';
   }
   if (flow.estado === 'DEPRECATED') return 'dado_de_baja';
@@ -260,7 +260,7 @@ async function vistaPrevia(clienteId, flowId) {
 }
 
 async function respuestas(clienteId, { flowId = null, desde = 0, cantidad = 50 } = {}) {
-  const r = await ejecutar('dbo.usp_Portal_FlowRespuestasListar', {
+  const r = await ejecutarBot('dbo.usp_Portal_FlowRespuestasListar', {
     clienteId: [sql.Int, clienteId],
     flowId: [sql.NVarChar(50), flowId ? String(flowId) : null],
     desde: [sql.Int, desde],
@@ -282,7 +282,7 @@ async function respuestas(clienteId, { flowId = null, desde = 0, cantidad = 50 }
 async function enviar(clienteId, { userId, flowId, enviadoPor }) {
   const { flow } = await delCliente(clienteId, flowId);
   if (flow.estado !== 'PUBLISHED') throw new ErrorFlow('Publicá El Formulario Antes De Mandarlo');
-  const r = await ejecutar('dbo.usp_Portal_FlowObtener', { clienteId: [sql.Int, clienteId], flowId: [sql.NVarChar(50), flow.id] });
+  const r = await ejecutarBot('dbo.usp_Portal_FlowObtener', { clienteId: [sql.Int, clienteId], flowId: [sql.NVarChar(50), flow.id] });
   const d = parsear(r.recordset[0]?.definicion);
   if (!d) throw new ErrorFlow('Este Formulario Se Armó Fuera De Ryu Hub: No Se Puede Mandar Desde Acá');
   return bot.enviarFormulario({ clienteId, userId, flowId: flow.id, nombre: d.nombre, mensaje: d.mensaje, boton: d.botonAbrir, enviadoPor });

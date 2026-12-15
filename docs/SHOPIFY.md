@@ -29,6 +29,21 @@ Shopify no deja que un sistema externo entre a una tienda con una clave suelta: 
 
 Se pueden combinar: un Cliente con app propia la sigue usando aunque después se cargue una general. Cada conexión recuerda con qué app se creó.
 
+## App pública (Partner): una sola app para todos
+
+Con `SHOPIFY_CLIENT_ID` + `SHOPIFY_CLIENT_SECRET` en Railway la app pública queda como app general (`shopifyAppService.asegurarAppGeneral`): los Clientes nuevos conectan sin asistente ni IP fija. Los que ya tienen app personalizada la siguen usando hasta que se reconecten con la pública (Desconectar → Conectar).
+
+- **Desde el portal**: Integraciones → escribe su tienda → Conectar con Shopify → acepta.
+- **Desde Shopify** (link de instalación o App Store): `/shopify` pide el acceso enseguida (lo exige la revisión), la tienda queda pendiente en la sesión y el portal muestra "Terminá de conectar Shopify" en Integraciones (FUNCIONES › Tiendanube y Mercado Libre › Instalación desde la tienda de apps).
+
+Alta (una vez):
+1. Dev Dashboard (con la cuenta Partner) → Crear app `Ryu Hub`. App URL `{APP_URL}/shopify`, redirect `{APP_URL}/shopify/callback`, sin "incrustar en el admin" ni "flujo heredado".
+2. Distribución → **Pública** (no se puede cambiar después). Listada o sin listar: las dos pasan por App Review.
+3. API access → **Protected customer data**: pedir acceso a datos de clientes + campos nombre, email, teléfono (pedidos y carritos abandonados para avisar por WhatsApp).
+4. Webhooks de privacidad: completar `shopify.app.toml` (Client ID + dominio) y correr `npx @shopify/cli@latest app deploy` desde la raíz.
+5. Railway: `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET` (+ `APP_URL`). Redeploy.
+6. Probar con una development store (abajo) y mandar a revisión con: política de privacidad (`{APP_URL}/privacidad`), video del flujo, usuario de prueba del portal.
+
 ## Probar antes de usar con un Cliente
 
 1. Crear una **development store** gratis desde el Dev Dashboard, con 2 o 3 productos con variantes y stock.

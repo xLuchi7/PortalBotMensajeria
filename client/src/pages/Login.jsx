@@ -5,6 +5,7 @@ import Form from '../components/Form.jsx';
 import Guardian from '../components/Guardian.jsx';
 import { CargaRyu } from '../components/ui.jsx';
 import { inicioDe, useAuth } from '../lib/auth.jsx';
+import { linkContacto } from '../lib/contacto.js';
 
 // Fondo: laca negra con el dibujo de olas japonesas (seigaiha) casi apagado (CSS)
 // y, en este canvas, brasas que flotan de abajo hacia arriba (las que salen por arriba
@@ -41,7 +42,7 @@ function seigaiha(color) {
   return c;
 }
 
-function Fondo({ anclaRef, pulsoRef }) {
+export function Fondo({ anclaRef, pulsoRef }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -331,7 +332,7 @@ export default function Login() {
     setError(null);
     pulso(1);
     try {
-      await login(datos.get('email'), datos.get('password'));
+      await login(datos.get('usuario'), datos.get('password'));
     } catch (err) {
       setError(err.message);
       setEnviando(false);
@@ -344,11 +345,11 @@ export default function Login() {
     <div className="login-shell">
       <Fondo anclaRef={tarjetaRef} pulsoRef={pulsoRef} />
 
-      <header className="login-marca" aria-label="Ryu Hub">
+      <Link to="/" className="login-marca" aria-label="Ryu Hub, ir al inicio">
         <img src="/brand/ryu-dragon-medio.svg" alt="" width="40" height="40" />
         <span className="login-palabra" aria-hidden="true"><b>Ryu</b><i>Hub</i></span>
         <span className="login-kanji" lang="ja" aria-hidden="true">竜</span>
-      </header>
+      </Link>
 
       <div className="login-estado">
         <span className="login-latido" aria-hidden="true" />
@@ -387,10 +388,11 @@ export default function Login() {
 
         <Form onSubmit={enviar} onInput={alEscribir} onFocus={() => pulso(0.55)}>
           <label>
-            Email
+            Usuario
             <div className="input-icon-wrap">
-              <span className="input-icon"><Icon name="mail" /></span>
-              <input type="email" name="email" required autoFocus={enfocar} autoComplete="username" placeholder="vos@tunegocio.com" />
+              <span className="input-icon"><Icon name="user" /></span>
+              <input type="text" name="usuario" required autoFocus={enfocar} autoComplete="username" autoCapitalize="none" spellCheck={false}
+                     placeholder="tu usuario (o tu email)" maxLength={200} />
             </div>
           </label>
           <label>
@@ -414,6 +416,11 @@ export default function Login() {
         </Form>
 
         <p className="login-ayuda"><Link to="/recuperar">¿Te olvidaste la contraseña?</Link></p>
+        {linkContacto && (
+          <p className="login-ayuda login-contacto">
+            ¿Todavía no tenés cuenta? <a href={linkContacto} target="_blank" rel="noopener noreferrer">Escribinos y elegí tu plan</a>
+          </p>
+        )}
       </main>
 
       <footer className="login-pie">© {new Date().getFullYear()} Ryu Hub</footer>

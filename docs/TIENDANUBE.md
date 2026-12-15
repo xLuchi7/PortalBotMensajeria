@@ -1,0 +1,21 @@
+# App pública de Tiendanube
+
+Una sola app de Ryu Hub en el Partners Portal sirve para todos los Clientes. Código: `src/services/tiendanubeService.js`, `src/services/instalacionService.js`, `src/routes/tiendas.js`, `client/src/components/TiendasConexion.jsx`. Detalle técnico: `docs/FUNCIONES.md` › Tiendanube y Mercado Libre.
+
+## Dos formas de conectar
+1. **Desde el portal**: Integraciones → tarjeta Tiendanube → Conectar → acepta en Tiendanube → vuelve conectado (el `state` ata el Cliente).
+2. **Desde el App Store de Tiendanube**: el comerciante instala → Tiendanube vuelve a la Redirect URL sin `state` → el portal canjea el acceso, pide login si hace falta y muestra **"Terminá de conectar Tiendanube"** en Integraciones: un botón y listo.
+
+## Alta de la app (una vez)
+1. Cuenta en https://partners.tiendanube.com → Aplicaciones → Crear aplicación → tipo **App Store** (para probar alcanza "Para sus clientes"/borrador).
+2. Datos básicos: nombre `Ryu Hub`, URL del sitio, mail de soporte.
+3. **URL de redirección después de la instalación**: `{APP_URL}/tiendanube/callback`.
+4. **Permisos**: Productos (lectura), Pedidos (lectura), Clientes (lectura). Nada de escritura.
+5. **Webhooks de privacidad (LGPD)** — los tres a `{APP_URL}/tiendanube/webhooks`: `store/redact`, `customers/redact`, `customers/data_request` (los dos redact borran nombre/teléfono/email del comprador de `TiendaPedidos`; store/redact además borra la conexión). Los de productos/pedidos/desinstalación los registra el portal solo al conectar.
+6. Copiar **ID de la app** y **Client secret** → Railway: `TIENDANUBE_APP_ID`, `TIENDANUBE_CLIENT_SECRET`, `TIENDANUBE_USER_AGENT` = `Ryu Hub (mail de soporte)`. `APP_URL` tiene que estar (https).
+
+## Probar
+Tienda demo desde el Partners Portal → instalar la app desde su link (`https://www.tiendanube.com/apps/{APP_ID}/authorize`) → loguearse en el portal → "Conectar" → ver productos en Artículos y ventas en `/tiendas`. Cambiar un precio en Tiendanube: llega por webhook.
+
+## Homologación (para salir en el App Store)
+Tiendanube revisa la app antes de publicarla: instalación sin pedir la URL de la tienda (ya cumple), política de privacidad (`{APP_URL}/privacidad`, pública; mail de contacto con `VITE_CONTACTO_EMAIL`), video o guía de uso, cuenta de prueba en el portal para el revisor. Si piden que sea **app integrada** (dentro del admin con Nexo) es un trabajo aparte: hoy la app es externa (abre el portal).

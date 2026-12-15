@@ -40,7 +40,8 @@ function fechaCorta(v) {
   return Number.isNaN(d.getTime()) ? null : d.toLocaleString('es-AR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
-export default function TiendasConexion({ clienteId }) {
+// plataformas: cuáles mostrar (sin pasarlo, todas).
+export default function TiendasConexion({ clienteId, plataformas = null }) {
   const { data, error, reload } = useApi(`/clientes/${clienteId}/tiendas`);
   useEnVivo(['tienda'], reload);
   if (error && !data) {
@@ -53,7 +54,7 @@ export default function TiendasConexion({ clienteId }) {
   if (!data) return null;
   return (
     <div className="tiendas-grid">
-      {data.plataformas.map(p => <TarjetaTienda key={p.plataforma} clienteId={clienteId} p={p} onCambio={reload} />)}
+      {data.plataformas.filter(p => !plataformas || plataformas.includes(p.plataforma)).map(p => <TarjetaTienda key={p.plataforma} clienteId={clienteId} p={p} onCambio={reload} />)}
     </div>
   );
 }

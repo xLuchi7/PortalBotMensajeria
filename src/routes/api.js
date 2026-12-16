@@ -1446,7 +1446,15 @@ router.get('/clientes/:clienteId/articulos/:id', resolveClienteAccess, editableE
   ]);
   res.json({
     articulo: req.articulo,
-    tienda: { plataforma: req.articulo.origen, nombre: tiendas.NOMBRES[req.articulo.origen], stock: d?.stock ?? 0, precioComparacion: d?.precioComparacion ?? null, fotos },
+    tienda: {
+      plataforma: req.articulo.origen,
+      nombre: tiendas.NOMBRES[req.articulo.origen],
+      stock: d?.stock ?? 0,
+      precioComparacion: d?.precioComparacion ?? null,
+      // Variante de un producto con varias: el nombre es "Producto - Talle / Color".
+      variante: Boolean(d?.opciones?.length && req.articulo.nombre.endsWith(` - ${d.opciones.join(' / ')}`)),
+      fotos,
+    },
   });
 }));
 

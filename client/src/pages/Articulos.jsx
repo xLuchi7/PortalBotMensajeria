@@ -5,7 +5,7 @@ import Icon from '../components/Icon.jsx';
 import ImportarExcel from '../components/ImportarExcel.jsx';
 import DetalleArticulo, { nivelStock } from '../components/DetalleArticulo.jsx';
 import { useShopifySync } from '../components/ShopifySync.jsx';
-import { CargaFlotante, Empty, ErrorCarga, PageHead, Pagination, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CargaRyu, Empty, ErrorCarga, PageHead, Pagination, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
@@ -50,6 +50,21 @@ const AYUDA_SHOPIFY = {
   ),
 };
 
+// Catálogo que viene de Tiendanube (o Mercado Libre): se sincroniza solo y, en
+// Tiendanube, lo que se edita acá se guarda también en la tienda.
+const ayudaTienda = t => ({
+  titulo: '¿Cómo se sincroniza?',
+  contenido: (
+    <>
+      <p>Tu catálogo viene de {t.nombrePlataforma}: nombres, precios, fotos y stock se actualizan solos cuando cambian allá.</p>
+      {t.plataforma === 'tiendanube'
+        ? <p>También los podés editar desde acá (nombre, precio, stock y fotos): se guardan en tu tienda.</p>
+        : <p>Para cambiar un artículo, editalo en {t.nombrePlataforma}.</p>}
+      <p>Si algo no se ve igual, tocá <strong>Sincronizar con {t.nombrePlataforma}</strong>.</p>
+    </>
+  ),
+});
+
 export default function Articulos() {
   useTitulo('Artículos');
   const clienteId = useClienteId();
@@ -74,6 +89,19 @@ export default function Articulos() {
   useEffect(() => { setBusqueda(b => (b.trim() === q ? b : q)); }, [q]);
   const sync = useShopifySync(clienteId, { alTerminar: reload });
   const conShopify = data?.shopifyConexion;
+  const conTienda = data?.tiendaConexion;
+  const [sincTienda, setSincTienda] = useState(false);
+  const recargas = useRef([]);
+  useEffect(() => () => recargas.current.forEach(clearTimeout), []);
+  // La sincronización corre en el servidor: se pide y se vuelve a mirar un par de veces.
+  const sincronizarTienda = async () => {
+    setSincTienda(true);
+    try {
+      avisar(await api(`/clientes/${clienteId}/tiendas/${conTienda.plataforma}/sincronizar`, { method: 'POST' }));
+      recargas.current = [6000, 20000].map(ms => setTimeout(reload, ms));
+    } catch (err) { avisar(err); }
+    setSincTienda(false);
+  };
 
   // El buscador escribe en la URL (?q=) con un respiro, así no se pide en cada tecla.
   useEffect(() => {
@@ -106,7 +134,7 @@ export default function Articulos() {
 
   return (
     <>
-      <PageHead icono="package" titulo="Artículos" ayuda={data ? (conShopify ? AYUDA_SHOPIFY : AYUDA_MANUAL) : null}
+      <PageHead icono="package" titulo="Artículos" ayuda={data ? (conShopify ? AYUDA_SHOPIFY : conTienda ? ayudaTienda(conTienda) : AYUDA_MANUAL) : null}
                 sub="Tu catálogo: es lo que el bot ofrece y vende. Solo usa los artículos activos.">
         {data && (conShopify ? (
           <>
@@ -116,6 +144,17 @@ export default function Articulos() {
               <span><small>Shopify</small>{conShopify.nombreTienda || conShopify.shopDomain}</span>
             </span>
             <button type="button" className="btn btn-accent" onClick={sync.iniciar} disabled={sync.sincronizando}><Icon name="refresh" /> Sincronizar con Shopify</button>
+          </>
+        ) : conTienda ? (
+          <>
+            <span className={`art-fuente ${conTienda.estado === 'error' ? 'is-error' : ''}`}
+                  title={conTienda.estado === 'error' ? 'La última sincronización falló' : `Nombres, precios, fotos y stock se actualizan solos desde ${conTienda.nombrePlataforma}`}>
+              <Icon name={conTienda.estado === 'error' ? 'alertTriangle' : 'store'} />
+              <span><small>{conTienda.nombrePlataforma}</small>{conTienda.nombre || conTienda.url}</span>
+            </span>
+            <button type="button" className="btn btn-accent" onClick={sincronizarTienda} disabled={sincTienda}>
+              {sincTienda ? <CargaRyu chico texto="Sincronizando…" /> : <><Icon name="refresh" /> Sincronizar con {conTienda.nombrePlataforma}</>}
+            </button>
           </>
         ) : (
           <>
@@ -131,6 +170,16 @@ export default function Articulos() {
           <div>
             No pudimos sincronizar con <strong>{conShopify.nombreTienda || conShopify.shopDomain}</strong>. Probá de nuevo con «Sincronizar con Shopify».
             {conShopify.ultimoError && <div className="callout-detalle">Último error: {conShopify.ultimoError}</div>}
+          </div>
+        </div>
+      )}
+
+      {conTienda?.estado === 'error' && (
+        <div className="callout callout-danger">
+          <Icon name="alertTriangle" />
+          <div>
+            No pudimos sincronizar con <strong>{conTienda.nombre || conTienda.nombrePlataforma}</strong>. Probá de nuevo con «Sincronizar con {conTienda.nombrePlataforma}».
+            {conTienda.ultimoError && <div className="callout-detalle">Último error: {conTienda.ultimoError}</div>}
           </div>
         </div>
       )}

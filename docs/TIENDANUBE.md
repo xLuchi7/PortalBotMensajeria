@@ -10,12 +10,18 @@ Una sola app de Ryu Hub en el Partners Portal sirve para todos los Clientes. Có
 1. Cuenta en https://partners.tiendanube.com → Aplicaciones → Crear aplicación → tipo **App Store** (para probar alcanza "Para sus clientes"/borrador).
 2. Datos básicos: nombre `Ryu Hub`, URL del sitio, mail de soporte.
 3. **URL de redirección después de la instalación**: `{APP_URL}/tiendanube/callback`.
-4. **Permisos**: Productos (lectura), Pedidos (lectura), Clientes (lectura). Nada de escritura.
-5. **Webhooks de privacidad (LGPD)** — los tres a `{APP_URL}/tiendanube/webhooks`: `store/redact`, `customers/redact`, `customers/data_request` (los dos redact borran nombre/teléfono/email del comprador de `TiendaPedidos`; store/redact además borra la conexión). Los de productos/pedidos/desinstalación los registra el portal solo al conectar.
-6. Copiar **ID de la app** y **Client secret** → Railway: `TIENDANUBE_APP_ID`, `TIENDANUBE_CLIENT_SECRET`, `TIENDANUBE_USER_AGENT` = `Ryu Hub (mail de soporte)`. `APP_URL` tiene que estar (https).
+4. **Permisos**: Productos (lectura **y escritura**: el portal edita nombre, precio, stock y fotos), Pedidos (lectura), Clientes (lectura). Nada más. Los permisos quedan fijos en el token al instalar: si se cambian, la tienda tiene que desinstalar la app y volver a conectar (en Integraciones sale "Conectar Tiendanube").
+5. **Webhooks de privacidad (LGPD)** — cada uno en su ruta: `{APP_URL}/tiendanube/webhooks/store/redact`, `/customers/redact`, `/customers/data_request` (también acepta todo en `{APP_URL}/tiendanube/webhooks` con el evento en el cuerpo) (los dos redact borran nombre/teléfono/email del comprador de `TiendaPedidos`; store/redact además borra la conexión). Los de productos/pedidos/desinstalación los registra el portal solo al conectar.
+6. **Lista de IPs permitidas**: las IPs de salida fijas de Railway (Settings → Networking → Static Outbound IPs). Desde la PC no se puede llamar a la API de Tiendanube: se prueba en producción.
+7. Copiar **ID de la app** y **Client secret** → Railway: `TIENDANUBE_APP_ID`, `TIENDANUBE_CLIENT_SECRET`, `TIENDANUBE_USER_AGENT` = `Ryu Hub (mail de soporte)`. `APP_URL` tiene que estar (https).
+
+## Qué hace en el portal
+- **Artículos**: con "Sumar mis productos a Artículos" prendido, cada variante es un artículo (`tiendaOrigenId` = `productoId:varianteId`). La cabecera muestra la tienda y "Sincronizar con Tiendanube" (si no hay Shopify).
+- **Editar** (`/articulos/:id/editar`): nombre, código, precio, descripción, stock y fotos se guardan en Tiendanube y se vuelven a leer. Activar/desactivar sigue bloqueado.
+- **Ventas** en `/tiendas`.
 
 ## Probar
-Tienda demo desde el Partners Portal → instalar la app desde su link (`https://www.tiendanube.com/apps/{APP_ID}/authorize`) → loguearse en el portal → "Conectar" → ver productos en Artículos y ventas en `/tiendas`. Cambiar un precio en Tiendanube: llega por webhook.
+Tienda demo **Tienda Demo Ryu Hub** (`tiendademoryuhub.mitiendanube.com`), conectada al Cliente 1 "Ryu Hub Demo". Instalar desde `https://www.tiendanube.com/apps/{APP_ID}/authorize` → loguearse en el portal → "Conectar" → ver productos en Artículos y ventas en `/tiendas`. Cambiar un precio en Tiendanube: llega por webhook; cambiarlo en el portal: se ve en la tienda.
 
 ## Homologación (para salir en el App Store)
-Tiendanube revisa la app antes de publicarla: instalación sin pedir la URL de la tienda (ya cumple), política de privacidad (`{APP_URL}/privacidad`, pública; mail de contacto con `VITE_CONTACTO_EMAIL`), video o guía de uso, cuenta de prueba en el portal para el revisor. Si piden que sea **app integrada** (dentro del admin con Nexo) es un trabajo aparte: hoy la app es externa (abre el portal).
+Tiendanube revisa la app antes de publicarla: instalación sin pedir la URL de la tienda (ya cumple), política de privacidad (`{APP_URL}/privacidad`, pública; mail de contacto con `VITE_CONTACTO_EMAIL`), video o guía de uso, cuenta de prueba en el portal para el revisor. No hace falta una tienda real: el revisor usa su propia tienda de prueba. Su usuario va en un **Cliente aparte** ("Revisión Tiendanube") sin tienda conectada, porque cada Cliente tiene una sola conexión de Tiendanube y la del Cliente Demo se usa para el video. Si piden que sea **app integrada** (dentro del admin con Nexo) es un trabajo aparte: hoy la app es externa (abre el portal).

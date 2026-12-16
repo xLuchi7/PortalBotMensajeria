@@ -90,6 +90,8 @@ const articulos = [
     shopifyActualizado: '2026-11-25T10:00:00Z', fechaAlta: '2026-11-01T10:00:00Z',
     shopifyDatos: { producto: { title: 'Remera Básica', handle: 'remera-basica', status: 'ACTIVE', publishedAt: '2026-11-02T10:00:00Z', createdAt: '2026-11-01T10:00:00Z', totalInventory: 20, tracksInventory: true, seo: { title: 'Remera Básica', description: 'La remera de siempre' }, options: [{ name: 'Talle', values: ['S', 'M', 'L'] }], metafields: [{ namespace: 'custom', key: 'material', value: 'Algodón 100%' }] }, variante: { title: 'M', inventoryPolicy: 'DENY', availableForSale: true, taxable: true, inventoryItem: { requiresShipping: true, countryCodeOfOrigin: 'UY', measurement: { weight: { value: 0.2, unit: 'KILOGRAMS' } } }, metafields: [] }, imagenes: [] } },
   { id: 2, clienteId: 1, codigo: null, nombre: 'Gorra', descripcion: '', precio: 900, activo: true, usaStock: true, stock: 0, origen: 'manual' },
+  { id: 5, clienteId: 1, codigo: 'BUZ-L', nombre: 'Buzo Oversize - L', descripcion: 'Buzo de frisa con capucha.', precio: 18000, precioComparacion: 22000, activo: true, usaStock: true, stock: 4, origen: 'tiendanube',
+    imagenes: [foto('#c9a24a', 'Buzo'), foto('#3f6f5e', 'Espalda'), foto('#6b5a8e', 'Detalle')], opciones: ['L'], marca: 'Luma', urlTienda: 'https://tienda.test/productos/buzo/' },
   { id: 3, clienteId: 2, codigo: 'X1', nombre: 'Taza', descripcion: 'Taza blanca', precio: 500, activo: true, usaStock: true, stock: 4, origen: 'manual' },
   { id: 4, clienteId: 2, codigo: null, nombre: 'Envío', descripcion: '', precio: 300, activo: false, usaStock: false, stock: 0, origen: 'manual' },
 ];
@@ -755,6 +757,7 @@ stub('src/services/articuloService.js', {
   },
   async obtenerDetalle(id, clienteId) { const a = articulos.find(x => x.id === Number(id) && x.clienteId === clienteId); return a ? { imagenes: [], opciones: [], shopifyDatos: null, ...a } : null; },
   async obtenerArticulo(id, clienteId) { return articulos.find(a => a.id === Number(id) && a.clienteId === clienteId) || null; },
+  async tiendaOrigen(id, clienteId) { const a = articulos.find(x => x.id === Number(id) && x.clienteId === clienteId); return a?.origen === 'tiendanube' ? `77:${a.id}` : null; },
   async crearArticulo(clienteId, d) { articulos.push({ id: articulos.length + 1, clienteId, activo: true, origen: 'manual', stock: Number(d.cantidadInicial) || 0, ...d, precio: Number(d.precio) }); },
   async actualizarArticulo(id, clienteId, d) { Object.assign(articulos.find(a => a.id === Number(id)), d, { precio: Number(d.precio) }); },
   async actualizarStock(id, clienteId, c) { articulos.find(a => a.id === Number(id)).stock = Number(c); },
@@ -1117,6 +1120,39 @@ plantillasMeta['100100'] = [];
   };
   ml.desconectar = clienteId => tiendas.borrar(clienteId, 'mercadolibre');
   tn.desconectar = clienteId => tiendas.borrar(clienteId, 'tiendanube');
+  // Tiendanube conectada en el Cliente 1 con catálogo: el artículo 5 (Buzo) se edita desde el portal.
+  // Las fotos y los cambios quedan en memoria; una foto llamada "falla" la rechaza Tiendanube.
+  tconex.set('1:tiendanube', { clienteId: 1, plataforma: 'tiendanube', cuentaId: '77', nombre: 'Tienda Test', url: 'https://tienda.test',
+    moneda: 'ARS', accessTokenEnc: cifrar('at'), refreshTokenEnc: null, tokenExpira: null, estado: 'activa', catalogo: true, ultimaSync: hace(1), cursorPedidos: null, ultimoError: null, fechaAlta: hace(24) });
+  const artDe = ext => articulos.find(a => `77:${a.id}` === ext);
+  let fotoSig = 900;
+  const fotosTn = new Map(); // ext -> [{ id, src }]
+  const fotosDe = ext => { if (!fotosTn.has(ext)) fotosTn.set(ext, (artDe(ext)?.imagenes || []).map(src => ({ id: fotoSig++, src }))); return fotosTn.get(ext); };
+  const reflejar = ext => { artDe(ext).imagenes = fotosDe(ext).map(f => f.src); };
+  tn.fotos = async (c, ext) => fotosDe(ext).slice();
+  tn.agregarFoto = async (clienteId, c, ext, buffer, tipo) => {
+    await new Promise(r => setTimeout(r, 400));
+    fotosDe(ext).push({ id: fotoSig++, src: `data:${tipo};base64,${buffer.toString('base64')}` }); reflejar(ext);
+  };
+  tn.borrarFoto = async (clienteId, c, ext, fotoId) => {
+    const l = fotosDe(ext); const i = l.findIndex(f => String(f.id) === String(fotoId));
+    if (i < 0) throw new tn.ArticuloNoEncontrado('Esa foto ya no está en Tiendanube.', { status: 404 });
+    l.splice(i, 1); reflejar(ext);
+  };
+  tn.fotoPrincipal = async (clienteId, c, ext, fotoId) => {
+    const l = fotosDe(ext); const i = l.findIndex(f => String(f.id) === String(fotoId));
+    if (i < 0) throw new tn.ArticuloNoEncontrado('Esa foto ya no está en Tiendanube.', { status: 404 });
+    l.unshift(...l.splice(i, 1)); reflejar(ext);
+  };
+  tn.editarArticulo = async (clienteId, c, ext, d) => {
+    if (/falla/i.test(d.nombre)) throw new tn.ErrorTiendanube('Tiendanube respondió: name is invalid', { status: 422 });
+    const a = artDe(ext);
+    const enOferta = a.precioComparacion > a.precio;
+    Object.assign(a, { nombre: d.nombre, descripcion: d.descripcion, codigo: d.codigo || null, usaStock: d.usaStock, stock: d.usaStock ? d.stock : a.stock });
+    if (enOferta && d.precio >= a.precioComparacion) Object.assign(a, { precio: d.precio, precioComparacion: null });
+    else a.precio = d.precio;
+  };
+  tn.editarStock = async (clienteId, c, ext, cantidad) => { artDe(ext).stock = cantidad; };
   tsync.sincronizar = async (clienteId, plataforma) => { await tiendas.marcar(clienteId, plataforma, 'sync'); return {}; };
 }
 

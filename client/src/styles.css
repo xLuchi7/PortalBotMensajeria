@@ -13716,16 +13716,48 @@ a.login-marca { text-decoration: none; color: inherit; }
 .btn-actualizar.is-girando .icon { animation: btn-actualizar-giro 0.8s linear infinite; }
 @keyframes btn-actualizar-giro { to { transform: rotate(360deg); } }
 
-/* Fotos de un artículo de Tiendanube (ArticuloForm) */
-.fotos-tienda { margin-top: 1rem; }
-.fotos-tienda-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
-.fotos-tienda-head h2 { margin: 0 0 0.25rem; font-size: 1rem; }
-.fotos-tienda-head p { margin: 0; }
-.fotos-tienda-grilla { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 0.75rem; }
-.fotos-tienda-grilla li { position: relative; aspect-ratio: 1; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--bg); }
-.fotos-tienda-grilla li.is-principal { border-color: var(--accion); }
-.fotos-tienda-grilla img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.fotos-tienda-badge { position: absolute; top: 6px; left: 6px; padding: 0.1rem 0.45rem; border-radius: 6px; font-size: 0.68rem; font-weight: 600; background: color-mix(in srgb, var(--accion) 85%, transparent); color: var(--bg); }
-.fotos-tienda-acciones { position: absolute; right: 4px; bottom: 4px; display: flex; gap: 4px; }
-.fotos-tienda-acciones .icon-btn { background: color-mix(in srgb, var(--bg) 80%, transparent); }
-@media (max-width: 560px) { .fotos-tienda-head { flex-direction: column; } }
+/* Artículo: formulario (ArticuloForm) con el esqueleto abm-*, y las fotos de
+   Tiendanube en la columna del costado. La principal es la grande (2×2). */
+.abm-opcion { align-items: center; margin-bottom: 1.1rem; }
+/* Interruptor de un sí/no del formulario: la forma del de Asistente, en oro (lo activo). */
+.abm-switch {
+  position: relative; flex: none; width: 34px; height: 20px; border-radius: 999px;
+  background: color-mix(in srgb, var(--laca-luz) 12%, transparent);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+  transition: background-color 0.25s ease, box-shadow 0.25s ease;
+}
+.abm-switch i {
+  position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--laca-texto); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.25s ease;
+}
+.abm-opcion.is-on .abm-switch { background: linear-gradient(180deg, var(--oro), var(--oro-hondo)); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 0 1px color-mix(in srgb, var(--oro) 30%, transparent); }
+.abm-opcion.is-on .abm-switch i { transform: translateX(14px); background: color-mix(in oklab, var(--oro-claro) 35%, var(--papel)); }
+.art-fotos-ayuda { margin: -0.4rem 0 1rem; font-size: 0.8rem; line-height: 1.45; color: var(--laca-muted); }
+.art-fotos { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.55rem; }
+.art-foto { position: relative; aspect-ratio: 1; border-radius: 12px; overflow: hidden; border: 1px solid var(--laca-borde); background: var(--laca-hoja); }
+.art-foto.is-principal { grid-column: span 2; grid-row: span 2; border-color: color-mix(in srgb, var(--oro) 50%, transparent); }
+.art-foto img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.art-foto.is-ocupada img { opacity: 0.5; }
+.art-foto-sello {
+  position: absolute; top: 8px; left: 8px;
+  padding: 0.15rem 0.55rem; border-radius: 999px;
+  font-size: 0.68rem; font-weight: 600; color: var(--oro-claro);
+  background: color-mix(in srgb, var(--laca) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--oro) 40%, transparent);
+  backdrop-filter: blur(4px);
+}
+.art-foto-acciones { position: absolute; right: 6px; bottom: 6px; display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s ease; }
+.art-foto:hover .art-foto-acciones, .art-foto:focus-within .art-foto-acciones, .art-foto.is-ocupada .art-foto-acciones { opacity: 1; }
+@media (hover: none) { .art-foto-acciones { opacity: 1; } }
+.art-foto-acciones .icon-btn { width: 30px; height: 30px; background: color-mix(in srgb, var(--laca) 80%, transparent); backdrop-filter: blur(4px); }
+.art-foto-acciones .icon-btn .icon { width: 14px; height: 14px; }
+.art-fotos-vacio {
+  display: grid; justify-items: center; gap: 0.5rem; margin-bottom: 1rem; padding: 1.6rem 1rem;
+  border: 1px dashed var(--laca-borde-fuerte); border-radius: 12px;
+  text-align: center; font-size: 0.82rem; line-height: 1.45; color: var(--laca-muted);
+}
+.art-fotos-vacio .icon { width: 22px; height: 22px; color: var(--laca-sub); }
+.art-fotos-agregar { width: 100%; justify-content: center; }
+.art-fotos-formatos { text-align: center; }
+.abm-lado input.art-fotos-archivo { display: none; }

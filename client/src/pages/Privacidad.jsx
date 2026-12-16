@@ -152,7 +152,10 @@ export default function Privacidad() {
 
       <footer className="landing-pie">
         <Marca />
-        <span>© {new Date().getFullYear()} Ryu Hub</span>
+        <span className="landing-pie-links">
+          <Link to="/soporte">Soporte</Link>
+          <span>© {new Date().getFullYear()} Ryu Hub</span>
+        </span>
       </footer>
     </div>
   );

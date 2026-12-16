@@ -13118,6 +13118,38 @@ a.login-marca { text-decoration: none; color: inherit; }
 .legal strong { color: var(--laca-texto); font-weight: 700; }
 .legal a { color: var(--oro); text-underline-offset: 3px; }
 .legal code { padding: 0.1rem 0.35rem; border: 1px solid var(--laca-borde); border-radius: 6px; color: var(--laca-texto); font-size: 0.85em; }
+
+/* Soporte (/soporte): el mail en una tarjeta y las preguntas frecuentes plegables. */
+.soporte-contacto {
+  display: flex; gap: 1.1rem; align-items: flex-start;
+  padding: clamp(1.2rem, 3vw, 1.6rem);
+  border: 1px solid var(--laca-borde); border-radius: 18px;
+  background: var(--laca-panel);
+}
+.soporte-contacto-icono {
+  display: grid; place-items: center; flex: none;
+  width: 44px; height: 44px; border-radius: 12px;
+  background: var(--oro-velo); color: var(--oro);
+}
+.soporte-contacto-icono .icon { width: 20px; height: 20px; }
+.landing .legal .soporte-contacto h2 { margin: 0 0 0.3rem; }
+.soporte-contacto p { margin-bottom: 0.6rem; }
+.legal a.soporte-mail { font-size: 1.1rem; font-weight: 700; overflow-wrap: break-word; }
+.soporte-faq { border-top: 1px solid var(--laca-borde); }
+.soporte-faq details { border-bottom: 1px solid var(--laca-borde); }
+.soporte-faq summary {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  padding: 1.05rem 0; cursor: pointer; list-style: none;
+  color: var(--laca-texto); font-weight: 600;
+}
+.soporte-faq summary::-webkit-details-marker { display: none; }
+.soporte-faq summary .icon { flex: none; width: 18px; height: 18px; color: var(--laca-muted); transition: transform 0.18s ease; }
+.soporte-faq details[open] summary .icon { transform: rotate(180deg); color: var(--oro); }
+.soporte-faq summary:hover { color: var(--oro-claro); }
+.soporte-faq summary:focus-visible { outline: 2px solid var(--foco); outline-offset: 4px; border-radius: 4px; }
+.soporte-faq details p { margin: 0 0 1.1rem; }
+@media (max-width: 520px) { .soporte-contacto { flex-direction: column; gap: 0.8rem; } }
+@media (prefers-reduced-motion: reduce) { .soporte-faq summary .icon { transition: none; } }
 .landing-pie img { width: 30px; height: 30px; }
 
 @media (max-width: 900px) {

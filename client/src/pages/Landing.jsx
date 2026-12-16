@@ -126,6 +126,7 @@ export default function Landing() {
       <footer className="landing-pie">
         <Marca />
         <span className="landing-pie-links">
+          <Link to="/soporte">Soporte</Link>
           <Link to="/privacidad">Política de privacidad</Link>
           <span>© {new Date().getFullYear()} Ryu Hub</span>
         </span>

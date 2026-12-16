@@ -7,6 +7,7 @@ import Login from './pages/Login.jsx';
 // Meta revisa la app: "/" tiene que seguir llevando al login. Para volverla: ruta "/"
 // con <Raiz /> (logueado → <Inicio />, si no → <Landing />) y sacar el index del Layout.
 import Privacidad from './pages/Privacidad.jsx';
+import Soporte from './pages/Soporte.jsx';
 import Activar from './pages/Activar.jsx';
 import Recuperar from './pages/Recuperar.jsx';
 import Clientes from './pages/Clientes.jsx';
@@ -138,6 +139,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/privacidad" element={<Privacidad />} />
+      <Route path="/soporte" element={<Soporte />} />
       {/* Públicas: activar la cuenta (invitación), recuperar la contraseña y el
           link de seguimiento que recibe el comprador. */}
       <Route path="/activar/:token" element={<Activar />} />

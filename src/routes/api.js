@@ -1374,21 +1374,37 @@ router.get('/clientes/:clienteId/articulos/:id/detalle', resolveClienteAccess, h
 
 // Con Shopify conectado, los Artículos que vienen de Shopify se editan allá:
 // si se tocaran acá, el próximo aviso de Shopify pisaría el cambio igual.
-const bloquearSiEsDeShopify = h(async (req, res, next) => {
-  const [articulo, conexion] = await Promise.all([
-    articulos.obtenerArticulo(parseInt(req.params.id, 10) || 0, req.clienteId),
-    shopify.obtenerConexionActiva(req.clienteId),
-  ]);
-  if (!articulo) return falla(res, 404, 'Artículo No Encontrado');
-  if (articulo.origen === 'shopify' && conexion) return falla(res, 409, 'Este Artículo Se Edita En Shopify');
-  // Lo mismo con Tiendanube y Mercado Libre: la próxima sync pisaría el cambio.
-  if (tiendas.PLATAFORMAS.includes(articulo.origen)) {
-    const t = await tiendas.obtener(req.clienteId, articulo.origen);
-    if (t && t.estado !== 'desinstalada' && t.catalogo) return falla(res, 409, `Este Artículo Se Edita En ${tiendas.NOMBRES[articulo.origen]}`);
-  }
-  req.articulo = articulo;
-  next();
-});
+// Los de Tiendanube sí se editan acá (`enTienda`): el cambio va a Tiendanube y
+// vuelve; activar/desactivar no, porque la sync lo pisaría.
+function articuloEditable({ enTienda = false } = {}) {
+  return h(async (req, res, next) => {
+    const [articulo, conexion] = await Promise.all([
+      articulos.obtenerArticulo(parseInt(req.params.id, 10) || 0, req.clienteId),
+      shopify.obtenerConexionActiva(req.clienteId),
+    ]);
+    if (!articulo) return falla(res, 404, 'Artículo No Encontrado');
+    if (articulo.origen === 'shopify' && conexion) return falla(res, 409, 'Este Artículo Se Edita En Shopify');
+    // Lo mismo con Tiendanube y Mercado Libre: la próxima sync pisaría el cambio.
+    if (tiendas.PLATAFORMAS.includes(articulo.origen)) {
+      const t = await tiendas.obtener(req.clienteId, articulo.origen);
+      if (t && t.estado !== 'desinstalada' && t.catalogo) {
+        if (!enTienda || articulo.origen !== 'tiendanube') return falla(res, 409, `Este Artículo Se Edita En ${tiendas.NOMBRES[articulo.origen]}`);
+        req.enTienda = { conexion: t, externoId: await articulos.tiendaOrigen(articulo.id, req.clienteId) };
+      }
+    }
+    req.articulo = articulo;
+    next();
+  });
+}
+const bloquearSiEsDeShopify = articuloEditable();
+const editableEnTienda = articuloEditable({ enTienda: true });
+
+// Error de Tiendanube al editar → toast en criollo.
+function fallaTiendanube(res, err) {
+  if (!(err instanceof tiendanube.ErrorTiendanube)) throw err;
+  if (err.status === 403) return falla(res, 409, 'Tiendanube No Dio Permiso Para Editar: Volvé A Conectar La Tienda Desde Integraciones');
+  return falla(res, err.status === 404 ? 404 : 502, err.message);
+}
 
 // Número finito >= 0 (precio) o entero >= 0 (stock). null si viene vacío; NaN si es inválido.
 function numeroDe(v, { entero = false } = {}) {
@@ -1420,23 +1436,84 @@ router.post('/clientes/:clienteId/articulos', resolveClienteAccess, h(async (req
   ok(res, 'Artículo Creado Correctamente');
 }));
 
-router.get('/clientes/:clienteId/articulos/:id', resolveClienteAccess, bloquearSiEsDeShopify, (req, res) => {
-  res.json({ articulo: req.articulo });
-});
+router.get('/clientes/:clienteId/articulos/:id', resolveClienteAccess, editableEnTienda, h(async (req, res) => {
+  if (!req.enTienda) return res.json({ articulo: req.articulo });
+  // Para el formulario: stock y oferta actuales (vienen de la tienda).
+  const [d, fotos] = await Promise.all([
+    articulos.obtenerDetalle(req.articulo.id, req.clienteId),
+    // Si Tiendanube no responde, el formulario igual abre (sin la sección de fotos).
+    tiendanube.fotos(req.enTienda.conexion, req.enTienda.externoId).catch(() => null),
+  ]);
+  res.json({
+    articulo: req.articulo,
+    tienda: { plataforma: req.articulo.origen, nombre: tiendas.NOMBRES[req.articulo.origen], stock: d?.stock ?? 0, precioComparacion: d?.precioComparacion ?? null, fotos },
+  });
+}));
 
-router.put('/clientes/:clienteId/articulos/:id', resolveClienteAccess, bloquearSiEsDeShopify, h(async (req, res) => {
+router.put('/clientes/:clienteId/articulos/:id', resolveClienteAccess, editableEnTienda, h(async (req, res) => {
   const datos = datosArticulo(req.body ?? {});
   if (!datos.nombre || datos.precio === null) return falla(res, 400, 'Completá Nombre Y Precio');
   if (Number.isNaN(datos.precio)) return falla(res, 400, 'Revisá El Precio');
+  if (req.enTienda) {
+    const stock = datos.usaStock ? numeroDe(req.body?.stock, { entero: true }) : null;
+    if (datos.usaStock && (stock === null || Number.isNaN(stock))) return falla(res, 400, 'Revisá El Stock: Tiene Que Ser Un Número Entero');
+    try {
+      await tiendanube.editarArticulo(req.clienteId, req.enTienda.conexion, req.enTienda.externoId, { ...datos, stock });
+    } catch (err) { return fallaTiendanube(res, err); }
+    return ok(res, 'Artículo Actualizado En Tiendanube');
+  }
   await articulos.actualizarArticulo(req.articulo.id, req.clienteId, datos);
   ok(res, 'Artículo Actualizado Correctamente');
 }));
 
-router.post('/clientes/:clienteId/articulos/:id/stock', resolveClienteAccess, bloquearSiEsDeShopify, h(async (req, res) => {
+router.post('/clientes/:clienteId/articulos/:id/stock', resolveClienteAccess, editableEnTienda, h(async (req, res) => {
   const cantidad = numeroDe(req.body?.cantidad, { entero: true });
   if (cantidad === null || Number.isNaN(cantidad)) return falla(res, 400, 'Revisá La Cantidad: Tiene Que Ser Un Número Entero');
+  if (req.enTienda) {
+    try {
+      await tiendanube.editarStock(req.clienteId, req.enTienda.conexion, req.enTienda.externoId, cantidad);
+    } catch (err) { return fallaTiendanube(res, err); }
+    return ok(res, 'Stock Actualizado En Tiendanube');
+  }
   await articulos.actualizarStock(req.articulo.id, req.clienteId, cantidad);
   ok(res, 'Stock Actualizado');
+}));
+
+// Fotos de los artículos de Tiendanube (se alojan allá; ver tiendanubeService).
+const uploadFoto = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 2 } });
+const soloTiendanube = (req, res, next) => (req.enTienda ? next() : falla(res, 409, 'Las Fotos Se Cargan Solo En Artículos De Tiendanube'));
+const fotoIdValido = (req, res, next) => (/^\d{1,20}$/.test(req.params.fotoId) ? next() : falla(res, 400, 'Foto Inválida'));
+
+router.post('/clientes/:clienteId/articulos/:id/fotos', resolveClienteAccess, editableEnTienda, soloTiendanube, (req, res, next) => {
+  uploadFoto.single('foto')(req, res, (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') return falla(res, 400, 'La Foto Pesa Más De 10 MB');
+      if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') return falla(res, 400, 'Subí Una Sola Foto');
+      return next(err);
+    }
+    next();
+  });
+}, h(async (req, res) => {
+  const tipo = req.file && imagenes.tipoDe(req.file.buffer);
+  if (!tipo) return falla(res, 400, 'La Foto Tiene Que Ser PNG, JPG O WebP');
+  try {
+    await tiendanube.agregarFoto(req.clienteId, req.enTienda.conexion, req.enTienda.externoId, req.file.buffer, tipo);
+  } catch (err) { return fallaTiendanube(res, err); }
+  ok(res, 'Foto Subida A Tiendanube');
+}));
+
+router.delete('/clientes/:clienteId/articulos/:id/fotos/:fotoId', resolveClienteAccess, fotoIdValido, editableEnTienda, soloTiendanube, h(async (req, res) => {
+  try {
+    await tiendanube.borrarFoto(req.clienteId, req.enTienda.conexion, req.enTienda.externoId, req.params.fotoId);
+  } catch (err) { return fallaTiendanube(res, err); }
+  ok(res, 'Foto Borrada De Tiendanube');
+}));
+
+router.post('/clientes/:clienteId/articulos/:id/fotos/:fotoId/principal', resolveClienteAccess, fotoIdValido, editableEnTienda, soloTiendanube, h(async (req, res) => {
+  try {
+    await tiendanube.fotoPrincipal(req.clienteId, req.enTienda.conexion, req.enTienda.externoId, req.params.fotoId);
+  } catch (err) { return fallaTiendanube(res, err); }
+  ok(res, 'Foto Principal Cambiada');
 }));
 
 router.post('/clientes/:clienteId/articulos/:id/desactivar', resolveClienteAccess, bloquearSiEsDeShopify, h(async (req, res) => {

@@ -14,7 +14,8 @@ const { setFlash } = require('../services/flash');
 
 // Antes de los parsers y la sesión: la firma de Tiendanube va sobre el body crudo.
 const webhookRouter = express.Router();
-webhookRouter.post('/tiendanube/webhooks', express.raw({ type: '*/*', limit: '1mb' }), tiendanube.webhookHandler);
+// Los de privacidad (LGPD) llegan a su propia subruta: /store/redact, /customers/redact, /customers/data_request.
+webhookRouter.post(['/tiendanube/webhooks', '/tiendanube/webhooks/store/redact', '/tiendanube/webhooks/customers/redact', '/tiendanube/webhooks/customers/data_request'], express.raw({ type: '*/*', limit: '1mb' }), tiendanube.webhookHandler);
 webhookRouter.post('/mercadolibre/notificaciones', express.json({ limit: '100kb', type: () => true }), mercadoLibre.notificacionHandler);
 
 const publicRouter = express.Router();

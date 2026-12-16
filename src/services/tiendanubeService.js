@@ -372,6 +372,9 @@ function webhookHandler(req, res) {
   if (!firmaValida(cuerpo, req.get('x-linkedstore-hmac-sha256'))) return res.status(401).send('Firma inválida');
   let aviso;
   try { aviso = JSON.parse(cuerpo.toString('utf8')); } catch { return res.status(400).send('JSON inválido'); }
+  // Los de privacidad pueden venir sin "event": se deduce de la subruta.
+  const deRuta = req.path.match(/\/webhooks\/((?:store|customers)\/(?:redact|data_request))\/?$/);
+  if (deRuta && !aviso.event) aviso.event = deRuta[1];
   res.status(200).send('ok');
   setImmediate(() => encolar(aviso));
 }

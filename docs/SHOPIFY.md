@@ -42,7 +42,7 @@ Alta (una vez):
 3. API access → **Protected customer data**: pedir acceso a datos de clientes + campos nombre, email, teléfono (pedidos y carritos abandonados para avisar por WhatsApp).
 4. Webhooks de privacidad: completar `shopify.app.toml` (Client ID + dominio) y correr `npx @shopify/cli@latest app deploy` desde la raíz.
 5. Railway: `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET` (+ `APP_URL`). Redeploy.
-6. Probar con una development store (abajo) y mandar a revisión con: política de privacidad (`{APP_URL}/privacidad`), video del flujo, usuario de prueba del portal.
+6. Probar con una development store (abajo) y mandar a revisión con: política de privacidad (`{APP_URL}/privacidad`), soporte (`{APP_URL}/soporte`), video del flujo, usuario de prueba del portal.
 
 ## Probar antes de usar con un Cliente
 

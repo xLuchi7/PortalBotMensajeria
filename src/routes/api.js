@@ -1362,7 +1362,11 @@ router.get('/clientes/:clienteId/articulos', resolveClienteAccess, h(async (req,
     }),
     shopify.obtenerConexionActiva(req.clienteId),
   ]);
-  res.json({ ...resultado, shopifyConexion });
+  // Sin Shopify, la tienda (Tiendanube / Mercado Libre) que le suma productos al catálogo.
+  const tienda = shopifyConexion ? null
+    : (await tiendas.listar(req.clienteId)).find(c => c.catalogo && c.estado !== 'desinstalada');
+  const tiendaConexion = tienda ? { ...tiendas.publica(tienda), nombrePlataforma: tiendas.NOMBRES[tienda.plataforma] } : null;
+  res.json({ ...resultado, shopifyConexion, tiendaConexion });
 }));
 
 // Toda la info guardada del artículo (también los de Shopify), para el modal.

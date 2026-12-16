@@ -2576,8 +2576,14 @@ router.get('/clientes/:clienteId/tiendas/pedidos', resolveClienteAccess, h(async
     pagina: parseInt(req.query.pagina, 10) || 1,
     desde: req.query.desde, hasta: req.query.hasta,
   });
-  // ?usd=1 (detalle del reporte de Ventas): cada venta en dólares con la cotización de su día.
-  if (req.query.usd === '1') await dolares.filasEnDolares(req.clienteId, resultado.pedidos, { campos: ['total'], dia: f => dolares.diaDe(f.fecha), moneda: f => f.moneda || 'ARS' });
+  // ?usd=1 (detalle del reporte de Ventas): cada venta en dólares con la cotización de su día
+  // (y el total en su moneda, para mostrarlo abajo).
+  if (req.query.usd === '1') {
+    for (const p of resultado.pedidos || []) p.totalOriginal = p.total;
+    await dolares.filasEnDolares(req.clienteId, resultado.pedidos, { campos: ['total'], dia: f => dolares.diaDe(f.fecha), moneda: f => f.moneda || 'ARS' });
+  }
+  // Tiendanube: la URL de la tienda, para abrir cada venta en su admin.
+  if (req.query.plataforma === 'tiendanube') resultado.tiendaUrl = (await tiendas.obtener(req.clienteId, 'tiendanube'))?.url || null;
   res.json(resultado);
 }));
 

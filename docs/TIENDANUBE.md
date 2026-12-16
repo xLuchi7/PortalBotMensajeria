@@ -18,7 +18,7 @@ Una sola app de Ryu Hub en el Partners Portal sirve para todos los Clientes. Có
 ## Qué hace en el portal
 - **Artículos**: con "Sumar mis productos a Artículos" prendido, cada variante es un artículo (`tiendaOrigenId` = `productoId:varianteId`). La cabecera muestra la tienda y "Sincronizar con Tiendanube" (si no hay Shopify).
 - **Editar** (`/articulos/:id/editar`): nombre, código, precio, descripción, stock y fotos se guardan en Tiendanube y se vuelven a leer. Activar/desactivar sigue bloqueado.
-- **Ventas** en `/tiendas`.
+- **Ventas** en `/tiendas` y en el detalle de Ventas (`VentasDetalle`): pago y envío como los nombra Tiendanube, link a la venta en su admin (`tiendaUrl`) y el total en dólares con lo cobrado en pesos abajo (`totalOriginal`).
 
 ## Probar
 Tienda demo **Tienda Demo Ryu Hub** (`tiendademoryuhub.mitiendanube.com`), conectada al Cliente 1 "Ryu Hub Demo". Instalar desde `https://www.tiendanube.com/apps/{APP_ID}/authorize` → loguearse en el portal → "Conectar" → ver productos en Artículos y ventas en `/tiendas`. Cambiar un precio en Tiendanube: llega por webhook; cambiarlo en el portal: se ve en la tienda.

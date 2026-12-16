@@ -34,6 +34,34 @@ function montoTienda(valor, moneda) {
   return moneda && moneda !== 'ARS' ? `${moneda} ${n}` : `$${n}`;
 }
 const usd = n => dolares(Number(n) || 0);
+// Pago y envío de Tiendanube / Mercado Libre, como los nombra cada plataforma, con el
+// color del mapa de DESIGN.md: logrado jade, por cobrar o despachar porcelana,
+// cancelado error, el resto plata.
+const PAGO_TIENDA = {
+  paid: ['Pagado', 'success', 'check'], confirmed: ['Por cobrar', 'info', 'clock'], authorized: ['Autorizado', 'info', 'clock'],
+  pending: ['Por cobrar', 'info', 'clock'], payment_required: ['Por cobrar', 'info', 'clock'], payment_in_process: ['Cobrando', 'info', 'clock'],
+  partially_paid: ['Pago parcial', 'info', 'clock'], refunded: ['Reembolsado', 'neutral', 'rotateCcw'], voided: ['Anulado', 'danger', 'x'],
+  abandoned: ['Abandonado', 'neutral', 'x'],
+};
+const ENVIO_TIENDA = {
+  unpacked: ['Por empaquetar', 'info', 'package'], unshipped: ['Por enviar', 'info', 'package'], unfulfilled: ['Por enviar', 'info', 'package'],
+  pending: ['Por enviar', 'info', 'package'], handling: ['Preparando', 'info', 'package'], ready_to_ship: ['Listo para enviar', 'info', 'package'],
+  shipped: ['Enviado', 'success', 'truck'], fulfilled: ['Enviado', 'success', 'truck'], delivered: ['Entregado', 'success', 'check'],
+  not_delivered: ['No entregado', 'danger', 'x'], cancelled: ['Cancelado', 'neutral', 'x'],
+};
+const CANCELADA = ['Cancelada', 'danger', 'x'];
+const Estado = ([texto, tono, icono]) => <span className={`badge badge-sm badge-${tono} vr-det-estado`}><Icon name={icono} />{texto}</span>;
+// Total en dólares y, abajo, lo que se cobró en su moneda.
+function TotalTienda({ p }) {
+  const original = p.monedaOriginal && p.monedaOriginal !== 'USD' && p.totalOriginal != null
+    ? `${montoTienda(p.totalOriginal, p.monedaOriginal)}${p.monedaOriginal === 'ARS' ? ' ARS' : ''}` : null;
+  return (
+    <div className="links-items">
+      <strong>{montoTienda(p.total, p.moneda)}</strong>
+      {original && <small>{original}</small>}
+    </div>
+  );
+}
 function partesIso(iso) {
   if (!iso) return { dia: '-', hora: '' };
   const d = new Date(iso);
@@ -196,16 +224,26 @@ for (const clave of ['tiendanube', 'mercadolibre']) {
     },
     filas: d => d.pedidos,
     totalPaginas: d => Math.max(1, Math.ceil((d.total || 0) / 25)),
-    columnas: ['Venta', 'Fecha', 'Comprador', 'Productos', 'Total', 'Estado'],
-    anchos: [11, 12, 22, 29, 13, 13],
-    fila: (p) => [
-      <strong key="n">#{p.numero}</strong>,
-      <CeldaFecha key="f" {...partesIso(p.fecha)} />,
-      <div key="c" className="contacto-texto carrito-contacto"><strong>{p.comprador || '-'}</strong>{p.telefono && <small>{p.telefono}</small>}</div>,
-      <Items key="i" items={p.items} />,
-      <strong key="t">{montoTienda(p.total, p.moneda)}</strong>,
-      <span key="e">{p.estado ? B(p.estado.charAt(0).toUpperCase() + p.estado.slice(1), ESTADO_TIENDA[p.estado] || 'neutral') : '-'}</span>,
-    ],
+    columnas: ['Venta', 'Fecha', 'Comprador', 'Productos', 'Total', 'Pago', 'Envío'],
+    anchos: [9, 11, 17, 24, 12, 13, 14],
+    fila: (p, d) => {
+      const numero = `#${String(p.numero ?? '').replace(/^#/, '')}`;
+      const admin = clave === 'tiendanube' && /^https:\/\//.test(d.tiendaUrl || '') && p.pedidoId ? `${d.tiendaUrl.replace(/\/+$/, '')}/admin/orders/${p.pedidoId}` : null;
+      const cancelada = p.estado === 'cancelado' || p.estadoPago === 'cancelled';
+      const pago = cancelada ? CANCELADA : PAGO_TIENDA[p.estadoPago];
+      const envio = cancelada ? null : ENVIO_TIENDA[p.estadoEnvio];
+      return [
+        admin
+          ? <a key="n" href={admin} target="_blank" rel="noopener noreferrer" className="vr-det-link" title="Abrir la venta en Tiendanube"><strong>{numero}</strong> <Icon name="externalLink" /></a>
+          : <strong key="n">{numero}</strong>,
+        <CeldaFecha key="f" {...partesIso(p.fecha)} />,
+        <div key="c" className="contacto-texto carrito-contacto"><strong>{p.comprador || '-'}</strong>{p.telefono && <small>{p.telefono}</small>}</div>,
+        <Items key="i" items={p.items} />,
+        <TotalTienda key="t" p={p} />,
+        <span key="p">{pago ? Estado(pago) : p.estado ? B(p.estado.charAt(0).toUpperCase() + p.estado.slice(1), ESTADO_TIENDA[p.estado] || 'neutral') : '-'}</span>,
+        envio ? <span key="v">{Estado(envio)}</span> : <span key="v" className="field-hint">{cancelada ? '-' : 'Sin envío'}</span>,
+      ];
+    },
   });
 }
 

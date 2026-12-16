@@ -10991,6 +10991,9 @@ body:has(.app-shell.tema-noche) { background: var(--laca-hoja); }
 .vr-det-grilla td > * { max-width: 100%; }
 .vr-det-grilla .links-items, .vr-det-grilla .contacto-texto { min-width: 0; }
 .vr-det-grilla .badge { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* Pago y envío de Tiendanube / Mercado Libre: ícono + texto, todos del mismo alto. */
+.vr-det-grilla .vr-det-estado { width: auto; justify-content: flex-start; padding: 0.24rem 0.65rem 0.24rem 0.5rem; gap: 0.32rem; font-size: 0.72rem; line-height: 1.2; }
+.vr-det-grilla .vr-det-estado .icon { flex: none; width: 13px; height: 13px; }
 .modal .vr-det-tabla thead th {
   position: sticky;
   top: 0;

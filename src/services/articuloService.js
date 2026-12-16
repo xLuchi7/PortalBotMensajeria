@@ -71,6 +71,12 @@ async function obtenerArticulo(id, clienteId) {
   return r.recordset[0] ?? null;
 }
 
+// De qué producto:variante de la tienda viene (Tiendanube / Mercado Libre), para editarlo allá.
+async function tiendaOrigen(id, clienteId) {
+  const r = await ejecutar('dbo.usp_Portal_ArticuloTiendaOrigen', { clienteId: [sql.Int, clienteId], id: [sql.Int, id] });
+  return r.recordset[0]?.tiendaOrigenId ?? null;
+}
+
 function datosArticulo({ codigo, nombre, descripcion, precio, usaStock }) {
   return {
     codigo: [sql.NVarChar(50), codigo || null],
@@ -137,6 +143,7 @@ module.exports = {
   listarArticulos,
   obtenerDetalle,
   obtenerArticulo,
+  tiendaOrigen,
   crearArticulo,
   actualizarArticulo,
   actualizarStock,

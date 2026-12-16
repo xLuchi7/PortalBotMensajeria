@@ -264,6 +264,7 @@ function FilaArticulo({ a, clienteId, conexion, onAccion, onGuardado, onDetalle 
               {a.codigo && <span className="cell-codigo">{a.codigo}</span>}
               {a.marca && <span className="art-marca">{a.marca}</span>}
               {a.origen === 'shopify' && <span className="art-tag is-shopify"><Icon name="shoppingBag" /> Shopify</span>}
+              {a.origen === 'tiendanube' && <span className="art-tag is-shopify"><Icon name="store" /> Tiendanube</span>}
             </div>
           </div>
         </div>

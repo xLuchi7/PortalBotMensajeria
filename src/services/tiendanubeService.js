@@ -366,6 +366,121 @@ function encolar(aviso) {
   cola.set(clave, siguiente);
 }
 
+// ---- Editar desde el portal (permiso write_products) -----------------------
+// El nombre y la descripción son del producto (en todos sus idiomas va el mismo
+// cambio solo en el principal); SKU, precio y stock son de la variante. Si la
+// variante está en oferta, "precio" es el de oferta (lo que cobra), igual que al
+// sincronizar. Después se relee el producto y se guarda acá sin esperar el webhook.
+const IDIOMAS = ['es', 'es_AR', 'es_MX', 'pt', 'en'];
+const idiomaDe = v => (v && typeof v === 'object' ? IDIOMAS.find(k => typeof v[k] === 'string') || Object.keys(v)[0] || 'es' : 'es');
+const multi = v => (v && typeof v === 'object' ? v : {});
+const escaparHtml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const aHtml = s => (s ? `<p>${escaparHtml(s).replace(/\r?\n/g, '<br>')}</p>` : '');
+
+class ArticuloNoEncontrado extends ErrorTiendanube {}
+
+async function productoYVariante(conexion, externoId) {
+  const [productoId, varianteId] = String(externoId || '').split(':');
+  if (!productoId || !varianteId) throw new ArticuloNoEncontrado('No encontramos este artículo en Tiendanube. Tocá "Sincronizar ahora" y probá de nuevo.', { status: 404 });
+  const r = await api(conexion, `/products/${encodeURIComponent(productoId)}`);
+  const producto = r?.data;
+  const variante = (producto?.variants || []).find(v => String(v.id) === varianteId);
+  if (!variante) throw new ArticuloNoEncontrado('Este artículo ya no está en Tiendanube.', { status: 404 });
+  return { producto, variante, productoId, varianteId };
+}
+
+async function aplicarCambios(clienteId, conexion, { productoId, varianteId }, cambiosProducto, cambiosVariante) {
+  const base = `/products/${encodeURIComponent(productoId)}`;
+  if (Object.keys(cambiosProducto).length) await api(conexion, base, { method: 'PUT', body: cambiosProducto });
+  if (Object.keys(cambiosVariante).length) await api(conexion, `${base}/variants/${encodeURIComponent(varianteId)}`, { method: 'PUT', body: cambiosVariante });
+  const r = await api(conexion, base);
+  if (r?.data) for (const a of articulosDeProducto(r.data, conexion)) await tiendas.guardarArticulo(clienteId, PLATAFORMA, a);
+}
+
+// datos = { nombre, descripcion, codigo, precio, usaStock, stock }
+async function editarArticulo(clienteId, conexion, externoId, datos) {
+  const pv = await productoYVariante(conexion, externoId);
+  const { producto, variante } = pv;
+  const cambiosProducto = {};
+  const cambiosVariante = {};
+
+  // El nombre del artículo de una variante es "Producto - Talle / Color": se edita el del producto.
+  const variantes = producto.variants || [];
+  const valores = (variante.values || []).map(texto).filter(Boolean);
+  const sufijo = variantes.length > 1 && valores.length ? ` - ${valores.join(' / ')}` : '';
+  let nombre = String(datos.nombre || '').trim();
+  if (sufijo && nombre.endsWith(sufijo)) nombre = nombre.slice(0, -sufijo.length).trim();
+  if (nombre && nombre !== texto(producto.name).trim()) {
+    cambiosProducto.name = { ...multi(producto.name), [idiomaDe(producto.name)]: nombre };
+  }
+  const descripcion = String(datos.descripcion || '').trim();
+  if (descripcion !== sinHtml(texto(producto.description))) {
+    cambiosProducto.description = { ...multi(producto.description), [idiomaDe(producto.description)]: aHtml(descripcion) };
+  }
+
+  if ((datos.codigo || null) !== (variante.sku || null)) cambiosVariante.sku = datos.codigo || null;
+  const lista = Number(variante.price);
+  const oferta = Number(variante.promotional_price);
+  const enOferta = variante.promotional_price != null && oferta > 0 && oferta < lista;
+  if (enOferta && datos.precio >= lista) Object.assign(cambiosVariante, { price: datos.precio, promotional_price: null });
+  else if (enOferta && datos.precio !== oferta) cambiosVariante.promotional_price = datos.precio;
+  else if (!enOferta && datos.precio !== lista) cambiosVariante.price = datos.precio;
+  // stock null = infinito (sin control).
+  const stockActual = variante.stock_management === true && variante.stock != null ? Number(variante.stock) : null;
+  const stockNuevo = datos.usaStock ? datos.stock : null;
+  if (stockNuevo !== stockActual) cambiosVariante.stock = stockNuevo;
+
+  await aplicarCambios(clienteId, conexion, pv, cambiosProducto, cambiosVariante);
+}
+
+async function editarStock(clienteId, conexion, externoId, cantidad) {
+  const pv = await productoYVariante(conexion, externoId);
+  await aplicarCambios(clienteId, conexion, pv, {}, { stock: cantidad });
+}
+
+
+// Fotos: son del producto (todas las variantes comparten). Tiendanube las aloja:
+// se suben en base64 y vuelven en `images` al releer el producto.
+const FOTOS_MAX = 250; // tope de Tiendanube por producto
+
+async function fotos(conexion, externoId) {
+  const { producto } = await productoYVariante(conexion, externoId);
+  return (producto.images || [])
+    .slice()
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+    .map(i => ({ id: i.id, src: i.src }));
+}
+
+async function agregarFoto(clienteId, conexion, externoId, buffer, tipo) {
+  const pv = await productoYVariante(conexion, externoId);
+  if ((pv.producto.images || []).length >= FOTOS_MAX) throw new ErrorTiendanube('Este producto ya tiene el máximo de fotos de Tiendanube.', { status: 400 });
+  const ext = { 'image/png': 'png', 'image/webp': 'webp' }[tipo] || 'jpg';
+  await api(conexion, `/products/${encodeURIComponent(pv.productoId)}/images`, {
+    method: 'POST',
+    body: { attachment: buffer.toString('base64'), filename: `ryu-${Date.now()}.${ext}` },
+  });
+  await aplicarCambios(clienteId, conexion, pv, {}, {});
+}
+
+// La foto tiene que ser de este producto (si no, Tiendanube la buscaría en otro).
+async function fotoDelProducto(conexion, externoId, fotoId) {
+  const pv = await productoYVariante(conexion, externoId);
+  if (!(pv.producto.images || []).some(i => String(i.id) === String(fotoId))) throw new ArticuloNoEncontrado('Esa foto ya no está en Tiendanube.', { status: 404 });
+  return pv;
+}
+
+async function borrarFoto(clienteId, conexion, externoId, fotoId) {
+  const pv = await fotoDelProducto(conexion, externoId, fotoId);
+  await api(conexion, `/products/${encodeURIComponent(pv.productoId)}/images/${encodeURIComponent(fotoId)}`, { method: 'DELETE' });
+  await aplicarCambios(clienteId, conexion, pv, {}, {});
+}
+
+async function fotoPrincipal(clienteId, conexion, externoId, fotoId) {
+  const pv = await fotoDelProducto(conexion, externoId, fotoId);
+  await api(conexion, `/products/${encodeURIComponent(pv.productoId)}/images/${encodeURIComponent(fotoId)}`, { method: 'PUT', body: { position: 1 } });
+  await aplicarCambios(clienteId, conexion, pv, {}, {});
+}
+
 // POST /tiendanube/webhooks (body crudo). Responde al toque y procesa después.
 function webhookHandler(req, res) {
   const cuerpo = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
@@ -393,6 +508,13 @@ module.exports = {
   sincronizarCatalogo,
   sincronizarPedidos,
   webhookHandler,
+  editarArticulo,
+  editarStock,
+  fotos,
+  agregarFoto,
+  borrarFoto,
+  fotoPrincipal,
+  ArticuloNoEncontrado,
   firmaValida,
   procesarAviso,
   articulosDeProducto,

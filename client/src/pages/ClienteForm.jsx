@@ -37,7 +37,6 @@ export default function ClienteForm() {
   const { elegirCliente } = useAuth();
   const navigate = useNavigate();
   const avisar = useAvisar();
-  const [errorForm, setErrorForm] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [invitacion, setInvitacion] = useState(null);
   const [creado, setCreado] = useState(null);
@@ -63,7 +62,6 @@ export default function ClienteForm() {
   const enviar = async (e) => {
     const body = Object.fromEntries(new FormData(e.currentTarget));
     setEnviando(true);
-    setErrorForm(null);
     try {
       const r = await api(editando ? `/clientes/${clienteId}` : '/clientes', { method: editando ? 'PUT' : 'POST', body });
       if (editando && body.limiteUsuarios && Number(body.limiteUsuarios) !== Number(editar?.limiteUsuarios ?? 3)) {
@@ -81,7 +79,7 @@ export default function ClienteForm() {
         navigate('/admin/clientes');
       }
     } catch (err) {
-      setErrorForm(err.message);
+      avisar(err);
       setEnviando(false);
     }
   };
@@ -100,8 +98,6 @@ export default function ClienteForm() {
   return (
     <>
       {cabeza}
-
-      {errorForm && <div className="alert alert-error">{errorForm}</div>}
 
       <div className="abm-grilla">
         <Form onSubmit={enviar} className="card abm-form">

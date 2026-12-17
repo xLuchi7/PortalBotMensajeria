@@ -12289,7 +12289,6 @@ tbody tr:hover .stock-editable .icon { opacity: 0.7; }
 }
 .asistente-boton:hover { border-color: var(--accion); background: var(--activo-velo); transform: translateY(-1px); }
 .asistente-boton:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--foco-anillo); }
-.asistente-boton.is-elegido { border-color: var(--accion); background: var(--activo-velo); }
 .asistente-inicial {
   display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px;
   background: var(--activo-velo); border: 1px solid color-mix(in srgb, var(--oro) 35%, transparent); color: var(--oro-claro);
@@ -12299,20 +12298,36 @@ tbody tr:hover .stock-editable .icon { opacity: 0.7; }
 .asistente-texto { flex: 1; min-width: 0; display: grid; gap: 0.05rem; }
 .asistente-texto strong { font-size: 0.9rem; }
 .asistente-texto small { font-size: 0.72rem; color: var(--laca-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.asistente-abrir { flex: none; width: 14px; height: 14px; color: var(--laca-muted); }
-.asistente-boton:hover .asistente-abrir, .asistente-boton.is-elegido .asistente-abrir { color: var(--oro); }
-.asistentes-guia { margin-top: 0.9rem; padding: 0.9rem 1rem; border-radius: 12px; background: var(--activo-velo); border: 1px solid color-mix(in srgb, var(--oro) 30%, transparent); }
-.asistentes-guia-titulo { margin: 0 0 0.6rem; font-size: 0.9rem; color: var(--laca-texto); }
-.asistentes-guia .field-hint { margin: 0.55rem 0 0; }
-.asistentes-pasos { margin: 0; padding: 0; list-style: none; counter-reset: paso; display: grid; gap: 0.55rem; }
-.asistentes-pasos > li { position: relative; padding-left: 2rem; font-size: 0.88rem; line-height: 1.5; color: var(--laca-texto); counter-increment: paso; }
-.asistentes-pasos > li::before {
-  content: counter(paso); position: absolute; left: 0; top: 0.05rem; display: grid; place-items: center; width: 1.4rem; height: 1.4rem;
+.asistente-abrir { flex: none; width: 16px; height: 16px; color: var(--laca-muted); }
+.asistente-boton:hover .asistente-abrir { color: var(--oro); }
+.asistente-inicial.is-grande { width: 44px; height: 44px; border-radius: 12px; font-size: 1.25rem; }
+.asistente-inicial.is-grande .icon { width: 20px; height: 20px; }
+
+/* Modal "Conectar X": el paso a paso */
+.asistente-modal { max-width: 560px; }
+.asistente-modal-cabeza { display: flex; align-items: center; gap: 0.85rem; margin-bottom: 1.1rem; }
+.asistente-modal-cabeza h3 { margin: 0; font-size: 1.15rem; }
+.asistente-modal-cabeza p { margin: 0.15rem 0 0; font-size: 0.85rem; color: var(--laca-sub); }
+.asistente-modal-pasos { margin: 0; padding: 0; list-style: none; counter-reset: paso; display: grid; gap: 0.95rem; }
+.asistente-modal-pasos > li { position: relative; min-height: 1.75rem; padding-left: 2.5rem; font-size: 0.93rem; line-height: 1.55; color: var(--laca-texto); counter-increment: paso; }
+.asistente-modal-pasos > li::before {
+  content: counter(paso); position: absolute; left: 0; top: -0.05rem; display: grid; place-items: center; width: 1.75rem; height: 1.75rem;
   border-radius: 50%; background: var(--activo-velo); border: 1px solid color-mix(in srgb, var(--oro) 40%, transparent); color: var(--oro-claro);
-  font-family: var(--f-display); font-size: 0.72rem; font-weight: 700;
+  font-family: var(--f-display); font-size: 0.8rem; font-weight: 700;
 }
-.asistentes-url { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem 0.5rem; margin-top: 0.9rem; padding: 0.45rem 0.45rem 0.45rem 0.75rem; border-radius: 10px; background: var(--laca-panel); border: 1px solid var(--laca-borde-fuerte); }
-.asistentes-url-label { flex-basis: 100%; font-size: 0.72rem; color: var(--laca-muted); }
+.asistente-modal-pasos > li.is-hecho { color: var(--laca-sub); }
+.asistente-modal-pasos > li.is-hecho::before { content: '✓'; background: var(--estado-bien-velo); border-color: color-mix(in srgb, var(--estado-bien) 45%, transparent); color: var(--estado-bien); }
+.asistente-modal-pasos kbd { padding: 0.05rem 0.35rem; border-radius: 5px; border: 1px solid var(--laca-borde-fuerte); background: var(--laca-tarjeta); font-family: inherit; font-size: 0.78rem; }
+.asistente-modal-pasos .asistentes-url { margin-top: 0.55rem; }
+.asistente-modal-aviso { display: flex; gap: 0.6rem; margin-top: 1.1rem; padding: 0.75rem 0.85rem; border-radius: 11px; background: var(--estado-espera-velo); border: 1px solid color-mix(in srgb, var(--estado-espera) 25%, transparent); }
+.asistente-modal-aviso .icon { flex: none; width: 17px; height: 17px; margin-top: 2px; color: var(--estado-espera); }
+.asistente-modal-aviso p { margin: 0; font-size: 0.84rem; line-height: 1.5; color: var(--laca-sub); }
+.asistente-modal-aviso strong { color: var(--laca-texto); }
+.asistente-modal-usar { margin: 0.9rem 0 0; font-size: 0.86rem; color: var(--laca-sub); }
+.asistente-modal-usar > strong:first-child { color: var(--laca-texto); }
+.asistente-modal .field-hint { margin: 0.5rem 0 0; }
+.asistente-modal .modal-actions { margin-top: 1.35rem; }
+.asistentes-url { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.4rem 0.4rem 0.75rem; border-radius: 10px; background: var(--laca-panel); border: 1px solid var(--laca-borde-fuerte); }
 .asistentes-url code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.85rem; color: var(--oro-claro); background: none; }
 .asistentes-url .btn { flex: none; }
 .asistentes-url .btn.is-copiado { border-color: color-mix(in srgb, var(--estado-bien) 50%, transparent); color: var(--estado-bien); }

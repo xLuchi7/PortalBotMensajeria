@@ -13,8 +13,8 @@ export function useTitulo(titulo) {
   useEffect(() => { document.title = tituloPagina(titulo); }, [titulo]);
 }
 
-export function paginaDe(params) {
-  return Math.max(1, parseInt(params.get('page'), 10) || 1);
+export function paginaDe(params, param = 'page') {
+  return Math.max(1, parseInt(params.get(param), 10) || 1);
 }
 
 // Encabezado de cada pantalla: el sello con el ícono de la sección (el mismo
@@ -286,11 +286,12 @@ function SaltoPagina({ actual, totalPages, onIr }) {
 // Con `total` y `pageSize` muestra "41–60 de 214" (y `unidad`, ej. "consultas").
 // Se acomoda al ancho de su bloque (container query): números en uno ancho,
 // "‹ 5 / 11 ›" en uno angosto.
-export function Pagination({ page, totalPages, total, pageSize, unidad, ancla }) {
+// `param`: otro nombre en la URL cuando hay dos tablas paginadas en la misma pantalla.
+export function Pagination({ page, totalPages, total, pageSize, unidad, ancla, param = 'page' }) {
   const [params, setParams] = useSearchParams();
   const ir = (p, { scroll = true } = {}) => {
     const nuevos = new URLSearchParams(params);
-    if (p > 1) nuevos.set('page', p); else nuevos.delete('page');
+    if (p > 1) nuevos.set(param, p); else nuevos.delete(param);
     setParams(nuevos, { replace: !scroll });
     if (scroll && ancla?.current) ancla.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     else if (scroll) window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -303,7 +304,7 @@ export function Pagination({ page, totalPages, total, pageSize, unidad, ancla })
   }, [pasada]); // eslint-disable-line react-hooks/exhaustive-deps
   if (totalPages <= 1 || pasada) return null;
   // La pedida se marca enseguida, sin esperar a que lleguen los datos.
-  const actual = Math.min(Math.max(1, paginaDe(params)), totalPages);
+  const actual = Math.min(Math.max(1, paginaDe(params, param)), totalPages);
   const mil = n => n.toLocaleString('es-AR');
   const rango = total > 0 && pageSize > 0 && (
     <p className="paginador-rango">

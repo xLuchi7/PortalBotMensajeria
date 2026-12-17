@@ -136,6 +136,10 @@ export default {
   user: wrap('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
   info: wrap('<circle cx="12" cy="12" r="9.5"/><line x1="12" y1="11" x2="12" y2="16.5"/><circle cx="12" cy="7.6" r="0.9" fill="currentColor" stroke="none"/>'),
   clock: wrap('<circle cx="12" cy="12" r="9.5"/><polyline points="12 6.5 12 12 15.5 14"/>'),
+  caja: wrap('<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5h.01M18 14.5h.01"/>'),
+  ingreso: wrap('<path d="M17 7 7 17"/><path d="M17 17H7V7"/>'),
+  egreso: wrap('<path d="M7 17 17 7"/><path d="M7 7h10v10"/>'),
+  repeat: wrap('<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'),
   wallet: wrap('<rect x="2.5" y="5.5" width="19" height="14" rx="2.5"/><path d="M2.5 9.5h19"/><circle cx="16.5" cy="14.5" r="1.2" fill="currentColor" stroke="none"/>'),
   sparkles: wrap(duo('<path d="M10.5 3Q11.4 9.1 17.5 10 11.4 10.9 10.5 17 9.6 10.9 3.5 10 9.6 9.1 10.5 3Z"/>') + '<path d="M10.5 3Q11.4 9.1 17.5 10 11.4 10.9 10.5 17 9.6 10.9 3.5 10 9.6 9.1 10.5 3Z"/><path d="M18 15Q18.4 17.6 21 18 18.4 18.4 18 21 17.6 18.4 15 18 17.6 17.6 18 15Z"/>'),
   link: wrap('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
@@ -154,6 +158,12 @@ export default {
   barChart: wrap('<path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="1"/><rect x="12" y="8" width="3" height="10" rx="1"/><rect x="17" y="5" width="3" height="13" rx="1"/>'),
   sliders: wrap('<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" style="fill:var(--papel)"/><circle cx="15" cy="12" r="2" style="fill:var(--papel)"/><circle cx="8" cy="18" r="2" style="fill:var(--papel)"/>'),
   // Meta Ads: gestor de campañas (diana) y lanzador (cohete).
+  // Puntero con ondas de clic: Experiencia Web (Clarity).
+  mousePointer: wrap(
+    duo('<path d="M9 9l5 12 1.8-5.2L21 14Z"/>') +
+    '<path d="M9 9l5 12 1.8-5.2L21 14Z"/><path d="M7.2 2.2 8 5.1"/><path d="M5.1 8 2.2 7.2"/><path d="M14 4.1 12 6.2"/><path d="M6.2 12 4.1 14"/>'
+  ),
+
   target: wrap(
     duo('<circle cx="12" cy="12" r="9"/>') +
     '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.2"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="m15.5 8.5 4-4M17 4.5h2.5V7"/>'

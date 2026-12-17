@@ -9,6 +9,7 @@ const apps = require('./shopifyAppService');
 
 const MARGEN_REFRESH_MS = 5 * 60 * 1000;
 const VENCIDO = 'El acceso a Shopify venció. Volvé a conectar la tienda.';
+const CREDENCIALES = 'Shopify rechazó el Client ID / Client secret de la app. Revisá que sean los de la app con la que se conectó la tienda y volvé a conectar.';
 const ILEGIBLE = 'Este servidor no puede leer el token guardado de Shopify (la clave de cifrado cambió). Volvé a conectar la tienda.';
 
 // ── Conexiones ──────────────────────────────────────────────────────────────
@@ -122,8 +123,10 @@ async function postToken(app, shopDomain, params) {
   });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok || !data.access_token) {
+    console.warn(`[shopify] Pedido de token rechazado (${shopDomain}, ${params.grant_type || 'code'}): HTTP ${resp.status} ${data.error || ''} ${data.error_description || ''}`);
     const err = new Error(`Shopify rechazó el pedido de token (HTTP ${resp.status}${data.error ? `: ${data.error}` : ''}).`);
     err.status = resp.status;
+    err.codigo = data.error;
     throw err;
   }
   return data;
@@ -191,8 +194,11 @@ async function obtenerToken(clienteId) {
         if (err.status === 400 || err.status === 401) {
           const renovado = await tokenRenovadoPorOtro(clienteId, fila.refreshTokenEnc);
           if (renovado) return renovado;
-          await marcarEstado(clienteId, 'error', VENCIDO);
-          throw new ShopifyAuthError(VENCIDO);
+          // invalid_client = el Client ID / secret guardado no es el de la app que
+          // creó el token: reconectar no alcanza, hay que corregir las credenciales.
+          const msg = err.codigo === 'invalid_client' ? CREDENCIALES : VENCIDO;
+          await marcarEstado(clienteId, 'error', msg);
+          throw new ShopifyAuthError(msg);
         }
         throw err;
       } finally {

@@ -134,13 +134,17 @@ async function obtenerChat(clienteId, userId) {
 // Al reactivar un chat pausado, el procedure corta el historial que ve Claude
 // (Chats.historialDesdeId): arranca de cero desde ahí, para que no relea un
 // "quiero hablar con una persona" ya atendido y se vuelva a pausar solo.
+// `indefinida`: true = pausa sin vencimiento (nada automático la levanta, ni la
+// reactivación por inactividad de AguirreSRL), false = vuelve a la pausa común,
+// undefined = no la toca. Reactivar siempre la saca.
 // Devuelve false si ese número no tiene mensajes con este Cliente.
-async function setBotChat(clienteId, userId, activo, actualizadoPor) {
+async function setBotChat(clienteId, userId, activo, actualizadoPor, indefinida) {
   const r = await ejecutarBot('dbo.usp_Portal_ChatBotSet', {
     clienteId: [sql.Int, clienteId],
     userId: [sql.NVarChar(100), userId],
     activo: [sql.Bit, activo],
     por: [sql.NVarChar(255), actualizadoPor ? String(actualizadoPor).slice(0, 255) : null],
+    ...(typeof indefinida === 'boolean' && { indefinida: [sql.Bit, indefinida] }),
   });
   return Boolean(r.recordset[0]?.ok);
 }

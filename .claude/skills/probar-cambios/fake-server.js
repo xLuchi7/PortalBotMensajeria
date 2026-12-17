@@ -147,6 +147,8 @@ require('./meta-stub.js')({ spFalsos, vacio });
 const equipoMem = require('./equipo-stub.js')({ spFalsos, usuarios, clientes });
 // Saldo de IA + Mercado Pago falso. Ver saldo-stub.js.
 require('./saldo-stub.js')({ spFalsos });
+// Microsoft Clarity (Experiencia Web): procedures en memoria + Data Export API falsa. Ver clarity-stub.js.
+require('./clarity-stub.js')({ spFalsos });
 
 // Perfil y Configuración: foto de cada usuario y logo de cada Cliente (imagenService real).
 const imagenesFalsas = { foto: new Map(), logo: new Map() };

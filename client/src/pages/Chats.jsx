@@ -5,6 +5,7 @@ import BotSwitch from '../components/BotSwitch.jsx';
 import EstadoChat from '../components/EstadoChat.jsx';
 import SelectorEstado, { EstadoFijo } from '../components/SelectorEstado.jsx';
 import AprendizajeForm from '../components/AprendizajeForm.jsx';
+import { MenuRespuestasRapidas, RespuestasRapidasModal, filtrarRespuestasRapidas, useRespuestasRapidas } from '../components/RespuestasRapidas.jsx';
 import Modal from '../components/Modal.jsx';
 import { AdjuntoMensaje, AdjuntoPrevio, GrabadorVoz, VisorFoto, prepararArchivo, textoMensaje } from '../components/ChatAdjuntos.jsx';
 import { formatoGrabacion } from '../lib/notaVoz.js';
@@ -49,7 +50,7 @@ const MODOS = {
   },
 };
 
-const LOTE = 25;
+const LOTE = 100; // chats por tanda (la primera y cada una al bajar)
 const TOPE = 500; // el servidor no manda más que esto de una vez
 
 // Qué mostrar cuando la lista viene vacía: sin nada todavía, al día con los
@@ -409,7 +410,7 @@ function Buscador({ valor, onBuscar }) {
   useEffect(() => { setTexto(valor); }, [valor]);
   useEffect(() => {
     if (texto === valor) return undefined;
-    const t = setTimeout(() => onBuscarRef.current(texto.trim()), 350);
+    const t = setTimeout(() => onBuscarRef.current(texto.trim()), 250);
     return () => clearTimeout(t);
   }, [texto, valor]);
   return (
@@ -672,7 +673,20 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
     setGuardandoBot(true);
     try {
       const r = await api(`${base}/bot`, { method: 'POST', body: { activo } });
-      setChat(c => ({ ...c, botActivo: r.activo, botActualizadoPor: usuario.email, botActualizadoEn: null }));
+      setChat(c => ({ ...c, botActivo: r.activo, botPausaIndefinida: false, botActualizadoPor: usuario.email, botActualizadoEn: null }));
+      avisar(r);
+      onCambio();
+    } catch (err) { avisar(err); }
+    setGuardandoBot(false);
+  };
+
+  // Pausa indefinida: el bot queda pausado y nada automático lo vuelve a prender
+  // (en AguirreSRL se reactiva solo tras 1 h sin mensajes). Solo se levanta a mano.
+  const cambiarIndefinida = async (indefinida) => {
+    setGuardandoBot(true);
+    try {
+      const r = await api(`${base}/bot`, { method: 'POST', body: { indefinida } });
+      setChat(c => ({ ...c, botActivo: false, botPausaIndefinida: r.indefinida, botActualizadoPor: usuario.email, botActualizadoEn: null }));
       avisar(r);
       onCambio();
     } catch (err) { avisar(err); }
@@ -699,7 +713,7 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
 
   const ayudaBot = chat.botActivo
     ? 'El bot contesta solo cada mensaje de este número. Pausalo si querés atenderlo vos.'
-    : `El bot no le contesta nada a este número hasta que lo actives. Los mensajes nuevos se siguen viendo acá.${chat.botActualizadoEn ? ` Pausado el ${chat.botActualizadoEn}${chat.botActualizadoPor ? ` por ${chat.botActualizadoPor}` : ''}.` : ''}`;
+    : `El bot no le contesta nada a este número hasta que lo actives.${chat.botPausaIndefinida ? ' Pausa indefinida: no se reactiva solo.' : ''} Los mensajes nuevos se siguen viendo acá.${chat.botActualizadoEn ? ` Pausado el ${chat.botActualizadoEn}${chat.botActualizadoPor ? ` por ${chat.botActualizadoPor}` : ''}.` : ''}`;
 
   const hayNotas = botGeneralApagado || chat.revisionHumana || reclamos?.length > 0 || (humano && !chat.revisionHumana);
 
@@ -719,16 +733,26 @@ function Conversacion({ clienteId, chat, botGeneralApagado, envioHabilitado, adj
             <span className="conv-estado"><EstadoChat base={base} chat={chat} setChat={setChat} onCambio={onCambio} soloVer={!puedeResponder} /></span>
           </span>
         </div>
-        <BotSwitch
-          compacto
-          activo={chat.botActivo}
-          onToggle={cambiarBot}
-          guardando={guardandoBot}
-          titulo={{ on: 'Bot respondiendo', off: 'Bot pausado' }}
-          texto={{ on: 'Contesta automáticamente', off: 'Respondés vos' }}
-          ayuda={ayudaBot}
-          bloqueado={!puedeResponder}
-        />
+        <div className="conv-bot">
+          <BotSwitch
+            compacto
+            activo={chat.botActivo}
+            onToggle={cambiarBot}
+            guardando={guardandoBot}
+            titulo={{ on: 'Bot respondiendo', off: 'Bot pausado' }}
+            texto={{ on: 'Contesta automáticamente', off: chat.botPausaIndefinida ? 'Hasta que lo actives' : 'Respondés vos' }}
+            ayuda={ayudaBot}
+            bloqueado={!puedeResponder}
+          />
+          {puedeResponder && (
+            <label className={`conv-bot-indefinida meta-check ${chat.botPausaIndefinida ? 'is-on' : ''}`}
+              title="El bot queda pausado en este chat y no se reactiva solo: solo vuelve cuando lo actives a mano.">
+              <input type="checkbox" checked={Boolean(chat.botPausaIndefinida)} disabled={guardandoBot}
+                onChange={e => cambiarIndefinida(e.target.checked)} />
+              Pausa indefinida
+            </label>
+          )}
+        </div>
       </header>
 
       {/* Lo que hay que saber antes de leer: notas apoyadas arriba de la conversación. */}
@@ -1046,6 +1070,44 @@ function Composer({ base, chat, onEnviado, adjuntos, soltado, onSoltadoUsado }) 
   const selector = useRef(null);
   const puedeGrabar = adjuntos && Boolean(navigator.mediaDevices?.getUserMedia && formatoGrabacion());
   const proximamente = () => avisar({ ok: true, tipo: 'warning', mensaje: 'Próximamente: Fotos, Audios Y Documentos Desde El Chat' });
+  // Respuestas rápidas: "/" + atajo al principio (sin espacios) abre el menú, como en WhatsApp Business.
+  const rutaCliente = base.split('/chats/')[0];
+  const rapidas = useRespuestasRapidas(rutaCliente);
+  const [indiceRapida, setIndiceRapida] = useState(0);
+  const [menuRapidasCerrado, setMenuRapidasCerrado] = useState(false);
+  const [administrarRapidas, setAdministrarRapidas] = useState(false);
+  const filtroRapida = /^\/(\S*)$/.exec(texto)?.[1];
+  const menuRapidas = filtroRapida !== undefined && !menuRapidasCerrado && !adjunto;
+  const opcionesRapidas = menuRapidas && rapidas.lista ? filtrarRespuestasRapidas(rapidas.lista, filtroRapida) : [];
+  const { cargar: cargarRapidas } = rapidas;
+
+  useEffect(() => { if (menuRapidas) cargarRapidas(); }, [menuRapidas, cargarRapidas]);
+  useEffect(() => { setIndiceRapida(0); }, [filtroRapida]);
+
+  const usarRapida = (r) => {
+    setTexto(r.mensaje);
+    requestAnimationFrame(() => {
+      const el = area.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+  };
+
+  // Con el menú abierto las flechas eligen, Enter / Tab usan la respuesta y Escape lo cierra. true = la tecla era del menú.
+  const teclaMenuRapidas = (e) => {
+    if (!menuRapidas) return false;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMenuRapidasCerrado(true); return true; }
+    if (!opcionesRapidas.length) return false;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setIndiceRapida(i => (i + 1) % opcionesRapidas.length); return true; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setIndiceRapida(i => (i - 1 + opcionesRapidas.length) % opcionesRapidas.length); return true; }
+    if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+      e.preventDefault();
+      usarRapida(opcionesRapidas[Math.min(indiceRapida, opcionesRapidas.length - 1)]);
+      return true;
+    }
+    return false;
+  };
 
   useLayoutEffect(() => {
     const el = area.current;
@@ -1150,19 +1212,34 @@ function Composer({ base, chat, onEnviado, adjuntos, soltado, onSoltadoUsado }) 
           </button>
         )}
         {adjuntos && <input ref={selector} type="file" style={{ display: 'none' }} tabIndex={-1} onChange={e => { elegir(e.target.files?.[0]); e.target.value = ''; }} />}
+        {menuRapidas && (
+          <MenuRespuestasRapidas opciones={opcionesRapidas} indice={indiceRapida} cargando={!rapidas.lista}
+                                 onElegir={usarRapida} onAdministrar={() => setAdministrarRapidas(true)} />
+        )}
         <textarea
           ref={area}
           rows={1}
           maxLength={largoMax}
           value={texto}
-          onChange={e => setTexto(e.target.value)}
+          onChange={e => { setTexto(e.target.value); setMenuRapidasCerrado(false); }}
           onPaste={alPegar}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) enviar(e); }}
+          onBlur={() => setMenuRapidasCerrado(true)}
+          onFocus={() => setMenuRapidasCerrado(false)}
+          onKeyDown={e => {
+            if (e.nativeEvent.isComposing || teclaMenuRapidas(e)) return;
+            if (e.key === 'Enter' && !e.shiftKey) enviar(e);
+          }}
           placeholder={adjunto ? (adjunto.tipo === 'audio' ? 'Escribí un mensaje (opcional)…' : 'Agregá un epígrafe (opcional)…') : 'Escribí tu respuesta…'}
           aria-label="Tu respuesta"
         />
       </div>
       <div className="chat-composer-botones">
+        <button type="button" className="btn btn-outline" onClick={() => { rapidas.cargar(); setAdministrarRapidas(true); }}
+                title="Respuestas rápidas: escribí / en la respuesta para usarlas">
+          <Icon name="zap" /> <span className="chat-composer-formulario">Rápidas</span>
+        </button>
+        <RespuestasRapidasModal open={administrarRapidas} onClose={() => { setAdministrarRapidas(false); area.current?.focus(); }}
+                                rutaCliente={rutaCliente} lista={rapidas.lista} onCambio={rapidas.recargar} />
         <EnviarFormulario base={base} onEnviado={onEnviado} />
         {vacio && puedeGrabar && !enviando ? (
           <button type="button" className="btn btn-primary adj-mic" onClick={() => setGrabando(true)} title="Grabar una nota de voz">

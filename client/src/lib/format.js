@@ -50,6 +50,22 @@ export function dolares(valor) {
   return `${n < 0 ? '−' : ''}US$ ${a.toLocaleString('es-AR', { minimumFractionDigits: a < 1000 ? 2 : 0, maximumFractionDigits: a < 1000 ? 2 : 0 })}`;
 }
 
+// Saldo de IA con 2 decimales, truncado al centavo (4,9967 → 4,99): redondeado, un saldo
+// de 5 con consultas encima seguiría diciendo 5,00 y no se vería bajar.
+export const centavosSaldo = valor => Math.floor(Number(valor || 0) * 100 + 1e-9) / 100;
+export function dolaresSaldo(valor) {
+  const n = centavosSaldo(valor);
+  const a = Math.abs(n);
+  return `${n < 0 ? '−' : ''}US$ ${a.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+// Lo que cuesta una consulta son fracciones de centavo: 4 decimales por debajo de 10 centavos.
+export function dolaresChicos(valor) {
+  const n = Number(valor || 0);
+  const a = Math.abs(n);
+  if (!(a > 0 && a < 0.1)) return dolares(valor);
+  return `${n < 0 ? '−' : ''}US$ ${a.toLocaleString('es-AR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })}`;
+}
+
 // En dólares si el servidor pudo convertir; si no, en la moneda de la tienda.
 export function monto(valor, moneda) {
   if (!moneda || moneda === 'USD') return dolares(valor);

@@ -1162,8 +1162,8 @@ router.delete('/clientes/:clienteId/equipo/perfiles/:id', resolveClienteAccess, 
   ok(res, 'Perfil Borrado');
 }));
 
-// ── Claude (conector MCP) ───────────────────────────────────────────────────
-// La tarjeta de Integraciones: la URL para pegar en Claude y las conexiones. Cada
+// ── Asistentes de IA (conector MCP: Claude, ChatGPT, Gemini, Grok…) ────────
+// La tarjeta de Integraciones: la URL para pegar en la IA y las conexiones. Cada
 // usuario ve y corta las suyas; quien puede editar Integraciones, las de todos.
 
 router.get('/clientes/:clienteId/claude', resolveClienteAccess, h(async (req, res) => {
@@ -1192,10 +1192,10 @@ router.post('/clientes/:clienteId/claude/:id/desconectar', resolveClienteAccess,
   const listo = await mcpOAuth.revocarConexion(req.clienteId, parseInt(req.params.id, 10), todas ? null : req.session.usuario.id);
   if (!listo) return falla(res, 404, 'Esa Conexión Ya No Existe');
   logs.info('claude_desconectado', { clienteId: req.clienteId, detalle: { id: req.params.id } });
-  ok(res, 'Claude Desconectado: Ya No Puede Entrar');
+  ok(res, 'Asistente Desconectado: Ya No Puede Entrar');
 }));
 
-// Pantalla "Autorizar a Claude" (/autorizar): qué app pide entrar y a qué negocio.
+// Pantalla "Autorizar" (/autorizar): qué IA pide entrar y a qué negocio.
 function clienteParaClaude(req) {
   const u = req.session.usuario;
   return u.rol === 'admin' ? req.session.clienteActivo ?? null : u.clienteId;
@@ -1210,12 +1210,12 @@ router.get('/oauth/solicitud', h(async (req, res) => {
   const nivel = permisos.nivel(misPermisos(req), 'claude');
   res.json({
     ok: true,
-    app: s.app.nombre || 'Claude',
+    app: s.app.nombre || 'Tu asistente de IA',
     cliente: cliente?.razonSocial || null,
     email: req.session.usuario.email,
     nivel,
-    motivo: !clienteId ? 'Elegí un negocio en Administración › Clientes antes de conectar Claude.'
-      : nivel < permisos.VER ? 'Tu perfil no tiene permiso para conectar Claude. Pedíselo a quien administra los usuarios de tu negocio.'
+    motivo: !clienteId ? 'Elegí un negocio en Administración › Clientes antes de conectar un asistente de IA.'
+      : nivel < permisos.VER ? 'Tu perfil no tiene permiso para conectar asistentes de IA. Pedíselo a quien administra los usuarios de tu negocio.'
         : null,
   });
 }));
@@ -1226,8 +1226,8 @@ router.post('/oauth/autorizar', h(async (req, res) => {
   if (s.error) return falla(res, 400, s.descripcion);
   if (b.permitir !== true) return res.json({ ok: true, redirect: mcpOAuth.urlDeVuelta(s.redirectUri, { error: 'access_denied', state: s.state }) });
   const clienteId = clienteParaClaude(req);
-  if (!clienteId) return falla(res, 400, 'Elegí Un Negocio Antes De Conectar Claude');
-  if (permisos.nivel(misPermisos(req), 'claude') < permisos.VER) return falla(res, 403, 'Tu Perfil No Tiene Permiso Para Conectar Claude');
+  if (!clienteId) return falla(res, 400, 'Elegí Un Negocio Antes De Conectar Un Asistente De IA');
+  if (permisos.nivel(misPermisos(req), 'claude') < permisos.VER) return falla(res, 403, 'Tu Perfil No Tiene Permiso Para Conectar Asistentes De IA');
   const code = await mcpOAuth.crearCodigo({
     clientId: s.app.clientId,
     usuarioId: req.session.usuario.id,

@@ -52,7 +52,7 @@ export function puedeVerPantalla(permisos, ruta) {
   const modulo = moduloDePantalla(ruta);
   if (!modulo) return true;
   if (modulo === TOTAL) return permisos == null;
-  // Integraciones también la abre quien solo puede conectar Claude (ve únicamente esa tarjeta).
+  // Integraciones también la abre quien solo puede conectar asistentes de IA (ve únicamente esa tarjeta).
   if (modulo === 'integraciones') return nivelDe(permisos, 'integraciones') >= VER || nivelDe(permisos, 'claude') >= VER;
   return nivelDe(permisos, modulo) >= VER;
 }

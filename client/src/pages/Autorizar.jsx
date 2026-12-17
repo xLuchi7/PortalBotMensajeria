@@ -6,15 +6,15 @@ import { useAvisar } from '../components/Toasts.jsx';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 
-// "Autorizar a Claude": acá llega el navegador desde Claude (GET /oauth/authorize
+// "Autorizar a un asistente de IA" (Claude, ChatGPT, Gemini, Grok…): acá llega el navegador desde la IA (GET /oauth/authorize
 // redirige con los mismos parámetros). Con la sesión del portal se elige Permitir
-// o Cancelar y se vuelve a Claude con el código (o con access_denied).
-// Ver docs/FUNCIONES.md › Claude (MCP).
+// o Cancelar y se vuelve a la IA con el código (o con access_denied).
+// Ver docs/FUNCIONES.md › Asistentes de IA (MCP).
 
 const PARAMETROS = ['client_id', 'redirect_uri', 'response_type', 'code_challenge', 'code_challenge_method', 'state', 'scope', 'resource'];
 
 export default function Autorizar() {
-  useTitulo('Conectar Claude');
+  useTitulo('Conectar asistente de IA');
   const [params] = useSearchParams();
   const { usuario } = useAuth();
   const avisar = useAvisar();
@@ -61,7 +61,7 @@ export default function Autorizar() {
           <>
             <h1>No pudimos conectar</h1>
             <div className="alert alert-error">{error}</div>
-            <p className="muted">Volvé a Claude y tocá <strong>Conectar</strong> otra vez en el conector de Ryu Hub.</p>
+            <p className="muted">Volvé a tu asistente de IA y tocá <strong>Conectar</strong> otra vez en el conector de Ryu Hub.</p>
             <div className="autorizar-acciones"><Link to="/" className="btn btn-outline">Ir al portal</Link></div>
           </>
         ) : !info ? (
@@ -70,7 +70,7 @@ export default function Autorizar() {
           <>
             <h1>{info.app} quiere conectarse{info.cliente ? <> a <span className="autorizar-negocio">{info.cliente}</span></> : null}</h1>
             <p className="autorizar-cuenta">
-              Claude va a entrar con tu usuario, <strong>{info.email}</strong>, y con los permisos de tu perfil.
+              {info.app} va a entrar con tu usuario, <strong>{info.email}</strong>, y con los permisos de tu perfil.
             </p>
 
             {info.motivo ? (
@@ -79,9 +79,9 @@ export default function Autorizar() {
               <ul className="autorizar-lista">
                 <li><Icon name="eye" /><span><strong>Consultar</strong> los datos de las secciones que tu perfil puede ver: chats, ventas, pedidos, artículos, reclamos…</span></li>
                 {puedeActuar
-                  ? <li><Icon name="edit" /><span><strong>Hacer cambios</strong> donde tu perfil puede editar, como responder un chat o cambiar el estado de un reclamo. Claude te pregunta antes.</span></li>
-                  : <li><Icon name="lock" /><span><strong>No va a poder cambiar nada</strong>: tu perfil le da a Claude solo permiso para consultar.</span></li>}
-                <li><Icon name="power" /><span>Lo desconectás cuando quieras desde <strong>Integraciones › Claude</strong>.</span></li>
+                  ? <li><Icon name="edit" /><span><strong>Hacer cambios</strong> donde tu perfil puede editar, como responder un chat o cambiar el estado de un reclamo. Te pregunta antes.</span></li>
+                  : <li><Icon name="lock" /><span><strong>No va a poder cambiar nada</strong>: tu perfil le da solo permiso para consultar.</span></li>}
+                <li><Icon name="power" /><span>Lo desconectás cuando quieras desde <strong>Integraciones › Asistentes de IA</strong>.</span></li>
               </ul>
             )}
 

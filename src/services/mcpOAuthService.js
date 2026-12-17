@@ -3,7 +3,7 @@ const { ejecutar, sql } = require('./db');
 const usuarios = require('./usuarioService');
 const permisos = require('./permisoService');
 
-// OAuth 2.1 del conector MCP (Claude). Ver docs/FUNCIONES.md › Claude (MCP).
+// OAuth 2.1 del conector MCP (Claude, ChatGPT, Gemini, Grok…). Ver docs/FUNCIONES.md › Asistentes de IA (MCP).
 // - Claude se registra solo (Dynamic Client Registration, RFC 7591).
 // - El usuario autoriza en /autorizar del portal (con su sesión): sale un código
 //   de un solo uso (10 min) atado a PKCE S256.
@@ -36,13 +36,15 @@ class ErrorOAuth extends Error {
 
 // ── Aplicaciones (registro dinámico) ────────────────────────────────────────
 
-// https en cualquier dominio; http solo en la propia PC (Claude Desktop, Claude Code, inspectores).
+// https en cualquier dominio; http solo en la propia PC (Claude Desktop, Claude Code, inspectores);
+// y el esquema propio de apps de escritorio conocidas (RFC 8252; PKCE es obligatorio igual).
+const ESQUEMAS_APPS = ['cursor:', 'windsurf:', 'vscode:', 'vscode-insiders:'];
 function redirectValida(uri) {
   if (typeof uri !== 'string' || uri.length > 2000) return false;
   let u;
   try { u = new URL(uri); } catch { return false; }
   if (u.hash) return false;
-  if (u.protocol === 'https:') return true;
+  if (u.protocol === 'https:' || ESQUEMAS_APPS.includes(u.protocol)) return true;
   return u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
 }
 
@@ -110,9 +112,9 @@ const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
 // { app, redirectUri, codeChallenge, state } o { error, descripcion }.
 async function validarSolicitud(p = {}) {
   const app = await obtenerApp(p.client_id);
-  if (!app) return { error: 'invalid_client', descripcion: 'Esta Aplicación No Está Registrada: Volvé A Conectar Desde Claude' };
+  if (!app) return { error: 'invalid_client', descripcion: 'Esta Aplicación No Está Registrada: Volvé A Conectar Desde Tu Asistente De IA' };
   if (typeof p.redirect_uri !== 'string' || !app.redirectUris.includes(p.redirect_uri)) {
-    return { error: 'invalid_request', descripcion: 'La Dirección De Vuelta No Coincide: Volvé A Conectar Desde Claude' };
+    return { error: 'invalid_request', descripcion: 'La Dirección De Vuelta No Coincide: Volvé A Conectar Desde Tu Asistente De IA' };
   }
   if (p.response_type !== 'code') return { error: 'unsupported_response_type', descripcion: 'Pedido De Autorización Inválido' };
   if (p.code_challenge_method !== 'S256' || !CHALLENGE.test(String(p.code_challenge || ''))) {
@@ -168,7 +170,7 @@ async function canjearCodigo({ code, clientId, clientSecret, redirectUri, codeVe
   if (redirectUri !== undefined && redirectUri !== c.redirectUri) throw new ErrorOAuth('invalid_grant', 'redirect_uri no coincide');
   const calculado = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
   if (!iguales(calculado, c.codeChallenge)) throw new ErrorOAuth('invalid_grant', 'PKCE inválido');
-  if (!(await usuarioHabilitado(c.usuarioId, c.clienteId, c.passwordMarca))) throw new ErrorOAuth('invalid_grant', 'El usuario ya no puede conectar Claude');
+  if (!(await usuarioHabilitado(c.usuarioId, c.clienteId, c.passwordMarca))) throw new ErrorOAuth('invalid_grant', 'El usuario ya no puede conectar asistentes de IA');
 
   const access = aleatorio('ryu_at_');
   const refresh = aleatorio('ryu_rt_');
@@ -176,7 +178,7 @@ async function canjearCodigo({ code, clientId, clientSecret, redirectUri, codeVe
     clienteId: [sql.Int, c.clienteId],
     usuarioId: [sql.Int, c.usuarioId],
     clientId: [sql.VarChar(64), clientId],
-    nombreApp: [sql.NVarChar(200), app.nombre || 'Claude'],
+    nombreApp: [sql.NVarChar(200), app.nombre || 'Asistente de IA'],
     accessHash: [sql.Char(64), hashDe(access)],
     accessMinutos: [sql.Int, ACCESS_MINUTOS],
     refreshHash: [sql.Char(64), hashDe(refresh)],
@@ -205,7 +207,7 @@ async function renovar({ refreshToken, clientId, clientSecret }) {
   if (fila.accessHashViejo) cache.delete(fila.accessHashViejo);
   if (!(await usuarioHabilitado(fila.usuarioId, fila.clienteId, fila.passwordMarca))) {
     await revocarConexion(fila.clienteId, fila.id, null);
-    throw new ErrorOAuth('invalid_grant', 'El usuario ya no puede usar Claude en este negocio');
+    throw new ErrorOAuth('invalid_grant', 'El usuario ya no puede usar asistentes de IA en este negocio');
   }
   return respuestaTokens(access, refresh);
 }

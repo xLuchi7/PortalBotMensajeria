@@ -80,12 +80,13 @@ async function marcar(clienteId, cambios) {
 
 // ── Envío ───────────────────────────────────────────────────────────────────
 
-// true si salió al menos a uno.
+// true si salió al menos a uno. Son avisos de la plataforma: salen del Gmail de Ryu
+// (clienteId null al bot), aunque el Cliente tenga su Gmail propio, y no gastan su cupo.
 async function enviarATodos(clienteId, mails, mensaje) {
   if (!mensaje) return false;
   let enviados = 0;
   for (const para of mails.slice(0, MAXIMO_MAILS)) {
-    const r = await bot.enviarEmail({ clienteId, para, ...mensaje });
+    const r = await bot.enviarEmail({ clienteId: null, para, remitente: 'Ryu Hub', ...mensaje });
     if (r.ok) enviados++;
     else logs.warn('alerta_mail_error', { clienteId, detalle: { para, asunto: mensaje.asunto, error: r.error } });
   }

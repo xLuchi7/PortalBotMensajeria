@@ -9,7 +9,7 @@ import TiendasConexion from '../components/TiendasConexion.jsx';
 import { MetaAdsConexion } from '../components/MetaAds.jsx';
 import MercadoPagoConexion from '../components/MercadoPagoConexion.jsx';
 import ClarityConexion from '../components/ClarityConexion.jsx';
-import ClaudeConexion from '../components/ClaudeConexion.jsx';
+import AsistentesIAConexion from '../components/AsistentesIAConexion.jsx';
 import { ErrorCarga, PageHead, useTitulo } from '../components/ui.jsx';
 import { useAvisar, useToast } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
@@ -39,16 +39,16 @@ function normalizarShop(v) {
 export default function Integraciones() {
   useTitulo('Integraciones');
   const clienteId = useClienteId();
-  // Un perfil sin Integraciones pero con Claude solo ve la tarjeta de Claude.
-  if (!usePermiso('integraciones').ver) return <SoloClaude clienteId={clienteId} />;
+  // Un perfil sin Integraciones pero con el módulo de asistentes de IA solo ve esa tarjeta.
+  if (!usePermiso('integraciones').ver) return <SoloAsistentes clienteId={clienteId} />;
   return <IntegracionesCompleta clienteId={clienteId} />;
 }
 
-function SoloClaude({ clienteId }) {
+function SoloAsistentes({ clienteId }) {
   return (
     <>
-      <PageHead icono="plug" titulo="Integraciones" sub="Conectá Claude a tu negocio para preguntarle por tus datos." />
-      <ClaudeConexion clienteId={clienteId} />
+      <PageHead icono="plug" titulo="Integraciones" sub="Conectá tu asistente de IA (Claude, ChatGPT, Gemini, Grok…) a tu negocio." />
+      <AsistentesIAConexion clienteId={clienteId} />
     </>
   );
 }
@@ -176,7 +176,7 @@ function IntegracionesCompleta({ clienteId }) {
         <ClarityConexion clienteId={clienteId} />
       </div>
 
-      <ClaudeConexion clienteId={clienteId} />
+      <AsistentesIAConexion clienteId={clienteId} />
 
       {CONEXION_UN_CLICK
         ? <TiendasConexion clienteId={clienteId} />

@@ -55,7 +55,7 @@ const GRUPOS = [
     { ruta: 'configuracion', label: 'Configuración', icono: 'settings', claves: 'logo negocio marca imagen ajustes' },
     { ruta: 'configuracion-ia', label: 'Configuración IA', icono: 'sparkles', claves: 'negocio datos horario telefono alertas aprendizajes enseñar respuestas preguntas' },
     { ruta: 'configuracion-wsp', label: 'Configuración WSP', icono: 'messages', claves: 'whatsapp wsp menu bienvenida saludo opciones derivacion plantillas formularios' },
-    { ruta: 'integraciones', label: 'Integraciones', icono: 'plug', claves: 'shopify conectar meta ads facebook mercado pago token whatsapp mail email tiendanube mercado libre tiktok google' },
+    { ruta: 'integraciones', label: 'Integraciones', icono: 'plug', claves: 'claude chatgpt gemini grok perplexity asistente ia mcp shopify conectar meta ads facebook mercado pago token whatsapp mail email tiendanube mercado libre tiktok google' },
     { ruta: 'plantillas', label: 'Plantillas', icono: 'fileText', claves: 'whatsapp mensajes meta aprobacion' },
     { ruta: 'campanias', label: 'Campañas', icono: 'megaphone', claves: 'envio masivo difusion marketing' },
     { ruta: 'formularios', label: 'Formularios', icono: 'list', contador: 'formularios', ayuda: 'respuestas sin atender', claves: 'flows whatsapp encuesta datos respuestas' },

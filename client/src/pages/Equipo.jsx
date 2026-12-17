@@ -191,7 +191,7 @@ function ListaUsuarios({ data, clienteId, reload, onInvitar, onEditar, lleno, on
 
   const alternarActivo = u => cambiar(u, { activo: !u.activo }, u.activo ? {
     titulo: '¿Desactivar este usuario?', boton: 'Desactivar',
-    mensaje: `${nombreDe(u)} no va a poder entrar al portal (se le cierra la sesión y se desconecta su Claude). Lo podés reactivar cuando quieras.`,
+    mensaje: `${nombreDe(u)} no va a poder entrar al portal (se le cierra la sesión y se desconectan sus asistentes de IA). Lo podés reactivar cuando quieras.`,
   } : null);
 
   const borrar = async u => {

@@ -12276,44 +12276,72 @@ tbody tr:hover .stock-editable .icon { opacity: 0.7; }
   .editor-perfil-pie > .muted { flex-basis: 100%; }
 }
 
-/* ── Claude (conector MCP): tarjeta de Integraciones ───────────────────── */
+/* ── Asistentes de IA (conector MCP): tarjeta de Integraciones ────────── */
 
-.claude-card { margin-top: 1.25rem; }
-.claude-cuerpo { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1.25rem 1.75rem; margin-top: 0.25rem; }
-.claude-lista-pasos { margin: 0; padding: 0; list-style: none; counter-reset: paso; display: grid; gap: 0.8rem; }
-.claude-lista-pasos > li { position: relative; padding-left: 2.1rem; font-size: 0.9rem; line-height: 1.5; color: var(--text); counter-increment: paso; }
-.claude-lista-pasos > li::before {
-  content: counter(paso); position: absolute; left: 0; top: 0.05rem; display: grid; place-items: center; width: 1.45rem; height: 1.45rem;
-  border-radius: 50%; background: var(--primary-soft); border: 1px solid rgba(232, 195, 106, 0.4); color: var(--oro-claro);
-  font-family: var(--f-display); font-size: 0.75rem; font-weight: 700;
+.asistentes-card { margin-top: 1.25rem; }
+.asistentes-cuerpo { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 1.25rem 1.75rem; margin-top: 0.25rem; }
+.asistentes-principal > .campo-titulo { margin-top: 0; }
+.asistentes-botones { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.6rem; }
+.asistente-boton {
+  display: flex; align-items: center; gap: 0.65rem; min-width: 0; padding: 0.7rem 0.75rem; border-radius: 12px; cursor: pointer; text-align: left;
+  background: var(--laca-tarjeta); border: 1px solid var(--laca-borde); color: var(--laca-texto); font: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
 }
-.claude-url { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.45rem; padding: 0.4rem 0.4rem 0.4rem 0.75rem; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border-strong); }
-.claude-url code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.85rem; color: var(--oro-claro); background: none; }
-.claude-url .btn { flex: none; }
-.claude-url .btn.is-copiado { border-color: rgba(134, 239, 172, 0.5); color: var(--success); }
-.claude-lado { display: grid; align-content: start; gap: 1rem; }
-.claude-seguridad { display: flex; gap: 0.7rem; padding: 0.85rem 0.95rem; border-radius: 12px; background: rgba(134, 239, 172, 0.06); border: 1px solid rgba(134, 239, 172, 0.2); }
-.claude-seguridad .icon { flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--success); }
-.claude-seguridad p { margin: 0; font-size: 0.84rem; line-height: 1.5; color: var(--text-muted); }
-.claude-seguridad strong { color: var(--text); }
-.claude-ejemplos .campo-titulo { margin-top: 0; }
-.claude-ejemplos ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.4rem; }
-.claude-ejemplos li { font-size: 0.84rem; color: var(--text-muted); font-style: italic; }
-.claude-conexiones { grid-column: 1 / -1; border-top: 1px solid var(--border); padding-top: 0.9rem; }
-.claude-conexiones .campo-titulo { margin-top: 0; }
-.claude-conexiones ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.5rem; }
-.claude-conexiones li { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.75rem; border-radius: 11px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border); }
-.claude-conexion-icono { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--primary-soft); color: var(--oro); }
-.claude-conexion-texto { flex: 1; min-width: 0; display: grid; gap: 0.1rem; }
-.claude-conexion-texto strong { font-size: 0.88rem; overflow-wrap: anywhere; }
-.claude-conexion-texto small { font-size: 0.76rem; color: var(--text-muted); }
+.asistente-boton:hover { border-color: var(--accion); background: var(--activo-velo); transform: translateY(-1px); }
+.asistente-boton:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--foco-anillo); }
+.asistente-boton.is-elegido { border-color: var(--accion); background: var(--activo-velo); }
+.asistente-inicial {
+  display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px;
+  background: var(--activo-velo); border: 1px solid color-mix(in srgb, var(--oro) 35%, transparent); color: var(--oro-claro);
+  font-family: var(--f-display); font-size: 1rem; font-weight: 700;
+}
+.asistente-inicial .icon { width: 17px; height: 17px; }
+.asistente-texto { flex: 1; min-width: 0; display: grid; gap: 0.05rem; }
+.asistente-texto strong { font-size: 0.9rem; }
+.asistente-texto small { font-size: 0.72rem; color: var(--laca-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.asistente-abrir { flex: none; width: 14px; height: 14px; color: var(--laca-muted); }
+.asistente-boton:hover .asistente-abrir, .asistente-boton.is-elegido .asistente-abrir { color: var(--oro); }
+.asistentes-guia { margin-top: 0.9rem; padding: 0.9rem 1rem; border-radius: 12px; background: var(--activo-velo); border: 1px solid color-mix(in srgb, var(--oro) 30%, transparent); }
+.asistentes-guia-titulo { margin: 0 0 0.6rem; font-size: 0.9rem; color: var(--laca-texto); }
+.asistentes-guia .field-hint { margin: 0.55rem 0 0; }
+.asistentes-pasos { margin: 0; padding: 0; list-style: none; counter-reset: paso; display: grid; gap: 0.55rem; }
+.asistentes-pasos > li { position: relative; padding-left: 2rem; font-size: 0.88rem; line-height: 1.5; color: var(--laca-texto); counter-increment: paso; }
+.asistentes-pasos > li::before {
+  content: counter(paso); position: absolute; left: 0; top: 0.05rem; display: grid; place-items: center; width: 1.4rem; height: 1.4rem;
+  border-radius: 50%; background: var(--activo-velo); border: 1px solid color-mix(in srgb, var(--oro) 40%, transparent); color: var(--oro-claro);
+  font-family: var(--f-display); font-size: 0.72rem; font-weight: 700;
+}
+.asistentes-url { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem 0.5rem; margin-top: 0.9rem; padding: 0.45rem 0.45rem 0.45rem 0.75rem; border-radius: 10px; background: var(--laca-panel); border: 1px solid var(--laca-borde-fuerte); }
+.asistentes-url-label { flex-basis: 100%; font-size: 0.72rem; color: var(--laca-muted); }
+.asistentes-url code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.85rem; color: var(--oro-claro); background: none; }
+.asistentes-url .btn { flex: none; }
+.asistentes-url .btn.is-copiado { border-color: color-mix(in srgb, var(--estado-bien) 50%, transparent); color: var(--estado-bien); }
+.asistentes-lado { display: grid; align-content: start; gap: 1rem; }
+.asistentes-seguridad { display: flex; gap: 0.7rem; padding: 0.85rem 0.95rem; border-radius: 12px; background: var(--estado-bien-velo); border: 1px solid color-mix(in srgb, var(--estado-bien) 25%, transparent); }
+.asistentes-seguridad .icon { flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--estado-bien); }
+.asistentes-seguridad p { margin: 0; font-size: 0.84rem; line-height: 1.5; color: var(--laca-sub); }
+.asistentes-seguridad strong { color: var(--laca-texto); }
+.asistentes-ejemplos .campo-titulo { margin-top: 0; }
+.asistentes-ejemplos ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.4rem; }
+.asistentes-ejemplos li { font-size: 0.84rem; color: var(--laca-sub); font-style: italic; }
+.asistentes-conexiones { grid-column: 1 / -1; border-top: 1px solid var(--laca-borde); padding-top: 0.9rem; }
+.asistentes-conexiones .campo-titulo { margin-top: 0; }
+.asistentes-conexiones ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.5rem; }
+.asistentes-conexiones li { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.75rem; border-radius: 11px; background: var(--laca-tarjeta); border: 1px solid var(--laca-borde); }
+.asistentes-conexion-icono { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 10px; background: var(--activo-velo); color: var(--oro); }
+.asistentes-conexion-texto { flex: 1; min-width: 0; display: grid; gap: 0.1rem; }
+.asistentes-conexion-texto strong { font-size: 0.88rem; overflow-wrap: anywhere; }
+.asistentes-conexion-texto small { font-size: 0.76rem; color: var(--laca-sub); }
 
 @media (max-width: 860px) {
-  .claude-cuerpo { grid-template-columns: minmax(0, 1fr); }
-  .claude-conexiones li { flex-wrap: wrap; }
+  .asistentes-cuerpo { grid-template-columns: minmax(0, 1fr); }
+  .asistentes-conexiones li { flex-wrap: wrap; }
+}
+@media (max-width: 420px) {
+  .asistentes-botones { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* ── Autorizar a Claude (/autorizar, fuera del menú) ───────────────────── */
+/* ── Autorizar a un asistente de IA (/autorizar, fuera del menú) ──────── */
 
 .autorizar-shell {
   --bg: #0b0a0c;

@@ -49,10 +49,10 @@ const MODULOS = [
     ver: 'Ver quién tiene acceso al portal', editar: 'Invitar usuarios y armar perfiles (nunca con más permisos que los suyos)' },
   { clave: 'saldo', grupo: 'Configuración', label: 'Saldo de IA', icono: 'wallet',
     ver: 'Ver el saldo, las recargas y el consumo del asistente', editar: 'Recargar saldo con Mercado Pago' },
-  { clave: 'claude', grupo: 'Claude', label: 'Claude (conector MCP)', icono: 'bot',
+  { clave: 'claude', grupo: 'Asistentes de IA', label: 'Asistentes de IA (Claude, ChatGPT, Gemini…)', icono: 'sparkles',
     niveles: ['Sin acceso', 'Consultar', 'Consultar y actuar'],
-    ver: 'Conectar su Claude para consultar los datos de las secciones que puede ver',
-    editar: 'Además, que Claude haga cambios donde puede editar (responder chats, cambiar estados)' },
+    ver: 'Conectar su asistente de IA para consultar los datos de las secciones que puede ver',
+    editar: 'Además, que la IA haga cambios donde puede editar (responder chats, cambiar estados)' },
 ];
 const CLAVES = MODULOS.map(m => m.clave);
 const MAXIMO = Object.fromEntries(MODULOS.map(m => [m.clave, m.soloVer ? VER : EDITAR]));

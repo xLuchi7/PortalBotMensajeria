@@ -5,7 +5,7 @@ const herramientas = require('../services/mcpHerramientas');
 const logs = require('../services/logService');
 const { crearLimite } = require('../services/limiteService');
 
-// Conector MCP para Claude (docs/FUNCIONES.md › Claude (MCP)).
+// Conector MCP para asistentes de IA: Claude, ChatGPT, Gemini, Grok… (docs/FUNCIONES.md › Asistentes de IA (MCP)).
 // - /mcp: servidor MCP por Streamable HTTP, sin estado: cada POST trae un
 //   mensaje JSON-RPC (o un lote) y se responde con JSON. Sin SSE (GET = 405).
 // - OAuth 2.1: metadatos (RFC 9728 y 8414), registro dinámico (RFC 7591),
@@ -66,7 +66,7 @@ function servidorAutorizacion(req, res) {
     token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
     revocation_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
     scopes_supported: ['portal'],
-    service_documentation: `${b}/integraciones#claude`,
+    service_documentation: `${b}/integraciones#asistentes`,
   });
 }
 router.get('/.well-known/oauth-authorization-server', servidorAutorizacion);
@@ -101,7 +101,7 @@ router.post('/oauth/register', parsers, async (req, res) => {
   }
 });
 
-// El navegador del usuario llega acá desde Claude: la pantalla del portal pide
+// El navegador del usuario llega acá desde la IA (Claude, ChatGPT…): la pantalla del portal pide
 // la sesión (o el login) y muestra "Permitir / Cancelar" (client/src/pages/Autorizar.jsx).
 router.get('/oauth/authorize', (req, res) => {
   const i = req.originalUrl.indexOf('?');
@@ -157,7 +157,7 @@ const llamadasPorConexion = crearLimite({ max: 120, ventanaMs: 60 * 1000 });
 
 function sinAutorizacion(req, res, error) {
   res.set('WWW-Authenticate', `Bearer resource_metadata="${metadatosRecurso(req)}"${error ? `, error="${error}"` : ''}`);
-  return res.status(401).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Falta autorizar Ryu Hub en Claude' } });
+  return res.status(401).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Falta autorizar Ryu Hub en tu asistente de IA' } });
 }
 
 async function autenticar(req, res, next) {

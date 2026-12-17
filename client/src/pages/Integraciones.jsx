@@ -83,11 +83,13 @@ function IntegracionesCompleta({ clienteId }) {
   const conexion = data?.conexion;
   const conectado = conexion && conexion.estado !== 'desinstalada';
   const configurado = data?.configurado;
+  // Shopify se habilita a pedido: el negocio que no lo tiene no ve su tarjeta (el admin sí, para habilitarlo).
+  const mostrarShopify = esAdmin || configurado;
 
   return (
     <>
       <PageHead icono="plug" titulo="Integraciones"
-                sub="Conectá las herramientas que ya usás. Con Shopify, el bot vende con tu catálogo, precios y stock reales; con Meta Ads y Mercado Pago, el Dashboard muestra lo que gastás en anuncios y lo que de verdad te queda." />
+                sub="Conectá las herramientas que ya usás. Con tu tienda online, el bot vende con tu catálogo, precios y stock reales; con Meta Ads y Mercado Pago, el Dashboard muestra lo que gastás en anuncios y lo que de verdad te queda." />
 
       <InstalacionPendiente clienteId={clienteId} cliente={cliente} esAdmin={esAdmin}
                             alConectar={r => { reload(); if (r.jobId) setParams({ sync: r.jobId }, { replace: true }); }} />
@@ -96,6 +98,11 @@ function IntegracionesCompleta({ clienteId }) {
       {CONEXION_UN_CLICK && <WhatsAppConexion clienteId={clienteId} />}
       {CONEXION_UN_CLICK && <EmailConexion clienteId={clienteId} />}
 
+      {CONEXION_UN_CLICK
+        ? <TiendasConexion clienteId={clienteId} />
+        : TIENDANUBE_UN_CLICK && <TiendasConexion clienteId={clienteId} plataformas={['tiendanube']} />}
+
+      {mostrarShopify && (
       <div className="negocio-layout">
         <div className="card integracion-card">
           <div className="integracion-head">
@@ -160,6 +167,7 @@ function IntegracionesCompleta({ clienteId }) {
           )}
         </div>
       </div>
+      )}
 
       {data && conectado && data.linkCompra && (
         <VentaPorLink clienteId={clienteId} inicial={data.linkCompra.activo} />
@@ -175,10 +183,6 @@ function IntegracionesCompleta({ clienteId }) {
       </div>
 
       <ClaudeConexion clienteId={clienteId} />
-
-      {CONEXION_UN_CLICK
-        ? <TiendasConexion clienteId={clienteId} />
-        : TIENDANUBE_UN_CLICK && <TiendasConexion clienteId={clienteId} plataformas={['tiendanube']} />}
 
       <section className="integraciones-proximas" aria-labelledby="integraciones-proximas-titulo">
         <h2 id="integraciones-proximas-titulo">Próximamente</h2>

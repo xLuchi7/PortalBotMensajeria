@@ -29,7 +29,7 @@ const PASOS = {
   tienda: {
     icono: 'shoppingBag',
     titulo: 'Conectá tu tienda online',
-    texto: 'Con Shopify el asistente conoce tu catálogo y stock, manda links de compra y recupera carritos abandonados.',
+    texto: 'Con Tiendanube o Shopify el asistente conoce tu catálogo, precios y stock, y vende con eso por WhatsApp.',
     hecho: p => `Conectada${p.detalle ? ` · ${p.detalle}` : ''}`,
     error: 'La conexión tiene un problema: volvé a conectarla.',
     ir: '/integraciones',

@@ -27,8 +27,12 @@ const MODULOS = [
     ver: 'Ver las facturas emitidas y descargarlas', editar: 'Facturar ventas, anularlas y configurar ARCA' },
   { clave: 'articulos', grupo: 'Ventas', label: 'Artículos', icono: 'package',
     ver: 'Ver el catálogo, precios y stock', editar: 'Crear, editar, importar y cambiar stock' },
+  { clave: 'caja', grupo: 'Caja', label: 'Caja', icono: 'caja',
+    ver: 'Ver el flujo de caja, las compras de mercadería y los gastos mensuales', editar: 'Cargar y borrar gastos, ingresos, compras y pagos' },
   { clave: 'metaAds', grupo: 'Publicidad', label: 'Meta Ads', icono: 'target',
     ver: 'Ver campañas, resultados y creativos', editar: 'Lanzar, pausar, cambiar presupuestos y subir creativos' },
+  { clave: 'experienciaWeb', grupo: 'Publicidad', label: 'Experiencia Web (Clarity)', icono: 'mousePointer', soloVer: true,
+    ver: 'Ver cómo se mueven los visitantes en la tienda y en qué páginas se traban' },
   { clave: 'configuracion', grupo: 'Configuración', label: 'Configuración', icono: 'settings',
     ver: 'Ver la configuración del negocio', editar: 'Cambiar el logo del negocio' },
   { clave: 'ia', grupo: 'Configuración', label: 'Configuración IA', icono: 'sparkles',
@@ -103,12 +107,16 @@ const REGLAS = [
 
   [/^\/(inicio|dashboard)(\/|$)/, m('dashboard')],
   [/^\/(negocio|aprendizajes)(\/|$)/, m('ia')],
+  // Configuración WSP (menú de bienvenida y derivación): es comportamiento del bot, como Configuración IA.
+  [/^\/wsp-config(\/|$)/, m('ia')],
   [/^\/(articulos|importar)(\/|$)/, m('articulos')],
 
   // Chats: la bandeja es de Chats; una conversación la abren Chats y Reclamos.
   [/^\/chats$/, m('chats')],
   [/^\/chats\//, m('chats', 'reclamos')],
   [/^\/adjuntos\//, m('chats', 'reclamos')],
+  // Respuestas rápidas: las usa (y las carga) quien responde chats o reclamos.
+  [/^\/respuestas-rapidas(\/|$)/, m('chats', 'reclamos')],
   [/^\/humano-solicitado(\/|$)/, m('chats')],
   [/^\/(escalamientos|reclamos-bandeja)(\/|$)/, m('reclamos')],
 
@@ -125,6 +133,9 @@ const REGLAS = [
   [/^\/meta-ads\//, m('metaAds')],
   [/^\/mercadopago$/, { get: ['integraciones', 'dashboard'], otro: ['integraciones'] }],
   [/^\/mercadopago\//, m('integraciones')],
+  [/^\/clarity\/resumen$/, { get: ['experienciaWeb'] }],
+  [/^\/clarity$/, { get: ['integraciones', 'experienciaWeb'], otro: ['integraciones'] }],
+  [/^\/clarity\//, m('integraciones')],
 
   [/^\/consultas(\/|$)/, m('consultas')],
   [/^\/(integraciones|shopify|email|instalacion)(\/|$)/, m('integraciones')],
@@ -135,6 +146,7 @@ const REGLAS = [
   [/^\/whatsapp(\/conectar)?$/, m('integraciones')],
   [/^\/equipo(\/|$)/, m('usuarios')],
   [/^\/facturas(\/|$)/, m('facturas')],
+  [/^\/caja(\/|$)/, m('caja')],
   // El saldo lo ve cualquiera (barra de arriba); movimientos y recargas, Saldo de IA. Ajuste y config: solo admin.
   [/^\/saldo$/, { get: LIBRE }],
   [/^\/saldo\//, m('saldo')],

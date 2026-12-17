@@ -29,11 +29,12 @@ const tools = [
   },
   {
     name: 'ver_productos_disponibles',
-    description: 'Lista los productos que hay para vender AHORA (solo los que tienen stock), con precio. Usala cuando el cliente pide información en general, pregunta qué venden o qué tienen, y en la conversación NO se venía hablando de un producto puntual: en vez de preguntarle sobre qué producto quiere info, mostrale directamente lo disponible. Si pregunta por una línea, marca o categoría (ej. "kids", "iluminación"), pasala en filtro para traer solo esos. Si ya se venía hablando de un producto puntual, no uses esta: usá buscar_articulos para ESE producto.',
+    description: 'Lista los productos que hay para vender AHORA (solo los que tienen stock), con precio. Usala cuando el cliente pide información en general, pregunta qué venden o qué tienen, y en la conversación NO se venía hablando de un producto puntual: en vez de preguntarle sobre qué producto quiere info, mostrale directamente lo disponible. Si pregunta por una línea, marca o categoría (ej. "kids", "iluminación"), pasala en filtro para traer solo esos. Si ya se venía hablando de un producto puntual, no uses esta: usá buscar_articulos para ESE producto. Si el cliente quiere COMPRAR y no dijo qué (tocó «Comprar» en el menú, o escribe "quiero comprar", "quiero hacer un pedido"), usala con paraComprar: true: le llega una foto de cada producto disponible con su descripción, y vos le preguntás qué le interesa y qué cantidad para armarle el pedido.',
     input_schema: {
       type: 'object',
       properties: {
         filtro: { type: 'string', description: 'Opcional: línea, marca o categoría que pidió el cliente, ej: "kids". Vacío = todo lo disponible.' },
+        paraComprar: { type: 'boolean', description: 'true si el cliente quiere comprar y no dijo qué producto: le manda una foto (una sola) de cada producto disponible con su descripción.' },
       },
       required: [],
     },
@@ -583,6 +584,60 @@ function resumirArticulos(rows, { descripcion: maxDescripcion = 400, infoNegocio
 // Tope de fotos por respuesta, para no inundar el chat.
 const MAX_FOTOS_POR_RESPUESTA = 8;
 const MAX_FOTOS_POR_ARTICULO = 5;
+
+// Moneda de los precios del catálogo: la de la tienda (o la de los links de compra). Si falla, pesos.
+const SIMBOLO_MONEDA = { USD: 'US$', EUR: '€', BRL: 'R$' };
+async function simboloCatalogo(clienteId) {
+  try {
+    const f = (await ejecutar('dbo.usp_Portal_MonedaTiendaObtener', { clienteId: [sql.Int, clienteId] })).recordset?.[0] || {};
+    const m = String(f.monedaTienda || f.monedaLinks || '').toUpperCase();
+    return SIMBOLO_MONEDA[m] || '$';
+  } catch {
+    return '$';
+  }
+}
+
+// "Quiero comprar" sin decir qué (opción «Comprar» del menú de bienvenida, Configuración WSP): una sola foto
+// por producto disponible, con nombre, precio y descripción en el epígrafe. `nombre` queda limpio (el bot lo
+// usa en la nota del historial y para no repetir fotos) y el texto de la foto va en `epigrafe`.
+// Las variantes (talle/color) comparten foto: van juntas en un mismo producto, cada una con su precio si difieren.
+const MAX_EPIGRAFE = 700;
+function vidrieraParaComprar(rows, filtro, fotosTurno, simbolo = '$') {
+  const plano = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const grupos = new Map();
+  for (const r of rows) {
+    const clave = r.imagenes[0] || `sin-foto:${r.nombre}`;
+    if (!grupos.has(clave)) grupos.set(clave, { foto: r.imagenes[0] || null, filas: [] });
+    grupos.get(clave).filas.push(r);
+  }
+  const enviadas = fotosTurno.reduce((n, f) => n + (Number(f.cantidad) || 0), 0);
+  const lugar = Math.max(0, MAX_FOTOS_POR_RESPUESTA - enviadas);
+  const fotos = [];
+  const sinFoto = [];
+  for (const { foto, filas } of grupos.values()) {
+    const [p] = filas;
+    if (!foto || fotos.length >= lugar) { sinFoto.push(p.nombre); continue; }
+    const plata = v => `${simbolo} ${Number(v || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
+    const precios = filas.map(f => Number(f.precio || 0));
+    const mismoPrecio = precios.every(x => x === precios[0]);
+    const variantes = filas.filter(f => f.opciones).map(f => (mismoPrecio ? f.opciones : `${f.opciones} (${plata(f.precio)})`));
+    const detalle = plano(p.infoBot) || plano(p.descripcion);
+    let epigrafe = `*${p.nombre}* · ${mismoPrecio ? plata(p.precio) : `desde ${plata(Math.min(...precios))}`}`;
+    if (variantes.length > 1 || (variantes.length && !mismoPrecio)) epigrafe += `\nDisponible en: ${variantes.join(' / ')}`;
+    if (detalle) epigrafe += `\n\n${detalle}`;
+    if (epigrafe.length > MAX_EPIGRAFE) epigrafe = `${epigrafe.slice(0, MAX_EPIGRAFE - 1)}…`;
+    fotos.push({ nombre: p.nombre, epigrafe, urls: [foto] });
+  }
+  const lista = JSON.stringify(resumirArticulos(rows, { descripcion: 150, infoNegocio: 300 }));
+  const instrucciones = fotos.length
+    ? `Ya le llegan ${fotos.length === 1 ? '1 foto' : `${fotos.length} fotos`} justo antes de tu mensaje, una por producto, cada una con nombre, precio y descripción. En tu mensaje NO repitas las descripciones ni los precios: cerrá con un mensaje cálido y corto, por ejemplo "Te puedo ofrecer todo esto 🙌 Decime qué te interesa y qué cantidad, y te armo el pedido."${sinFoto.length ? ` Estos productos también están disponibles pero no van con foto: ${sinFoto.join(', ')}; nombralos en una línea.` : ''}`
+    : 'Ninguno de estos productos tiene foto: mostráselos en una lista corta con nombre y precio, y cerrá con "Te puedo ofrecer todo esto 🙌 Decime qué te interesa y qué cantidad, y te armo el pedido."';
+  return {
+    resultado: `${lista}\n(Estos son TODOS los productos con stock${filtro ? ` que coinciden con "${filtro}"` : ''}. ${instrucciones} No ofrezcas nada que no esté en esta lista. Cuando te diga qué producto y qué cantidad quiere, armale el pedido como siempre (link de compra).)`,
+    fotos,
+    evento: { tipo: 'intencion', origen: 'ver_productos_disponibles' },
+  };
+}
 // El detalle técnico de un error queda en el log; a Claude solo le llega un aviso genérico.
 function errorInterno(que, err) {
   console.error(`[herramientas-bot] Error al ${que}:`, err.message);
@@ -655,6 +710,7 @@ async function ejecutarHerramienta(clienteId, nombre, { userId, input = {}, turn
             : 'Ahora no hay productos con stock. No ofrezcas nada: decile que por el momento no hay stock y ofrecele avisarle cuando entre.',
         };
       }
+      if (input.paraComprar === true) return vidrieraParaComprar(rows, filtro, fotosTurno, await simboloCatalogo(clienteId));
       // Descripción corta: es una lista para elegir, el detalle sale después con buscar_articulos.
       return { resultado: `${JSON.stringify(resumirArticulos(rows, { descripcion: 150, infoNegocio: 300 }))}\n(Estos son TODOS los productos con stock${filtro ? ` que coinciden con "${filtro}"` : ''}. Mostráselos al cliente en una lista corta con nombre y precio —si hay variantes del mismo producto, agrupalas— y preguntale cuál le interesa. No ofrezcas ningún producto que no esté en esta lista.)` };
     } catch (err) {

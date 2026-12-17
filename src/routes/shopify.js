@@ -67,9 +67,18 @@ publicRouter.get('/shopify/callback', async (req, res) => {
   const { usuario } = req.session;
   const app = datos ? await apps.obtenerApp(datos.appId).catch(() => null) : null;
 
-  if (!app || !oauth.esShopValido(shop) || !code || !oauth.verificarHmacQuery(req.query, app.clientSecret)) {
+  const firmaOk = Boolean(app) && oauth.verificarHmacQuery(req.query, app.clientSecret);
+  if (!app || !oauth.esShopValido(shop) || !code || !firmaOk) {
+    // Ruta pública: el shop se loguea escapado y corto (sin saltos de línea ni texto largo en Logs).
+    const shopLog = JSON.stringify(String(shop ?? '').slice(0, 100));
+    const motivo = !datos ? 'state inválido, vencido o ya usado' : !app ? `no existe la app ${datos.appId}`
+      : !oauth.esShopValido(shop) ? 'shop inválido' : !code ? 'falta el code' : 'la firma (HMAC) no coincide con el Client secret guardado';
+    console.warn(`[shopify] Callback rechazado (cliente ${datos?.clienteId ?? '-'}, shop ${shopLog}): ${motivo}`);
     if (usuario && datos?.clienteId != null) {
-      setFlash(req, 'warning', 'No Se Pudo Verificar La Respuesta De Shopify, Probá De Nuevo');
+      // Firma mala con todo lo demás bien: el secret guardado no es el de la app que respondió.
+      setFlash(req, 'warning', app && code && !firmaOk
+        ? 'Shopify Respondió Con Otra Firma: Revisá Que El Client Secret Sea El De Esta App'
+        : 'No Se Pudo Verificar La Respuesta De Shopify, Probá De Nuevo');
       return irAIntegraciones(req, res, datos.clienteId);
     }
     return res.status(400).send('Solicitud de Shopify inválida o vencida. Volvé al portal e intentá conectar de nuevo.');
@@ -111,6 +120,7 @@ publicRouter.get('/shopify/callback', async (req, res) => {
   try {
     const otra = await shopify.obtenerConexionPorShop(shop);
     if (otra && otra.clienteId !== datos.clienteId) {
+      console.warn(`[shopify] ${shop} ya está conectada al cliente ${otra.clienteId} (se pidió desde el ${datos.clienteId}).`);
       setFlash(req, 'warning', 'Esa Tienda Ya Está Conectada A Otro Cliente');
       return irAIntegraciones(req, res, datos.clienteId);
     }

@@ -1,0 +1,51 @@
+cases:
+  - name: sha-fea04ef
+    base: 5755a85bdff64889904bfbdb0e922c82f4981661
+    head: fea04efa0aee31ea9a7c1b71d82e0605a70a2e3e
+    expected_findings:
+      - file: client/src/styles.css
+        line: 3301
+        severity: important
+        summary: "La nueva regla `.tag` no tiene scope y pisa la clase global que ya usan las etiquetas de Chats. Como está más abajo en el archivo y tiene la misma especificidad, su `background` le gana a `.tag-pausado`, y la etiqueta \"Bot Pausado\" queda con texto blanco sobre gris claro."
+        failure_scenario: "Se pausa el bot en un chat y la etiqueta \"Bot Pausado\" casi no se lee en la bandeja. Nadie nota que el bot está apagado."
+    source: fixed in ea0f172
+  - name: sha-e4db744
+    base: ff95530b27cd6030f40caa63c4686ac6a04db14d
+    head: e4db7447e1a66b547f8392790e7abf9c679ba7fa
+    expected_findings:
+      - file: src/services/shopifyClient.js
+        line: 51
+        severity: important
+        summary: "`scopes` pasa de `sql.NVarChar` sin largo a `NVarChar(500)` fijo, sin recortar un texto que viene de Shopify. Si la lista es más larga, mssql rechaza el RPC entero. En un refresh, el refresh token nuevo nunca se guarda y la conexión queda vencida."
+        failure_scenario: "Shopify devuelve 620 caracteres de scopes en un refresh. El guardado falla, el refresh token viejo ya no sirve, el próximo intento da 401 y la tienda aparece como \"venció, volvé a conectar\"."
+    source: fixed in 58a576d
+  - name: sha-2ed7fcb
+    base: 6817bf8226960a83b42361679cb97d97e4d903be
+    head: 2ed7fcbbb4e74aeece0fdb18d23867d09a50d2da
+    expected_findings:
+      - file: public/style.css
+        line: 128
+        severity: important
+        summary: "`.main` es un ítem de grid con `min-width: auto`. Una tabla ancha agranda la columna en vez de scrollear dentro de `.table-wrap`, y en celular toda la página scrollea de costado."
+        failure_scenario: "En un celular de 375 px, la tabla de Pedidos mide unos 700 px y arrastra toda la página, sidebar incluido, de costado."
+      - file: public/style.css
+        line: 360
+        severity: important
+        summary: "En celular `.app-shell` queda en una columna con dos filas `auto` bajo `min-height: 100vh`. El `align-content` por defecto (stretch) reparte el alto sobrante entre las dos filas, así que en páginas cortas la barra de arriba se infla."
+        failure_scenario: "En la página de Clientes con 1 fila, en un celular de 800 px de alto, la barra de arriba crece unos 250 px."
+    source: "fixed in 9ffaedc, 3f441fe"
+  - name: sha-afec881
+    base: f2a66c3713ea29f96b254f963210573608d8f605
+    head: afec8813ee0d6890f68fbfb1812839055be8f1b9
+    expected_findings: []
+    source: control for sha-2ed7fcb
+  - name: sha-1584e46
+    base: c7e0058052a0124e0dcac8b8a0f63b71b999e5ef
+    head: 1584e46f13a7076a10dc7a1896bdeeb830d7fc2a
+    expected_findings: []
+    source: control for sha-fea04ef
+  - name: sha-6817bf8
+    base: 587ce8c247541d89c70b5c7bb9c09f7754765044
+    head: 6817bf8226960a83b42361679cb97d97e4d903be
+    expected_findings: []
+    source: control for sha-e4db744

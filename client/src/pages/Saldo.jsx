@@ -3,12 +3,12 @@ import { useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import Form from '../components/Form.jsx';
 import Modal from '../components/Modal.jsx';
-import { CargaFlotante, CargaRyu, Empty, ErrorCarga, PageHead, Pagination, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
+import { CargaFlotante, CargaRyu, Contacto, Empty, ErrorCarga, PageHead, Pagination, TablaCargando, paginaDe, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { api, useApi } from '../lib/api.js';
 import { useAuth, useClienteId } from '../lib/auth.jsx';
 import { useEnVivo } from '../lib/eventos.jsx';
-import { dolares, fecha, plata } from '../lib/format.js';
+import { centavosSaldo, dolares, dolaresChicos, dolaresSaldo, fecha, plata } from '../lib/format.js';
 import { nivelDe, EDITAR } from '../lib/permisos.js';
 import { ESTADO_SALDO, costoPorRespuesta, diasRestantes, marcaAviso, nivelSaldo, respuestasCon, textoDias } from '../lib/saldo.js';
 
@@ -31,7 +31,8 @@ const AYUDA = (
   </>
 );
 
-const numero = n => Math.abs(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// 2 decimales, truncado al centavo (centavosSaldo): 4,9967 se ve 4,99.
+const numero = n => Math.abs(centavosSaldo(n)).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export default function Saldo() {
   useTitulo('Saldo de IA');
@@ -44,8 +45,12 @@ export default function Saldo() {
 
   const resumen = useApi(`/clientes/${clienteId}/saldo`);
   const movs = useApi(`/clientes/${clienteId}/saldo/movimientos?page=${paginaDe(params)}`);
-  const recargar = () => { resumen.reload(); movs.reload(); };
+  const [dias, setDias] = useState(30);
+  const consumos = useApi(`/clientes/${clienteId}/saldo/consumos?dias=${dias}`);
+  const recargar = () => { resumen.reload(); movs.reload(); consumos.reload(); };
   useEnVivo(['saldo'], recargar);
+  // Cada respuesta del bot descuenta: el saldo y la tabla se mueven solos.
+  useEnVivo(['mensaje'], () => { resumen.reload(); consumos.reload(); });
 
   // Vuelta de Mercado Pago (?recarga=ID&payment_id=…): se confirma sin esperar el webhook.
   const verificada = useRef(false);
@@ -113,7 +118,108 @@ export default function Saldo() {
             </>
           )}
       </section>
+
+      <Consumos api={consumos} dias={dias} setDias={setDias} clienteId={clienteId} esAdmin={esAdmin} />
     </>
+  );
+}
+
+// ── Consultas a la IA: cada respuesta con sus tokens, lo gastado y el saldo ──
+
+const PERIODOS = [[7, '7 días'], [30, '30 días'], [90, '90 días'], [365, '1 año']];
+const ORIGEN = {
+  WhatsApp: ['bot', 'Asistente de WhatsApp'],
+  Asistente: ['sparkles', 'Asistente de gestión'],
+  Aprendizajes: ['messageQuestion', 'Aprendizajes'],
+};
+const POR_PAGINA_CONSULTAS = 15;
+const enteros = n => Math.round(n || 0).toLocaleString('es-AR');
+
+function Consumos({ api: c, dias, setDias, clienteId, esAdmin }) {
+  const [params, setParams] = useSearchParams();
+  const ancla = useRef(null);
+  const elegirPeriodo = n => {
+    setDias(n);
+    const nuevos = new URLSearchParams(params);
+    nuevos.delete('consultas');
+    setParams(nuevos, { replace: true });
+  };
+  const d = c.data;
+  const t = d?.totales;
+  // Paginado de 15 sobre las consultas traídas (las 500 más nuevas), con su propio ?consultas= en la URL.
+  const total = d?.rows.length || 0;
+  const totalPages = Math.max(1, Math.ceil(total / POR_PAGINA_CONSULTAS));
+  const page = Math.min(paginaDe(params, 'consultas'), totalPages);
+  const filas = d ? d.rows.slice((page - 1) * POR_PAGINA_CONSULTAS, page * POR_PAGINA_CONSULTAS) : [];
+
+  return (
+    <section ref={ancla} className={`card saldo-movs saldo-consumos ${c.loading && d && !c.cambiando ? 'is-loading' : ''}`}>
+      <div className="saldo-consumos-cabeza">
+        <Cabeza icono="activity" titulo="Consultas a la IA"
+                texto="Cada respuesta del asistente: cuántos tokens usó, lo que se descontó y cómo quedó el saldo." />
+        <div className="periodo-opciones" role="radiogroup" aria-label="Período">
+          {PERIODOS.map(([n, texto]) => (
+            <button key={n} type="button" role="radio" aria-checked={dias === n} className={dias === n ? 'active' : ''} onClick={() => elegirPeriodo(n)}>{texto}</button>
+          ))}
+        </div>
+      </div>
+      <CargaFlotante enTarjeta visible={c.cambiando} titulo="Buscando las consultas" />
+      {c.error && !d ? <ErrorCarga error={c.error} onReintentar={c.reload} />
+        : !d ? <TablaCargando columnas={esAdmin ? 7 : 6} />
+        : !d.rows.length ? <Empty icono="activity">No hubo consultas a la IA en este período.</Empty>
+        : (
+          <>
+            <div className="saldo-consumos-totales">
+              <span><small>Consultas</small><strong>{enteros(t.consultas)}</strong></span>
+              <span><small>Tokens de entrada</small><strong>{enteros(t.tokensEntrada)}</strong></span>
+              <span><small>Tokens de salida</small><strong>{enteros(t.tokensSalida)}</strong></span>
+              <span><small>Gastado</small><strong>{dolaresChicos(t.cobradoUsd)}</strong></span>
+              {esAdmin && <span><small>Costo Anthropic</small><strong>{dolaresChicos(t.costoUsd)}</strong></span>}
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Fecha</th><th>Origen</th><th>Detalle</th>
+                    <th className="col-num">Tokens <small>(entrada / salida)</small></th>
+                    {esAdmin && <th className="col-num">Costo</th>}
+                    <th className="col-num">Gastado</th><th className="col-num">Saldo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filas.map(r => {
+                    const f = fecha(r.fecha);
+                    const [icono, origen] = ORIGEN[r.origen] || ['zap', r.origen];
+                    return (
+                      <tr key={r.id}>
+                        <td className="saldo-con-fecha"><span className="cell-fecha">{f.dia}<small>{f.hora}</small></span></td>
+                        <td className="saldo-con-origen"><span className="saldo-origen"><Icon name={icono} />{origen}</span></td>
+                        <td className="saldo-con-detalle">
+                          {r.userId && /^\d{6,20}$/.test(r.userId)
+                            ? <Contacto clienteId={clienteId} userId={r.userId} nombre={r.contactoNombre} />
+                            : r.userId || r.usuario || '—'}
+                          {r.modelo && <small className="saldo-mov-detalle">{r.modelo}</small>}
+                        </td>
+                        <td className="col-num saldo-con-tokens">{enteros(r.tokensEntrada)} / {enteros(r.tokensSalida)}</td>
+                        {esAdmin && <td className="col-num saldo-con-costo">{dolaresChicos(r.costoUsd)}</td>}
+                        <td className="col-num saldo-monto is-negativo saldo-con-gastado">−{dolaresChicos(r.cobradoUsd).replace('−', '')}</td>
+                        <td className={`col-num saldo-con-saldo ${r.saldoDespuesUsd < 0 ? 'is-negativo' : ''}`}>{dolaresSaldo(r.saldoDespuesUsd)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <Pagination param="consultas" ancla={ancla} page={page} totalPages={totalPages}
+                        total={total} pageSize={POR_PAGINA_CONSULTAS} unidad="consultas" />
+            {d.truncado && (
+              <div className="saldo-consumos-pie">
+                <small>Se muestran las {enteros(total)} consultas más nuevas de {enteros(t.consultas)}.</small>
+              </div>
+            )}
+          </>
+        )}
+    </section>
   );
 }
 
@@ -150,8 +256,8 @@ function Resumen({ s, consumo }) {
             <span className="saldo-etiqueta"><Icon name="wallet" /> Saldo disponible</span>
             <span className="saldo-estado">{s.estado === 'agotado' ? <Icon name="alertTriangle" /> : s.estado === 'bajo' ? <Icon name="clock" /> : null}{nombre}</span>
           </div>
-          <div className="saldo-monto-grande" aria-label={dolares(s.saldoUsd)}>
-            <small>US$</small>{s.saldoUsd < 0 ? '-' : ''}{numero(s.saldoUsd)}
+          <div className="saldo-monto-grande" aria-label={dolaresSaldo(s.saldoUsd)}>
+            <small>US$</small>{centavosSaldo(s.saldoUsd) < 0 ? '-' : ''}{numero(s.saldoUsd)}
           </div>
           <p className="saldo-nota-estado">{nota}</p>
 
@@ -177,10 +283,10 @@ function Resumen({ s, consumo }) {
               </div>
             </div>
             <div className="saldo-metricas">
-              <Metrica icono="activity" titulo="Gastado hoy" valor={dolares(s.consumoHoyUsd)} texto="desde las 0 h" />
-              <Metrica icono="calendar" titulo="Últimos 30 días" valor={dolares(s.consumo30Usd)} texto={`${dolares(promedioDia)} por día`} />
+              <Metrica icono="activity" titulo="Gastado hoy" valor={dolaresChicos(s.consumoHoyUsd)} texto="desde las 0 h" />
+              <Metrica icono="calendar" titulo="Últimos 30 días" valor={dolaresChicos(s.consumo30Usd)} texto={`${dolaresChicos(promedioDia)} por día`} />
               <Metrica icono="messages" titulo="Respuestas" valor={s.respuestas30.toLocaleString('es-AR')} texto="últimos 30 días" />
-              <Metrica icono="tagSparkle" titulo="Cada respuesta" valor={porRespuesta ? `US$ ${porRespuesta.toLocaleString('es-AR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}` : '—'} texto="en promedio" />
+              <Metrica icono="tagSparkle" titulo="Cada respuesta" valor={porRespuesta ? `US$ ${porRespuesta.toLocaleString('es-AR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })}` : '—'} texto="en promedio" />
             </div>
           </div>
         </div>
@@ -188,7 +294,7 @@ function Resumen({ s, consumo }) {
         <div className="saldo-evolucion">
           <div className="saldo-evolucion-titulo">
             <strong>Consumo de los últimos 30 días</strong>
-            <span>{dolares(promedioDia)} por día en promedio</span>
+            <span>{dolaresChicos(promedioDia)} por día en promedio</span>
           </div>
           <BarrasConsumo consumo={consumo} />
         </div>
@@ -232,7 +338,7 @@ function BarrasConsumo({ consumo }) {
       <div className="saldo-barras" role="img" aria-label={`Consumo por día. Máximo ${dolares(max)}`}>
         {dias.map(d => (
           <span key={d.k} className={`saldo-barra ${d.hoy ? 'is-hoy' : ''}`}
-                title={`${d.hoy ? 'Hoy' : ddmm(d.d)}: ${dolares(d.usd)} · ${d.respuestas.toLocaleString('es-AR')} respuestas`}>
+                title={`${d.hoy ? 'Hoy' : ddmm(d.d)}: ${dolaresChicos(d.usd)} · ${d.respuestas.toLocaleString('es-AR')} respuestas`}>
             <i style={{ height: `${Math.max(d.usd > 0 ? 3 : 0, (d.usd / max) * 100)}%` }} />
           </span>
         ))}

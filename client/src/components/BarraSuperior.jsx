@@ -4,7 +4,7 @@ import Icon from './Icon.jsx';
 import { api } from '../lib/api.js';
 import { useAvisar } from './Toasts.jsx';
 import { useConfirm } from './Confirm.jsx';
-import { dolares, fecha, iniciales, plata } from '../lib/format.js';
+import { dolares, dolaresChicos, dolaresSaldo, fecha, iniciales, plata } from '../lib/format.js';
 import { urlFoto } from '../lib/imagen.js';
 import { ListaAvisos } from './Avisos.jsx';
 import AlertasImportantes from './AlertasImportantes.jsx';
@@ -150,8 +150,8 @@ function Saldo({ saldo, base }) {
   const [nombre, nota] = ESTADO_SALDO[saldo.estado] || ESTADO_SALDO.ok;
   const nivel = nivelSaldo(saldo);
   const dias = textoDias(diasRestantes(saldo));
-  const monto = dolares(Math.max(saldo.saldoUsd, 0));
-  const label = `Saldo de IA: ${dolares(saldo.saldoUsd)}. ${nombre}`;
+  const monto = dolaresSaldo(Math.max(saldo.saldoUsd, 0));
+  const label = `Saldo de IA: ${dolaresSaldo(saldo.saldoUsd)}. ${nombre}`;
   const contenido = (
     <>
       {/* Lo pendiente nunca va sin ícono: con saldo bajo la billetera pasa a alerta. */}
@@ -170,7 +170,7 @@ function Saldo({ saldo, base }) {
           <span>Saldo de IA</span>
           <span className="barra-saldo-panel-chip">{nombre}</span>
         </div>
-        <strong className="barra-saldo-panel-monto">{dolares(saldo.saldoUsd)}</strong>
+        <strong className="barra-saldo-panel-monto">{dolaresSaldo(saldo.saldoUsd)}</strong>
         {saldo.estado !== 'sin_cobro' && (
           <span className="barra-saldo-panel-nivel" aria-hidden="true">
             <i style={{ width: `${nivel}%` }} />
@@ -181,7 +181,7 @@ function Saldo({ saldo, base }) {
         <ul className="barra-saldo-panel-datos">
           {saldo.respuestasRestantes != null && <li><span>Alcanza para</span><strong>~{saldo.respuestasRestantes.toLocaleString('es-AR')} respuestas</strong></li>}
           {dias && <li><span>Al ritmo de los últimos 30 días</span><strong>{dias}</strong></li>}
-          <li><span>Gastado hoy</span><strong>{dolares(saldo.consumoHoyUsd)}</strong></li>
+          <li><span>Gastado hoy</span><strong>{dolaresChicos(saldo.consumoHoyUsd)}</strong></li>
           {saldo.avisoUsd > 0 && <li><span>Aviso de saldo bajo</span><strong>{dolares(saldo.avisoUsd)}</strong></li>}
         </ul>
         {puedeVer

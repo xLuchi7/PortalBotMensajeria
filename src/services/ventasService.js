@@ -443,4 +443,4 @@ async function reporte(clienteId, { desde, hasta } = {}) {
   };
 }
 
-module.exports = { reporte };
+module.exports = { reporte, leerSeries };

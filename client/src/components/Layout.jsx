@@ -40,14 +40,21 @@ const GRUPOS = [
       claves: 'facturar factura electronica arca afip cae comprobantes nota de credito anular masivo' },
     { ruta: 'articulos', label: 'Artículos', icono: 'package', claves: 'productos catalogo stock precios' },
   ] },
+  { titulo: 'Caja', icono: 'caja', items: [
+    { ruta: 'caja', label: 'Flujo de Caja', icono: 'caja', claves: 'caja flujo gastos ingresos egresos plata saldo resultado finanzas contabilidad' },
+    { ruta: 'caja/compras', label: 'Compras', icono: 'shoppingBag', claves: 'compras mercaderia proveedores stock deuda facturas de compra' },
+    { ruta: 'caja/mensuales', label: 'Gastos Mensuales', icono: 'repeat', claves: 'gastos fijos mensuales alquiler sueldos servicios vencimientos pagar' },
+  ] },
   { titulo: 'Publicidad', icono: 'difusion', items: [
     { ruta: 'meta-ads', label: 'Campañas Meta', icono: 'target', claves: 'meta ads facebook instagram anuncios publicidad gestor presupuesto pausar roas' },
     { ruta: 'meta-ads/lanzar', label: 'Lanzador', icono: 'rocket', claves: 'meta ads facebook instagram anuncios publicidad lanzar subir crear campaña' },
     { ruta: 'meta-ads/creativos', label: 'Creativos', icono: 'image', claves: 'meta ads facebook instagram anuncios imagenes videos vista previa biblioteca' },
+    { ruta: 'experiencia-web', label: 'Experiencia Web', icono: 'mousePointer', claves: 'clarity microsoft friccion grabaciones mapa de calor rage clicks visitas tienda web comportamiento' },
   ] },
   { titulo: 'Configuración', icono: 'ajustes', items: [
     { ruta: 'configuracion', label: 'Configuración', icono: 'settings', claves: 'logo negocio marca imagen ajustes' },
     { ruta: 'configuracion-ia', label: 'Configuración IA', icono: 'sparkles', claves: 'negocio datos horario telefono alertas aprendizajes enseñar respuestas preguntas' },
+    { ruta: 'configuracion-wsp', label: 'Configuración WSP', icono: 'messages', claves: 'whatsapp wsp menu bienvenida saludo opciones derivacion plantillas formularios' },
     { ruta: 'integraciones', label: 'Integraciones', icono: 'plug', claves: 'shopify conectar meta ads facebook mercado pago token whatsapp mail email tiendanube mercado libre tiktok google' },
     { ruta: 'plantillas', label: 'Plantillas', icono: 'fileText', claves: 'whatsapp mensajes meta aprobacion' },
     { ruta: 'campanias', label: 'Campañas', icono: 'megaphone', claves: 'envio masivo difusion marketing' },
@@ -357,7 +364,7 @@ export default function Layout() {
   // Solo las secciones que el perfil del usuario puede ver (lib/permisos.js).
   const visible = i => puedeVerPantalla(permisos, i.ruta);
   const gruposVisibles = GRUPOS.map(g => ({ ...g, items: g.items.filter(visible) })).filter(g => g.items.length);
-  const itemsDe = g => g.items.map(i => ({ ...i, clave: i.ruta, to: `${base}/${i.ruta}`, end: i.ruta === 'meta-ads' }));
+  const itemsDe = g => g.items.map(i => ({ ...i, clave: i.ruta, to: `${base}/${i.ruta}`, end: i.ruta === 'meta-ads' || i.ruta === 'caja' }));
   // Pantalla de solo lectura: el perfil la puede ver pero no cambiar.
   const moduloActual = clienteId ? moduloDePantalla(location.pathname) : null;
   const soloLectura = Boolean(moduloActual && moduloActual !== TOTAL && nivelDe(permisos, moduloActual) === VER);

@@ -30,12 +30,14 @@ import Seguimiento from './pages/Seguimiento.jsx';
 import Articulos from './pages/Articulos.jsx';
 import ArticuloForm from './pages/ArticuloForm.jsx';
 import ConfiguracionIA from './pages/ConfiguracionIA.jsx';
+import ConfiguracionWsp from './pages/ConfiguracionWsp.jsx';
 import Integraciones from './pages/Integraciones.jsx';
 import Plantillas from './pages/Plantillas.jsx';
 import Formularios from './pages/Formularios.jsx';
 import Tiendas from './pages/Tiendas.jsx';
 import Campanias from './pages/Campanias.jsx';
 import MetaAdsCampanias from './pages/MetaAdsCampanias.jsx';
+import ExperienciaWeb from './pages/ExperienciaWeb.jsx';
 import MetaAdsLanzador from './pages/MetaAdsLanzador.jsx';
 import MetaAdsCreativos from './pages/MetaAdsCreativos.jsx';
 import Logs from './pages/Logs.jsx';
@@ -44,6 +46,9 @@ import Perfil from './pages/Perfil.jsx';
 import Configuracion from './pages/Configuracion.jsx';
 import Equipo from './pages/Equipo.jsx';
 import Saldo from './pages/Saldo.jsx';
+import Caja from './pages/Caja.jsx';
+import CajaCompras from './pages/CajaCompras.jsx';
+import CajaMensuales from './pages/CajaMensuales.jsx';
 import Autorizar from './pages/Autorizar.jsx';
 import NoEncontrada from './pages/NoEncontrada.jsx';
 import { CargaRyu, Empty, PageHead } from './components/ui.jsx';
@@ -177,6 +182,9 @@ export default function App() {
         <Route path="pedidos-shopify" element={negocio(<PedidosShopify />)} />
         <Route path="ventas" element={negocio(<Ventas />)} />
         <Route path="ventas-bot" element={negocio(<VentasBot />)} />
+        <Route path="caja" element={negocio(<Caja />)} />
+        <Route path="caja/compras" element={negocio(<CajaCompras />)} />
+        <Route path="caja/mensuales" element={negocio(<CajaMensuales />)} />
         <Route path="facturas" element={negocio(<Facturas />)} />
         <Route path="facturas/guia" element={negocio(<FacturaGuia />)} />
         <Route path="facturas/:id" element={negocio(<FacturaImprimir />)} />
@@ -189,6 +197,7 @@ export default function App() {
         <Route path="perfil" element={<Perfil />} />
         <Route path="configuracion" element={negocio(<Configuracion />)} />
         <Route path="configuracion-ia" element={negocio(<ConfiguracionIA />)} />
+        <Route path="configuracion-wsp" element={negocio(<ConfiguracionWsp />)} />
         <Route path="negocio" element={<Navigate to="/configuracion-ia" replace />} />
         <Route path="aprendizajes" element={<Navigate to="/configuracion-ia#aprendizajes" replace />} />
         <Route path="integraciones" element={negocio(<Integraciones />)} />
@@ -199,6 +208,7 @@ export default function App() {
         <Route path="tiendas" element={negocio(<Tiendas />)} />
         <Route path="campanias" element={negocio(<Campanias />)} />
         <Route path="meta-ads" element={negocio(<MetaAdsCampanias />)} />
+        <Route path="experiencia-web" element={negocio(<ExperienciaWeb />)} />
         <Route path="meta-ads/lanzar" element={negocio(<MetaAdsLanzador />)} />
         <Route path="meta-ads/creativos" element={negocio(<MetaAdsCreativos />)} />
 

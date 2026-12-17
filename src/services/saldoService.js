@@ -97,6 +97,57 @@ async function movimientos(clienteId, page = 1) {
   };
 }
 
+// Cada consulta a la IA del período (SaldoConsumos, las 500 más nuevas) con sus tokens,
+// lo cobrado y cómo quedó el saldo; más los totales por origen. `fecha` ya está en hora
+// Argentina. El costo real de Anthropic y el margen solo van para el admin.
+const PERIODO_DIAS = { 7: 7, 30: 30, 90: 90, 365: 365 };
+// "15/12/2026, 10:30" (lo que espera fecha() del front). La columna ya es hora Argentina:
+// mssql la trae como si fuera UTC, por eso los getters UTC.
+function fechaTexto(v) {
+  const d = v instanceof Date ? v : new Date(v);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getUTCDate())}/${p(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}, ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+}
+// `conChats` = false: sin el número del chat (ni su nombre) para perfiles que no ven chats ni reclamos.
+const ES_NUMERO_CHAT = /^\d{6,20}$/;
+async function consumos(clienteId, dias = 30, { admin = false, conChats = true } = {}) {
+  const n = PERIODO_DIAS[dias] || 30;
+  const hoy = new Date(Date.now() - 3 * 3600 * 1000);
+  hoy.setUTCHours(0, 0, 0, 0);
+  const desde = new Date(hoy.getTime() - (n - 1) * 86400 * 1000);
+  // Hasta mañana a las 00:00, así entra todo lo de hoy (hoy a las 00:00 lo dejaba afuera).
+  const hasta = new Date(hoy.getTime() + 86400 * 1000);
+  const r = await ejecutarBot('dbo.usp_Portal_SaldoConsumos', {
+    clienteId: [sql.Int, clienteId],
+    fechaDesde: [sql.DateTime, desde],
+    fechaHasta: [sql.DateTime, hasta],
+  });
+  const filas = r.recordsets[0].map(c => ({
+    id: Number(c.id),
+    fecha: fechaTexto(c.fecha),
+    origen: c.origen,
+    modelo: c.modelo || '',
+    userId: c.referencia && (conChats || !ES_NUMERO_CHAT.test(c.referencia)) ? c.referencia : null,
+    usuario: c.usuario || null,
+    tokensEntrada: num(c.tokensEntrada) + num(c.tokensCacheEscritura) + num(c.tokensCacheLectura),
+    tokensSalida: num(c.tokensSalida),
+    cobradoUsd: num(c.cobradoUsd),
+    saldoDespuesUsd: num(c.saldoDespuesUsd),
+    ...(admin ? { costoUsd: num(c.costoUsd) } : {}),
+  }));
+  // El bot guarda el número del chat en `referencia`: se le pone el nombre del chat.
+  await require('./chatService').conNombres(clienteId, filas.filter(f => ES_NUMERO_CHAT.test(f.userId || '')));
+  const totales = r.recordsets[1].reduce((t, o) => ({
+    consultas: t.consultas + num(o.consultas),
+    tokensEntrada: t.tokensEntrada + num(o.tokensEntrada),
+    tokensSalida: t.tokensSalida + num(o.tokensSalida),
+    cobradoUsd: t.cobradoUsd + num(o.cobradoUsd),
+    ...(admin ? { costoUsd: t.costoUsd + num(o.costoUsd) } : {}),
+  }), { consultas: 0, tokensEntrada: 0, tokensSalida: 0, cobradoUsd: 0, ...(admin ? { costoUsd: 0 } : {}) });
+  return { dias: n, rows: filas, totales, truncado: totales.consultas > filas.length };
+}
+
 // Pesos por dólar de hoy (la última cotización publicada). 10 min en memoria: la pide
 // GET /saldo (barra de arriba) y así el total del modal y el cobro usan el mismo valor.
 let cotizacionMemo = { valor: 0, hasta: 0 };
@@ -314,4 +365,4 @@ async function configurar(clienteId, { cobroActivo, margenPct, avisoUsd }) {
   });
 }
 
-module.exports = { obtener, movimientos, crearRecarga, pagarConTarjeta, procesarPago, avisarAcreditada, ajustar, configurar, recargaDisponible, MINIMO_USD, MAXIMO_USD };
+module.exports = { obtener, movimientos, consumos, crearRecarga, pagarConTarjeta, procesarPago, avisarAcreditada, ajustar, configurar, recargaDisponible, MINIMO_USD, MAXIMO_USD };

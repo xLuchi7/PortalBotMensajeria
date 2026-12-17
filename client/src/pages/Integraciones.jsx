@@ -8,6 +8,7 @@ import EmailConexion from '../components/EmailConexion.jsx';
 import TiendasConexion from '../components/TiendasConexion.jsx';
 import { MetaAdsConexion } from '../components/MetaAds.jsx';
 import MercadoPagoConexion from '../components/MercadoPagoConexion.jsx';
+import ClarityConexion from '../components/ClarityConexion.jsx';
 import ClaudeConexion from '../components/ClaudeConexion.jsx';
 import { ErrorCarga, PageHead, useTitulo } from '../components/ui.jsx';
 import { useAvisar, useToast } from '../components/Toasts.jsx';
@@ -172,6 +173,7 @@ function IntegracionesCompleta({ clienteId }) {
       <div className="tiendas-grid integraciones-manuales">
         <MetaAdsConexion clienteId={clienteId} />
         <MercadoPagoConexion clienteId={clienteId} />
+        <ClarityConexion clienteId={clienteId} />
       </div>
 
       <ClaudeConexion clienteId={clienteId} />

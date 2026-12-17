@@ -29,6 +29,7 @@ const apiRoutes = require('./src/routes/api');
 const shopifyRoutes = require('./src/routes/shopify');
 const tiendasRoutes = require('./src/routes/tiendas');
 const tiendasSync = require('./src/services/tiendasSyncService');
+const clarity = require('./src/services/clarityService');
 const campanias = require('./src/services/campaniaService');
 const shopifySync = require('./src/services/shopifySyncService');
 const carritos = require('./src/services/carritoService');
@@ -203,6 +204,7 @@ const server = app.listen(config.port, () => {
     alertasMail.iniciarRevisionPeriodica();
     dashboard.iniciarSyncPeriodica();
     tiendasSync.iniciarSyncPeriodica();
+    clarity.iniciarSyncPeriodica();
     campanias.iniciarEnvioPeriodico();
   } else {
     console.log('[app] Desarrollo: tareas periódicas apagadas (TAREAS_PERIODICAS=1 para prenderlas).');

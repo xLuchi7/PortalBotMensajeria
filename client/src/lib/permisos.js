@@ -27,9 +27,12 @@ const MODULO_DE_PANTALLA = {
   'carritos-abandonados': 'ventas',
   facturas: 'facturas',
   articulos: 'articulos',
+  caja: 'caja',
   'meta-ads': 'metaAds',
+  'experiencia-web': 'experienciaWeb',
   configuracion: 'configuracion',
   'configuracion-ia': 'ia',
+  'configuracion-wsp': 'ia',
   integraciones: 'integraciones',
   plantillas: 'plantillas',
   campanias: 'campanias',
@@ -55,7 +58,7 @@ export function puedeVerPantalla(permisos, ruta) {
 }
 
 // Primera pantalla del menú que puede ver (para el inicio de un perfil sin Dashboard).
-const ORDEN = ['dashboard', 'chats', 'atencion-humana', 'reclamos', 'consultas', 'ventas', 'facturas', 'articulos', 'meta-ads',
+const ORDEN = ['dashboard', 'chats', 'atencion-humana', 'reclamos', 'consultas', 'ventas', 'facturas', 'articulos', 'caja', 'meta-ads', 'experiencia-web',
   'configuracion-ia', 'integraciones', 'plantillas', 'campanias', 'formularios', 'usuarios', 'saldo', 'configuracion'];
 export function primeraPantalla(permisos) {
   const ruta = ORDEN.find(r => puedeVerPantalla(permisos, r));

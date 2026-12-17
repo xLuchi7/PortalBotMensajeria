@@ -35,6 +35,7 @@ const avisos = require('../services/avisoService');
 const logs = require('../services/logService');
 const eventos = require('../services/eventosService');
 const aprendizajes = require('../services/aprendizajeService');
+const respuestasRapidas = require('../services/respuestaRapidaService');
 const linksCompra = require('../services/linkCompraService');
 const pedidosShopify = require('../services/pedidoShopifyService');
 const carritos = require('../services/carritoService');
@@ -53,7 +54,10 @@ const campanias = require('../services/campaniaService');
 const saldo = require('../services/saldoService');
 const alertasMail = require('../services/alertasMailService');
 const facturacion = require('../services/facturacionService');
-const { rangoDe } = require('../services/rangoFechas');
+const wspConfig = require('../services/wspConfigService');
+const caja = require('../services/cajaService');
+const clarity = require('../services/clarityService');
+const { rangoDe, hoyArgentina, sumarDias } = require('../services/rangoFechas');
 const imagenes = require('../services/imagenService');
 const oauthState = require('../services/oauthStateService');
 const { descifrar } = require('../services/cryptoService');
@@ -176,13 +180,26 @@ function paginaDe(req) {
   return Math.max(1, parseInt(req.query.page, 10) || 1);
 }
 
-// Bandejas de chats: se cargan de a 25 y, al bajar, se piden más de una vez
-// (?cantidad=50, 75…; tope 500). Sin cantidad, el paginado de siempre (?page=).
-const LOTE_BANDEJA = 25;
+// Bandejas de chats: se cargan de a 100 y, al bajar, se piden más de una vez
+// (?cantidad=200, 300…; tope 500). Sin cantidad, el paginado de siempre (?page=).
+const LOTE_BANDEJA = 100;
 function loteDe(req) {
   const cantidad = parseInt(req.query.cantidad, 10);
   if (!cantidad) return { page: paginaDe(req), pageSize: LOTE_BANDEJA };
   return { page: 1, pageSize: Math.min(500, Math.max(LOTE_BANDEJA, cantidad)) };
+}
+
+// La misma bandeja con los mismos filtros la piden todas las pestañas a la vez con
+// cada aviso: una sola consulta a la base por Cliente y filtros (cacheCorto, se
+// invalida con cada evento). Las filas cacheadas no se tocan (conNoLeidos copia).
+// La huella va en la misma entrada y se lee ANTES que las filas: nunca sale una lista
+// vieja con una huella nueva (el front no recargaría). Si llega un cambio entre las dos
+// lecturas, la huella queda vieja y el próximo polling recarga.
+function bandejaCacheada(req, nombre, filtros, fn) {
+  return memo(req.clienteId, `bandeja:${nombre}:${JSON.stringify(filtros)}`, async () => {
+    const huella = await chats.huellaBandeja(req.clienteId);
+    return { resultado: await fn(filtros), huella };
+  });
 }
 
 // Suma a cada fila cuántos mensajes del cliente no leyó este usuario. Si falla
@@ -191,7 +208,7 @@ let avisoNoLeidos = false;
 async function conNoLeidos(req, resultado) {
   try {
     const mapa = await chats.noLeidos(req.clienteId, req.session.usuario?.id, resultado.rows.map(r => r.userId));
-    resultado.rows.forEach(r => { r.noLeidos = mapa.get(r.userId) || 0; });
+    return { ...resultado, rows: resultado.rows.map(r => ({ ...r, noLeidos: mapa.get(r.userId) || 0 })) };
   } catch (err) {
     if (!avisoNoLeidos) { avisoNoLeidos = true; console.warn('[chats] No leídos no disponibles:', err.message); }
   }
@@ -1246,8 +1263,11 @@ router.put('/clientes/:clienteId/negocio', resolveClienteAccess, h(async (req, r
 // Número al que el bot le escribe por WhatsApp cuando un chat pasa a revisión
 // humana (piden una persona o insultan). Vacío = no se avisa a nadie.
 router.put('/clientes/:clienteId/negocio/alertas', resolveClienteAccess, h(async (req, res) => {
-  const digitos = texto(req.body.telefonoAlertas, 40).replace(/\D/g, '');
-  if (digitos && (digitos.length < 10 || digitos.length > 15)) {
+  // Siempre internacional (WhatsApp rechaza "3873300107" con "(#100) Invalid parameter"): 10 dígitos o menos = sin código de
+  // país; Argentina sin el 9 de celular (54 + 10 dígitos) se completa.
+  let digitos = texto(req.body.telefonoAlertas, 40).replace(/\D/g, '').replace(/^00/, '');
+  if (/^54\d{10}$/.test(digitos)) digitos = `549${digitos.slice(2)}`;
+  if (digitos && (digitos.length < 11 || digitos.length > 15)) {
     return falla(res, 400, 'Número Inválido: Poné El Código De País, Ej. +54 9 11 1234-5678');
   }
   await clientes.setTelefonoAlertas(req.clienteId, digitos || null);
@@ -1334,6 +1354,59 @@ router.post('/clientes/:clienteId/aprendizajes/:id/borrar', resolveClienteAccess
   const id = parseInt(req.params.id, 10) || 0;
   if (!(await aprendizajes.borrar(req.clienteId, id))) return falla(res, 404, 'Aprendizaje No Encontrado');
   ok(res, 'Aprendizaje Borrado');
+}));
+
+// ── Respuestas rápidas ──────────────────────────────────────────────────────
+// Como las de WhatsApp Business: en el chat, "/" + atajo pone el mensaje guardado.
+
+router.get('/clientes/:clienteId/respuestas-rapidas', resolveClienteAccess, h(async (req, res) => {
+  res.json({ rows: await respuestasRapidas.listar(req.clienteId), tope: respuestasRapidas.TOPE });
+}));
+
+function datosRespuestaRapida(body) {
+  return {
+    atajo: respuestasRapidas.limpiarAtajo(body.atajo),
+    mensaje: texto(body.mensaje, respuestasRapidas.MAX_MENSAJE).trim(),
+  };
+}
+
+const MENSAJE_RESPUESTA_RAPIDA = {
+  repetido: 'Ya Tenés Otra Respuesta Rápida Con Ese Atajo',
+  tope: `Llegaste Al Tope De ${respuestasRapidas.TOPE} Respuestas Rápidas: Borrá Alguna`,
+  no_existe: 'Respuesta Rápida No Encontrada',
+};
+
+router.post('/clientes/:clienteId/respuestas-rapidas', resolveClienteAccess, h(async (req, res) => {
+  const datos = datosRespuestaRapida(req.body);
+  if (!datos.atajo || !datos.mensaje) return falla(res, 400, 'Completá El Atajo Y El Mensaje');
+  const resultado = await respuestasRapidas.guardar(req.clienteId, datos, req.session.usuario.email);
+  if (resultado !== 'ok') return falla(res, resultado === 'no_existe' ? 404 : 400, MENSAJE_RESPUESTA_RAPIDA[resultado]);
+  ok(res, 'Respuesta Rápida Guardada');
+}));
+
+router.post('/clientes/:clienteId/respuestas-rapidas/importar', resolveClienteAccess, h(async (req, res) => {
+  const lista = (Array.isArray(req.body.respuestas) ? req.body.respuestas : []).slice(0, respuestasRapidas.TOPE)
+    .map(r => datosRespuestaRapida(r || {}))
+    .filter(r => r.atajo && r.mensaje);
+  if (!lista.length) return falla(res, 400, 'No Encontramos Respuestas Para Cargar');
+  const r = await respuestasRapidas.importar(req.clienteId, lista, req.session.usuario.email);
+  const extra = [r.repetidas ? `${r.repetidas} Ya Estaban` : '', r.sinLugar ? `${r.sinLugar} No Entraron (Tope ${respuestasRapidas.TOPE})` : ''].filter(Boolean).join(', ');
+  (r.agregadas ? ok : aviso)(res, `${r.agregadas} Respuestas Rápidas Cargadas${extra ? ` · ${extra}` : ''}`, r);
+}));
+
+router.post('/clientes/:clienteId/respuestas-rapidas/:id', resolveClienteAccess, h(async (req, res) => {
+  const id = parseInt(req.params.id, 10) || 0;
+  const datos = datosRespuestaRapida(req.body);
+  if (!datos.atajo || !datos.mensaje) return falla(res, 400, 'Completá El Atajo Y El Mensaje');
+  const resultado = await respuestasRapidas.guardar(req.clienteId, { ...datos, id }, req.session.usuario.email);
+  if (resultado !== 'ok') return falla(res, resultado === 'no_existe' ? 404 : 400, MENSAJE_RESPUESTA_RAPIDA[resultado]);
+  ok(res, 'Respuesta Rápida Actualizada');
+}));
+
+router.post('/clientes/:clienteId/respuestas-rapidas/:id/borrar', resolveClienteAccess, h(async (req, res) => {
+  const id = parseInt(req.params.id, 10) || 0;
+  if (!(await respuestasRapidas.borrar(req.clienteId, id))) return falla(res, 404, MENSAJE_RESPUESTA_RAPIDA.no_existe);
+  ok(res, 'Respuesta Rápida Borrada');
 }));
 
 // Interruptor general del bot.
@@ -1594,18 +1667,10 @@ router.get('/clientes/:clienteId/importar/:jobId/errores.xlsx', resolveClienteAc
 
 // Bandeja: lista de chats con filtros + huella para el polling en tiempo real.
 router.get('/clientes/:clienteId/chats', resolveClienteAccess, h(async (req, res) => {
-  const [resultado, huella] = await Promise.all([
-    chats.listarChats(req.clienteId, {
-      ...loteDe(req),
-      q: texto(req.query.q, 50),
-      estado: req.query.estado,
-      bot: req.query.bot,
-    }),
-    huellaDe(req.clienteId),
-  ]);
+  const filtros = { ...loteDe(req), q: texto(req.query.q, 50), estado: req.query.estado, bot: req.query.bot };
+  const { resultado, huella } = await bandejaCacheada(req, 'chats', filtros, f => chats.listarChats(req.clienteId, f));
   res.set('Cache-Control', 'no-store');
-  await conNoLeidos(req, resultado);
-  res.json({ ...resultado, huella, estados: chats.ESTADOS, envioHabilitado: bot.envioHabilitado(), adjuntosHabilitados: config.adjuntosActivos });
+  res.json({ ...(await conNoLeidos(req, resultado)), huella, estados: chats.ESTADOS, envioHabilitado: bot.envioHabilitado(), adjuntosHabilitados: config.adjuntosActivos });
 }));
 
 // Polling: cambia con cada mensaje nuevo o cuando se pausa/reactiva un chat.
@@ -1767,14 +1832,20 @@ router.post('/clientes/:clienteId/chats/:userId/revision/atender', resolveClient
   ok(res, 'Marcado Como Atendido');
 }));
 
-// Pausa / reactiva el bot para un número puntual.
+// Pausa / reactiva el bot para un número puntual. Con `indefinida` (true/false) se
+// marca o se saca la pausa sin vencimiento: el bot queda pausado igual y nada
+// automático lo reactiva (en AguirreSRL, la reactivación por 1 h sin mensajes).
 router.post('/clientes/:clienteId/chats/:userId/bot', resolveClienteAccess, h(async (req, res) => {
-  const activo = req.body.activo === true;
+  const indefinida = typeof req.body.indefinida === 'boolean' ? req.body.indefinida : undefined;
+  const activo = indefinida === undefined && req.body.activo === true;
   // Reactivar el bot da por atendido el pedido de persona (si había uno pendiente).
   if (activo) await chats.atenderRevision(req.clienteId, String(req.params.userId).slice(0, 100), req.session.usuario.email);
-  const listo = await chats.setBotChat(req.clienteId, String(req.params.userId).slice(0, 100), activo, req.session.usuario.email);
+  const listo = await chats.setBotChat(req.clienteId, String(req.params.userId).slice(0, 100), activo, req.session.usuario.email, indefinida);
   if (!listo) return falla(res, 404, 'Chat No Encontrado');
-  (activo ? ok : aviso)(res, activo ? 'Bot Reactivado En Este Chat' : 'Bot Pausado: Ya No Le Responde', { activo });
+  const datos = { activo, indefinida: indefinida === true };
+  if (indefinida === true) return aviso(res, 'Bot Pausado Hasta Que Lo Reactives', datos);
+  if (indefinida === false) return ok(res, 'Pausa Indefinida Quitada', datos);
+  (activo ? ok : aviso)(res, activo ? 'Bot Reactivado En Este Chat' : 'Bot Pausado: Ya No Le Responde', datos);
 }));
 
 // ── Escalamientos ───────────────────────────────────────────────────────────
@@ -1786,13 +1857,10 @@ router.get('/clientes/:clienteId/escalamientos', resolveClienteAccess, h(async (
 // Bandeja de la página Reclamos: chats con reclamos + los reclamos de cada uno.
 // El estado de cada reclamo se cambia con POST .../escalamientos/:id/estado.
 router.get('/clientes/:clienteId/reclamos-bandeja', resolveClienteAccess, h(async (req, res) => {
-  const [resultado, huella] = await Promise.all([
-    chats.listarReclamosBandeja(req.clienteId, { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50) }),
-    huellaDe(req.clienteId),
-  ]);
+  const { resultado, huella } = await bandejaCacheada(req, 'reclamos', { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50) },
+    f => chats.listarReclamosBandeja(req.clienteId, f));
   res.set('Cache-Control', 'no-store');
-  await conNoLeidos(req, resultado);
-  res.json({ ...resultado, huella, envioHabilitado: bot.envioHabilitado(), adjuntosHabilitados: config.adjuntosActivos });
+  res.json({ ...(await conNoLeidos(req, resultado)), huella, envioHabilitado: bot.envioHabilitado(), adjuntosHabilitados: config.adjuntosActivos });
 }));
 
 router.post('/clientes/:clienteId/escalamientos/:id/estado', resolveClienteAccess, h(async (req, res) => {
@@ -1812,13 +1880,10 @@ router.post('/clientes/:clienteId/escalamientos/:id/estado', resolveClienteAcces
 // La conversación se abre con las rutas de /chats/:userId (historial, enviar, bot).
 
 router.get('/clientes/:clienteId/humano-solicitado', resolveClienteAccess, h(async (req, res) => {
-  const [resultado, huella] = await Promise.all([
-    chats.listarHumanoSolicitado(req.clienteId, { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50) }),
-    huellaDe(req.clienteId),
-  ]);
+  const { resultado, huella } = await bandejaCacheada(req, 'humano', { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50) },
+    f => chats.listarHumanoSolicitado(req.clienteId, f));
   res.set('Cache-Control', 'no-store');
-  await conNoLeidos(req, resultado);
-  res.json({ ...resultado, huella, envioHabilitado: bot.envioHabilitado(), adjuntosHabilitados: config.adjuntosActivos });
+  res.json({ ...(await conNoLeidos(req, resultado)), huella, envioHabilitado: bot.envioHabilitado(), adjuntosHabilitados: config.adjuntosActivos });
 }));
 
 router.post('/clientes/:clienteId/humano-solicitado/:userId/estado', resolveClienteAccess, h(async (req, res) => {
@@ -2280,6 +2345,46 @@ router.post('/clientes/:clienteId/mercadopago', resolveClienteAccess, h(async (r
 router.post('/clientes/:clienteId/mercadopago/desconectar', resolveClienteAccess, h(async (req, res) => {
   await mercadoPago.desconectar(req.clienteId);
   ok(res, 'Mercado Pago Desconectado');
+}));
+
+// ── Microsoft Clarity (comportamiento de los visitantes en la tienda) ───────
+
+const conSqlClarity = fn => h(async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    if (clarity.sinSql(err)) return falla(res, 409, 'Falta Correr El SQL De Clarity');
+    throw err;
+  }
+});
+
+router.get('/clientes/:clienteId/clarity', resolveClienteAccess, conSqlClarity(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ conexion: await clarity.obtenerConexion(req.clienteId) });
+}));
+
+router.post('/clientes/:clienteId/clarity', resolveClienteAccess, conSqlClarity(async (req, res) => {
+  try {
+    await clarity.conectar(req.clienteId, { token: req.body?.token, proyecto: req.body?.proyecto });
+  } catch (err) {
+    if (err instanceof clarity.ClarityError) return falla(res, 400, 'No Pudimos Conectar Clarity', { detalle: err.message });
+    throw err;
+  }
+  logs.info('clarity_conectado', { clienteId: req.clienteId });
+  ok(res, 'Clarity Conectado');
+}));
+
+router.post('/clientes/:clienteId/clarity/desconectar', resolveClienteAccess, conSqlClarity(async (req, res) => {
+  await clarity.desconectar(req.clienteId);
+  ok(res, 'Clarity Desconectado');
+}));
+
+// ?desde&hasta (días locales); por defecto los últimos 30 días hasta ayer (la foto de hoy se saca a la noche).
+router.get('/clientes/:clienteId/clarity/resumen', resolveClienteAccess, conSqlClarity(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const ayer = sumarDias(hoyArgentina(), -1);
+  const rango = rangoDe(req.query.desde, req.query.hasta) || { desde: sumarDias(ayer, -29), hasta: ayer };
+  res.json(await clarity.resumen(req.clienteId, rango));
 }));
 
 // ── Consultas ───────────────────────────────────────────────────────────────
@@ -2831,6 +2936,25 @@ router.post('/clientes/:clienteId/whatsapp/formularios-respuestas/atender', reso
   ok(res, atendida ? 'Respuesta Atendida' : 'Respuesta Sin Atender', { cambiadas: n });
 }));
 
+// ── Configuración WSP: menú de bienvenida y mensaje de derivación (wspConfigService) ──
+router.get('/clientes/:clienteId/wsp-config', resolveClienteAccess, h(async (req, res) => {
+  res.json(await wspConfig.obtener(req.clienteId));
+}));
+
+router.put('/clientes/:clienteId/wsp-config/menu', resolveClienteAccess, h(async (req, res) => {
+  const { menu, error } = wspConfig.validarMenu(req.body?.menu);
+  if (error) return falla(res, 400, error);
+  await wspConfig.guardarMenu(req.clienteId, menu);
+  ok(res, menu.activo ? 'Menú Guardado' : 'Menú Apagado', { menu });
+}));
+
+router.put('/clientes/:clienteId/wsp-config/derivacion', resolveClienteAccess, h(async (req, res) => {
+  const mensaje = req.body?.mensaje;
+  if (mensaje != null && typeof mensaje !== 'string') return falla(res, 400, 'Mensaje Inválido');
+  await wspConfig.guardarDerivacion(req.clienteId, mensaje || '');
+  ok(res, 'Mensaje De Derivación Guardado');
+}));
+
 router.put('/clientes/:clienteId/whatsapp/formularios/:flowId/reclamo', resolveClienteAccess, h(async (req, res) => {
   if (!/^\d{5,30}$/.test(String(req.params.flowId))) return falla(res, 404, 'Formulario No Encontrado');
   const activo = req.body?.activo === true;
@@ -2907,6 +3031,14 @@ router.get('/clientes/:clienteId/saldo', resolveClienteAccess, h(async (req, res
 router.get('/clientes/:clienteId/saldo/movimientos', resolveClienteAccess, h(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json(await saldo.movimientos(req.clienteId, paginaDe(req)));
+}));
+
+// Cada consulta del asistente con tokens y lo cobrado (?dias=7|30|90|365).
+router.get('/clientes/:clienteId/saldo/consumos', resolveClienteAccess, h(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  // Quien no ve chats ni reclamos no recibe los números ni los nombres de los contactos (como en eventosService).
+  const conChats = permisos.puede(misPermisos(req), ['chats', 'reclamos']);
+  res.json(await saldo.consumos(req.clienteId, parseInt(req.query.dias, 10), { admin: esAdminDe(req), conChats }));
 }));
 
 const recargasPorCliente = crearLimite({ max: 10, ventanaMs: 15 * 60 * 1000 });
@@ -3173,6 +3305,132 @@ router.post('/clientes/:clienteId/facturas/comprobantes/:id/anular', resolveClie
 
 router.post('/clientes/:clienteId/facturas/comprobantes/:id/reintentar', resolveClienteAccess, conSqlFacturas(async (req, res) => {
   responderEmision(req, res, await facturacion.reintentar(req.clienteId, Number(req.params.id), req.session.usuario.email), 'reintentada');
+}));
+
+// ── Caja: flujo de caja, compras de mercadería y gastos mensuales (cajaService) ──
+
+const conSqlCaja = fn => h(async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (err) {
+    if (caja.sinSql(err)) return falla(res, 503, 'Falta Correr El SQL De Caja');
+    if (err instanceof caja.CajaError) return falla(res, 400, err.message);
+    if (err?.number === 50001) return falla(res, 404, err.message);
+    if (esDuplicado(err)) return falla(res, 409, 'Ese Gasto Ya Está Pago Este Mes');
+    throw err;
+  }
+});
+const usuarioDe = req => req.session.usuario?.id || null;
+const cambioCaja = req => eventos.emitir(req.clienteId, 'caja');
+
+function rangoCaja(req) {
+  const r = rangoDe(req.query.desde, req.query.hasta);
+  if (r) return r;
+  const hoy = hoyArgentina();
+  return { desde: `${hoy.slice(0, 7)}-01`, hasta: hoy };
+}
+
+router.get('/clientes/:clienteId/caja', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await caja.flujo(req.clienteId, rangoCaja(req), { moneda: texto(req.query.moneda, 3).toUpperCase() }));
+}));
+
+router.get('/clientes/:clienteId/caja/categorias', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  res.json(await caja.categorias(req.clienteId));
+}));
+
+router.post('/clientes/:clienteId/caja/categorias', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  const c = await caja.crearCategoria(req.clienteId, req.body);
+  if (c.existia) return aviso(res, 'Esa Categoría Ya Existía: La Dejamos Elegida', { categoria: c });
+  ok(res, 'Categoría Creada', { categoria: c });
+}));
+
+router.post('/clientes/:clienteId/caja/movimientos', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  const ingreso = req.body?.tipo === 'ingreso';
+  await caja.guardarMovimiento(req.clienteId, null, req.body, usuarioDe(req));
+  cambioCaja(req);
+  ok(res, ingreso ? 'Ingreso Cargado' : 'Gasto Cargado');
+}));
+
+router.put('/clientes/:clienteId/caja/movimientos/:id', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  await caja.guardarMovimiento(req.clienteId, Number(req.params.id), req.body, usuarioDe(req));
+  cambioCaja(req);
+  ok(res, 'Movimiento Guardado');
+}));
+
+router.delete('/clientes/:clienteId/caja/movimientos/:id', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  if (!(await caja.borrarMovimiento(req.clienteId, Number(req.params.id)))) return falla(res, 404, 'Movimiento No Encontrado');
+  cambioCaja(req);
+  ok(res, 'Movimiento Borrado');
+}));
+
+router.get('/clientes/:clienteId/caja/compras', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await caja.listarCompras(req.clienteId, { ...rangoCaja(req), soloPendientes: req.query.pendientes === '1' }));
+}));
+
+router.post('/clientes/:clienteId/caja/compras', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  await caja.guardarCompra(req.clienteId, null, req.body, usuarioDe(req));
+  cambioCaja(req);
+  ok(res, 'Compra Registrada');
+}));
+
+router.put('/clientes/:clienteId/caja/compras/:id', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  await caja.guardarCompra(req.clienteId, Number(req.params.id), req.body, usuarioDe(req));
+  cambioCaja(req);
+  ok(res, 'Compra Guardada');
+}));
+
+router.delete('/clientes/:clienteId/caja/compras/:id', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  if (!(await caja.borrarCompra(req.clienteId, Number(req.params.id)))) return falla(res, 404, 'Compra No Encontrada');
+  cambioCaja(req);
+  ok(res, 'Compra Borrada');
+}));
+
+router.post('/clientes/:clienteId/caja/compras/:id/pagos', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  await caja.pagarCompra(req.clienteId, Number(req.params.id), req.body, usuarioDe(req));
+  cambioCaja(req);
+  ok(res, 'Pago Registrado');
+}));
+
+router.get('/clientes/:clienteId/caja/mensuales', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await caja.listarMensuales(req.clienteId, texto(req.query.periodo, 7)));
+}));
+
+router.post('/clientes/:clienteId/caja/mensuales', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  await caja.guardarMensual(req.clienteId, null, req.body);
+  cambioCaja(req);
+  ok(res, 'Gasto Mensual Creado');
+}));
+
+router.post('/clientes/:clienteId/caja/mensuales/pagar', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  const n = await caja.pagarMensuales(req.clienteId, texto(req.body?.periodo, 7), req.body?.items, usuarioDe(req));
+  cambioCaja(req);
+  if (!n) return aviso(res, 'Esos Gastos Ya Estaban Pagos');
+  ok(res, n === 1 ? 'Gasto Pagado' : `${n} Gastos Pagados`);
+}));
+
+router.put('/clientes/:clienteId/caja/mensuales/:id', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  await caja.guardarMensual(req.clienteId, Number(req.params.id), req.body);
+  cambioCaja(req);
+  ok(res, 'Gasto Mensual Guardado');
+}));
+
+router.post('/clientes/:clienteId/caja/mensuales/:id/baja', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  const periodo = texto(req.body?.periodo, 7);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(periodo)) return falla(res, 400, 'Revisá El Mes');
+  const r = await caja.bajaMensual(req.clienteId, Number(req.params.id), periodo);
+  if (!r.cambiados) return falla(res, 404, 'Gasto Mensual No Encontrado');
+  cambioCaja(req);
+  ok(res, r.borrado ? 'Gasto Mensual Borrado' : 'Gasto Mensual Dado De Baja');
+}));
+
+router.post('/clientes/:clienteId/caja/mensuales/:id/reactivar', resolveClienteAccess, conSqlCaja(async (req, res) => {
+  const r = await caja.bajaMensual(req.clienteId, Number(req.params.id), null);
+  if (!r.cambiados) return falla(res, 404, 'Gasto Mensual No Encontrado');
+  cambioCaja(req);
+  ok(res, 'Gasto Mensual Reactivado');
 }));
 
 // ── Errores ─────────────────────────────────────────────────────────────────

@@ -3,13 +3,17 @@
 // servidor (`{APP_URL}/mcp`, OAuth propio con registro dinámico).
 //
 // - `abrir`: la pantalla de esa IA donde se agrega un conector personalizado. El
-//   botón copia la dirección y abre esa pantalla; `pasos` es lo que queda por hacer ahí.
+//   botón "Conectar X" del modal copia la dirección y abre esa pantalla.
+// - `pasos`: lo que hay que hacer en la IA después de abrirla. `{ pegar: true }`
+//   marca el paso donde se pega la dirección (ahí el modal la muestra con Copiar).
+//   El último paso ("Permitir" en Ryu Hub) lo agrega el modal.
 // - `directorio`: cuando Ryu Hub esté publicado en el directorio de esa IA (como
 //   Firecrawl en claude.ai/directory/connectors/firecrawl), poner acá el link de la
-//   ficha: el botón pasa a ser de un click (abre la ficha → Conectar → Permitir).
+//   ficha: el botón la abre directo y los pasos se reducen a Conectar → Permitir.
 //   Ver docs/FUNCIONES.md › Asistentes de IA.
 //
-// Las rutas de los menús las cambian seguido: revisarlas si un cliente no las encuentra.
+// Las pantallas de cada IA cambian seguido: si un cliente no encuentra un botón,
+// revisar acá. Claude verificado 2026-12-17; el resto sale de guías públicas.
 
 export const ASISTENTES = [
   {
@@ -19,11 +23,12 @@ export const ASISTENTES = [
     abrir: 'https://claude.ai/customize/connectors',
     directorio: null,
     pasos: [
-      <>Tocá <strong>+ Agregar</strong> › <strong>Agregar conector personalizado</strong>.</>,
-      <>Nombre: <strong>Ryu Hub</strong>. En la dirección pegá con <strong>Ctrl+V</strong> y tocá <strong>Agregar</strong>.</>,
-      <>Tocá <strong>Conectar</strong>: se abre Ryu Hub y elegís <strong>Permitir</strong>.</>,
+      { texto: <>Arriba a la derecha tocá <strong>Agregar</strong> y elegí <strong>Conector personalizado</strong>.</> },
+      { texto: <>En <strong>URL del servidor</strong> pegá la dirección (<kbd>Ctrl</kbd>+<kbd>V</kbd>) y tocá <strong>Continuar</strong>.</>, pegar: true },
     ],
-    nota: 'Con el plan gratis entra un solo conector personalizado. En Claude Team o Enterprise lo agrega quien administra la organización.',
+    aviso: <>Claude va a decir que <strong>Anthropic no verificó este conector</strong>: es normal, aparece con todo lo que todavía no está en su directorio. Por eso tampoco vas a encontrar Ryu Hub en el buscador.</>,
+    nota: 'Con el plan gratis de Claude entra un solo conector personalizado. En Claude Team o Enterprise lo agrega quien administra la organización.',
+    usar: <>En un chat nuevo de Claude tocá <strong>+</strong> › <strong>Conectores</strong> y prendé <strong>Ryu Hub</strong>.</>,
   },
   {
     clave: 'chatgpt',
@@ -32,11 +37,12 @@ export const ASISTENTES = [
     abrir: 'https://chatgpt.com/plugins',
     directorio: null,
     pasos: [
-      <>Tocá <strong>+</strong> › <strong>Agregar servidor MCP personalizado</strong>.</>,
-      <>Nombre: <strong>Ryu Hub</strong>. Pegá la dirección con <strong>Ctrl+V</strong>, autenticación <strong>OAuth</strong>, y creálo.</>,
-      <>Se abre Ryu Hub: elegís <strong>Permitir</strong> y listo.</>,
+      { texto: <>Tocá <strong>+</strong> (o <strong>Agregar</strong>) y elegí <strong>Servidor MCP personalizado</strong>.</> },
+      { texto: <>Ponele de nombre <strong>Ryu Hub</strong>, pegá la dirección (<kbd>Ctrl</kbd>+<kbd>V</kbd>), elegí autenticación <strong>OAuth</strong> y creálo.</>, pegar: true },
     ],
+    aviso: <>ChatGPT puede avisar que la app no está verificada: es normal para conectores propios.</>,
     nota: 'Según tu plan, ChatGPT puede pedirte prender el Modo desarrollador (Configuración › Apps) antes de dejarte agregarlo.',
+    usar: <>En un chat nuevo tocá <strong>+</strong> y elegí <strong>Ryu Hub</strong>.</>,
   },
   {
     clave: 'gemini',
@@ -45,11 +51,11 @@ export const ASISTENTES = [
     abrir: 'https://gemini.google.com/',
     directorio: null,
     pasos: [
-      <>Abrí <strong>Configuración y ayuda</strong> › <strong>Apps conectadas</strong> › <strong>Agregar una app personalizada</strong>.</>,
-      <>Nombre: <strong>Ryu Hub</strong>. Pegá la dirección con <strong>Ctrl+V</strong> y guardá.</>,
-      <>Se abre Ryu Hub: elegís <strong>Permitir</strong> y listo.</>,
+      { texto: <>Abrí <strong>Configuración y ayuda</strong> › <strong>Apps conectadas</strong> › <strong>Agregar una app personalizada</strong>.</> },
+      { texto: <>Ponele de nombre <strong>Ryu Hub</strong>, pegá la dirección (<kbd>Ctrl</kbd>+<kbd>V</kbd>) y guardá.</>, pegar: true },
     ],
     nota: 'Google lo está habilitando de a poco (planes AI Pro y Ultra, algunos países). Si no ves la opción, todavía no llegó a tu cuenta.',
+    usar: <>Pedile a Gemini lo que necesites mencionando <strong>Ryu Hub</strong>.</>,
   },
   {
     clave: 'grok',
@@ -58,11 +64,11 @@ export const ASISTENTES = [
     abrir: 'https://grok.com/connectors',
     directorio: null,
     pasos: [
-      <>Tocá <strong>Nuevo conector</strong> › <strong>Personalizado</strong>.</>,
-      <>Nombre: <strong>Ryu Hub</strong>. Pegá la dirección con <strong>Ctrl+V</strong> y guardá.</>,
-      <>Se abre Ryu Hub: elegís <strong>Permitir</strong> y listo.</>,
+      { texto: <>Tocá <strong>Nuevo conector</strong> y elegí <strong>Personalizado</strong>.</> },
+      { texto: <>Ponele de nombre <strong>Ryu Hub</strong>, pegá la dirección (<kbd>Ctrl</kbd>+<kbd>V</kbd>) y guardá.</>, pegar: true },
     ],
     nota: 'En Grok Business o Enterprise lo agrega quien administra el equipo.',
+    usar: <>En un chat nuevo prendé el conector <strong>Ryu Hub</strong>.</>,
   },
   {
     clave: 'perplexity',
@@ -71,11 +77,11 @@ export const ASISTENTES = [
     abrir: 'https://www.perplexity.ai/account/connectors',
     directorio: null,
     pasos: [
-      <>Tocá <strong>Agregar conector</strong> › <strong>Personalizado</strong> (o <strong>MCP remoto</strong>).</>,
-      <>Nombre: <strong>Ryu Hub</strong>. Pegá la dirección con <strong>Ctrl+V</strong>, autenticación <strong>OAuth</strong>, y guardá.</>,
-      <>Se abre Ryu Hub: elegís <strong>Permitir</strong> y listo.</>,
+      { texto: <>Tocá <strong>Agregar conector</strong> y elegí <strong>Personalizado</strong> (o <strong>MCP remoto</strong>).</> },
+      { texto: <>Ponele de nombre <strong>Ryu Hub</strong>, pegá la dirección (<kbd>Ctrl</kbd>+<kbd>V</kbd>), autenticación <strong>OAuth</strong>, y guardá.</>, pegar: true },
     ],
     nota: 'Los conectores personalizados están en los planes Pro y Max.',
+    usar: <>En una búsqueda nueva prendé <strong>Ryu Hub</strong> en las fuentes.</>,
   },
   {
     clave: 'otra',
@@ -84,9 +90,8 @@ export const ASISTENTES = [
     abrir: null,
     directorio: null,
     pasos: [
-      <>Buscá en su configuración la parte de <strong>conectores</strong>, <strong>MCP</strong> o <strong>apps personalizadas</strong>.</>,
-      <>Agregá uno nuevo de tipo <strong>remoto / HTTP</strong> y pegá la dirección con <strong>Ctrl+V</strong>.</>,
-      <>Cuando se abra Ryu Hub, elegís <strong>Permitir</strong>.</>,
+      { texto: <>En la configuración de tu IA buscá <strong>Conectores</strong>, <strong>MCP</strong> o <strong>Apps personalizadas</strong>.</> },
+      { texto: <>Agregá uno nuevo de tipo <strong>remoto / HTTP</strong> y pegá la dirección (<kbd>Ctrl</kbd>+<kbd>V</kbd>).</>, pegar: true },
     ],
     nota: 'Sirve cualquier app compatible con MCP remoto y OAuth.',
   },

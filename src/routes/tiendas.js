@@ -100,6 +100,8 @@ async function conectarDesdePortal(req, res, datos) {
     const r = await tiendanube.conectar(clienteId, String(req.query.code));
     logs.info('tienda_conectada', { clienteId, usuario: req.session.usuario.email, detalle: { plataforma: 'tiendanube', tienda: r.nombre } });
     despuesDeConectar(clienteId, 'tiendanube');
+    // Si quedó una instalación pendiente desde la tienda, ya no hace falta confirmarla.
+    if (instalacion.leer(req)?.plataforma === 'tiendanube') instalacion.descartar(req);
     setFlash(req, r.fallas.length ? 'warning' : 'success', r.fallas.length ? 'Tiendanube Conectado, Pero Faltan Algunos Avisos Automáticos' : 'Tiendanube Conectado');
   } catch (err) {
     console.warn(`[tiendanube] Falló la conexión (cliente ${clienteId}):`, err.message);

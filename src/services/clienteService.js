@@ -75,7 +75,7 @@ function datosCliente({ razonSocial, cuit, telefono, email, zonaHoraria, wabaId 
   return {
     razonSocial: [sql.NVarChar(200), razonSocial],
     cuit: [sql.NVarChar(20), cuit],
-    telefono: [sql.NVarChar(20), normalizePhone(telefono)],
+    telefono: [sql.NVarChar(20), normalizePhone(telefono) || null], // vacío = NULL: el índice único solo ignora NULL
     email: [sql.NVarChar(200), email || null],
     zonaHoraria: [sql.NVarChar(50), zonaHoraria || 'Argentina Standard Time'],
     wabaId: [sql.NVarChar(50), wabaId || null],

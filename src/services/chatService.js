@@ -129,6 +129,41 @@ async function obtenerChat(clienteId, userId) {
   };
 }
 
+// "Revisar chats y aprender" (herramienta MCP revisar_chats_recientes): los chats con mensajes en
+// los últimos `dias`, de a `porPagina` (los más recientes primero), cada uno con sus últimos
+// mensajes del período. Para que la IA conectada vea qué respondió mal el bot.
+async function chatsParaRevisar(clienteId, { dias = 7, pagina = 1, porPagina = 15, maxMensajes = 40 } = {}) {
+  const r = await ejecutarBot('dbo.usp_Portal_ChatsParaRevisar', {
+    clienteId: [sql.Int, clienteId],
+    dias: [sql.Int, dias],
+    pagina: [sql.Int, pagina],
+    porPagina: [sql.Int, porPagina],
+    maxMensajes: [sql.Int, maxMensajes],
+  });
+  const [totales, filas, mensajes] = r.recordsets;
+  const total = totales?.[0]?.total ?? 0;
+  const porChat = new Map();
+  for (const m of mensajes || []) {
+    if (!porChat.has(m.userId)) porChat.set(m.userId, []);
+    porChat.get(m.userId).push({ de: m.role === 'user' ? 'cliente' : m.enviadoPor ? `persona (${m.enviadoPor})` : 'bot', fecha: m.fecha, texto: m.texto });
+  }
+  return {
+    dias,
+    pagina,
+    totalChats: total,
+    totalPaginas: Math.max(1, Math.ceil(total / porPagina)),
+    chats: (filas || []).map(c => ({
+      userId: c.userId,
+      nombre: c.nombre || formatearNumero(c.userId),
+      mensajesEnElPeriodo: c.mensajes,
+      ultimo: c.ultimo,
+      pidioUnaPersona: Boolean(c.pidioPersona),
+      motivo: c.motivoPersona || undefined,
+      conversacion: porChat.get(c.userId) || [],
+    })),
+  };
+}
+
 // Pausa o reactiva el bot para un número. El bot lo lee en cada mensaje entrante
 // (y otra vez antes de mandar la respuesta), así que el cambio corta al instante.
 // Al reactivar un chat pausado, el procedure corta el historial que ve Claude
@@ -356,4 +391,4 @@ async function idsPorNombre(clienteId, texto) {
   return JSON.stringify(r.recordset.map(f => f.userId));
 }
 
-module.exports = { nombresChat, conNombres, idsPorNombre, MAX_ADJUNTO, tipoAdjunto, obtenerAdjunto, ESTADOS, ESTADOS_MANUALES, noLeidos, marcarVisto, listarChats, obtenerChat,setBotChat, setEstadoManual, setNombreChat, atenderRevision, setEstadoHumano, listarHumanoSolicitado, listarReclamosBandeja, huellaBandeja };
+module.exports = { nombresChat, conNombres, idsPorNombre, MAX_ADJUNTO, tipoAdjunto, obtenerAdjunto, ESTADOS, ESTADOS_MANUALES, noLeidos, marcarVisto, listarChats, obtenerChat,setBotChat, setEstadoManual, setNombreChat, atenderRevision, setEstadoHumano, listarHumanoSolicitado, listarReclamosBandeja, huellaBandeja, chatsParaRevisar };

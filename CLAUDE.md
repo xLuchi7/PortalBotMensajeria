@@ -1,6 +1,6 @@
-# Portal_Mensajeria
+# RyuHub
 
-Panel web multi-cliente del bot de WhatsApp (`../Bot_Mensajeria`). Node 22 + Express 5 (API JSON `/api`), React 19 + Router 7 + Vite (`client/`), Azure SQL con `mssql`. Deploy Railway desde `main`. Sin tests. Dev: `npm run dev` (:3100) + `npm run dev:client` (:5173).
+Panel web multi-cliente del bot de WhatsApp (`../Bot_Mensajeria`). Node 22 + Express 5 (API JSON `/api`), React 19 + Router 7 + Vite (`client/`), Azure SQL con `mssql`. Deploy Railway desde `main`. Sin tests. Dev: `npm run dev` (:3100) + `npm run dev:client` (:5180).
 
 **Antes de tocar una función, leer SOLO su sección de `docs/FUNCIONES.md`** (`grep -n '^## '` + `Read` con offset/limit; nunca entero). Ahí también: cargas/loaders, mapa de servicios y front, env vars. Shopify: `docs/SHOPIFY.md`.
 

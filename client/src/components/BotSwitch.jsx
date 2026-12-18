@@ -3,7 +3,8 @@ import Icon from './Icon.jsx';
 // Interruptor del bot (general en Configuración IA, o por chat en compacto).
 // `onToggle(nuevoValor)` guarda; mientras tanto se muestra "guardando".
 // `bloqueado`: se ve el estado pero no se puede cambiar (perfil de solo lectura).
-export default function BotSwitch({ activo, onToggle, guardando = false, compacto = false, titulo, texto, ayuda, bloqueado = false }) {
+// `extra`: algo chico a la derecha del texto, antes del interruptor (el modelo de IA en Configuración IA).
+export default function BotSwitch({ activo, onToggle, guardando = false, compacto = false, titulo, texto, ayuda, bloqueado = false, extra = null }) {
   return (
     <div
       className={`bot-switch ${compacto ? 'bot-switch-compacto' : ''} ${activo ? 'is-on' : 'is-off'} ${guardando ? 'is-saving' : ''}`}
@@ -14,6 +15,7 @@ export default function BotSwitch({ activo, onToggle, guardando = false, compact
         <div className="bot-switch-title">{activo ? titulo.on : titulo.off}</div>
         <div className="bot-switch-text">{activo ? texto.on : texto.off}</div>
       </div>
+      {extra && <div className="bot-switch-extra">{extra}</div>}
       <button
         type="button"
         className="bot-toggle"

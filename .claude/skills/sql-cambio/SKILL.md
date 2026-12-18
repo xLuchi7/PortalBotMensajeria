@@ -1,6 +1,6 @@
 ---
 name: sql-cambio
-description: Use when a change needs new tables, columns, indexes, views, stored procedures or data fixes in the Azure SQL database shared by Portal_Mensajeria and Bot_Mensajeria — and for ANY new or changed query, since all SQL lives in stored procedures. Covers where the script goes and how to write it.
+description: Use when a change needs new tables, columns, indexes, views, stored procedures or data fixes in the Azure SQL database shared by RyuHub and Bot_Mensajeria — and for ANY new or changed query, since all SQL lives in stored procedures. Covers where the script goes and how to write it.
 ---
 
 # Cambios de base de datos
@@ -10,7 +10,7 @@ description: Use when a change needs new tables, columns, indexes, views, stored
 
 ```sql
 -- ============================================================================
--- [AAAA-MM-DD] Qué agrega y para qué (Portal_Mensajeria | Bot_Mensajeria)
+-- [AAAA-MM-DD] Qué agrega y para qué (RyuHub | Bot_Mensajeria)
 -- ============================================================================
 IF OBJECT_ID('dbo.Tabla', 'U') IS NULL
 BEGIN

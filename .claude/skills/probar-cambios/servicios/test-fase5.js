@@ -1,5 +1,5 @@
 // Fase 5: Tiendanube + Mercado Libre con DB y APIs falsas.
-const ROOT = process.argv[2] || 'D:/Mis Proyectos/Portal_Mensajeria';
+const ROOT = process.argv[2] || process.cwd();
 const path = require('path');
 const crypto = require('crypto');
 process.env.SESSION_SECRET = 'x'.repeat(40);

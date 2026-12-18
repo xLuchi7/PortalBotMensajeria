@@ -40,11 +40,11 @@ Frente a los bots de WhatsApp de autoservicio (ManyChat, Cliengo y similares):
 - Terminología fija: "Escalamientos" se llaman **Reclamos** en la UI; los chats pausados por pedido de persona son **Atención Humana** (estados Pendiente / Atendido).
 - Copy en español rioplatense con voseo. Toasts en Title Case.
 - Sin dependencias nuevas salvo necesidad real.
-- Abierto: el nombre del producto ("Portal de Clientes" es provisorio).
+- Nombre del producto: **RyuHub**.
 
 ## Brand Commitments
 
-- Nombre provisorio: **Portal de Clientes**.
+- Nombre: **RyuHub**.
 - Voz: cercana, rioplatense, con voseo; habla de "tu asistente" y "tus clientes".
 - Objetivo explícito del equipo: como son pocos clientes y el producto va a ser muy bueno, el portal tiene que **llamar mucho la atención visualmente** y transmitir calidad.
 

@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // El frontend vive en client/ y se compila a client/dist, que sirve Express
-// (index.js). En desarrollo, `npm run dev:client` levanta Vite en :5173 y le
+// (index.js). En desarrollo, `npm run dev:client` levanta Vite en :5180 y le
 // pasa /api y /shopify al servidor de Node (`npm run dev`, puerto PORT o 3100).
 const API = `http://localhost:${process.env.PORT || 3100}`;
 
@@ -16,7 +16,8 @@ export default defineConfig({
     chunkSizeWarningLimit: 800,
   },
   server: {
-    port: 5173,
+    port: 5180,
+    strictPort: true, // puerto fijo: se corre junto a otros proyectos y si está ocupado falla en vez de correrse a otro
     proxy: {
       '/api': API,
       '/shopify': API,

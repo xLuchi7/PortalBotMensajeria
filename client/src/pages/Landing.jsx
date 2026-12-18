@@ -5,10 +5,12 @@ import Guardian from '../components/Guardian.jsx';
 import { Fondo } from './Login.jsx';
 import { linkContacto } from '../lib/contacto.js';
 
-// Página pública de ryuhub.net (en "/" para quien no inició sesión; el que ya entró
-// va directo a su panel, ver Raiz en App.jsx). Misma laca, brasas y guardián del login.
-// "Comprar" lleva a /login: ahí ingresa el que ya tiene cuenta y el que no, nos contacta.
-// Sin precios, testimonios ni cifras inventadas (PRODUCT.md › Evidence on Hand).
+// Página pública de venta de Ryu Hub, en /landing ("/" es el login mientras Meta revisa
+// la app). Misma laca, brasas y guardián del login.
+// "Comprar" abre el WhatsApp de Ryu para elegir el plan (VITE_CONTACTO_WHATSAPP); sin
+// ese número, lleva al login, que también tiene el "escribinos".
+// Sin precios, testimonios ni cifras inventadas (PRODUCT.md › Evidence on Hand): las
+// conversaciones de ejemplo son ilustrativas.
 
 const FUNCIONES = [
   ['shoppingBag', 'Vende solo, con stock real', 'Conoce tu catálogo y tu stock, responde como una persona y toma pedidos sin que nadie intervenga.'],
@@ -19,18 +21,37 @@ const FUNCIONES = [
   ['megaphone', 'Campañas y Meta Ads', 'Mandá campañas por WhatsApp y seguí tus anuncios y tu rentabilidad desde el mismo lugar.'],
 ];
 
+const CONECTA = ['WhatsApp', 'Shopify', 'Tiendanube', 'Mercado Libre', 'Mercado Pago', 'Meta Ads', 'Facturas ARCA', 'Claude', 'ChatGPT', 'Gemini'];
+
+const PUNTOS_CHAT = [
+  ['zap', 'Contesta al toque', 'De día, de noche y el fin de semana, sin dejar a nadie esperando.'],
+  ['package', 'Mira tu stock antes de responder', 'No promete lo que no tenés: consulta tu catálogo en el momento.'],
+  ['link', 'Cierra la venta', 'Manda el link de pago y sigue el pedido hasta que se cobra.'],
+];
+
+const IAS = ['Claude', 'ChatGPT', 'Gemini', 'Grok', 'Perplexity'];
+
 const PASOS = [
   ['Elegís tu plan', 'Hablamos de tu negocio y armamos el plan que te sirve.'],
   ['Conectamos todo', 'Tu WhatsApp, tu catálogo y tu tienda, con acompañamiento nuestro.'],
   ['Tu asistente atiende', 'Responde, vende y te avisa. Vos mirás todo desde el panel.'],
 ];
 
-function Comprar({ grande = false }) {
-  return (
-    <Link to="/login" className={`landing-comprar${grande ? ' landing-comprar-grande' : ''}`}>
-      Comprar <Icon name="arrowRight" />
-    </Link>
-  );
+const PREGUNTAS = [
+  ['¿Funciona con mi tienda?', 'Se conecta con Shopify, Tiendanube y Mercado Libre y toma de ahí tus artículos y tu stock. Si no tenés tienda online, cargás el catálogo directo en el panel.'],
+  ['¿Qué pasa si el asistente no sabe algo?', 'No inventa: pausa ese chat, te avisa y queda listo para que lo atienda alguien de tu equipo. Y si le enseñás cómo responder esa situación, la próxima vez lo resuelve solo.'],
+  ['¿Puedo responder yo también?', 'Sí. Desde el panel ves todas las conversaciones en tiempo real y podés escribir vos cuando quieras, desde la compu o el celu, con tu equipo y los permisos de cada uno.'],
+  ['¿Tengo que saber de tecnología?', 'No. Lo dejamos andando con vos: conectamos tu WhatsApp, tu catálogo y tu tienda, y te acompañamos en los primeros días.'],
+  ['¿Mis datos están seguros?', 'Cada negocio ve solo lo suyo, cada persona entra con su usuario y sus permisos, y nunca vendemos tus datos. Todo el detalle está en la política de privacidad.'],
+  ['¿Cuánto cuesta?', 'Armamos el plan según el tamaño de tu negocio y lo que necesitás. Escribinos y te lo pasamos.'],
+];
+
+function Comprar({ grande = false, children = 'Comprar' }) {
+  const clase = `landing-comprar${grande ? ' landing-comprar-grande' : ''}`;
+  const contenido = <>{children} <Icon name="arrowRight" /></>;
+  return linkContacto
+    ? <a href={linkContacto} target="_blank" rel="noopener noreferrer" className={clase}>{contenido}</a>
+    : <Link to="/login" className={clase}>{contenido}</Link>;
 }
 
 export function Marca() {
@@ -43,7 +64,61 @@ export function Marca() {
   );
 }
 
+// Las secciones aparecen al entrar en pantalla (sin animación si el sistema la pide reducida).
+function useRevelar(raizRef) {
+  useEffect(() => {
+    const piezas = raizRef.current?.querySelectorAll('.landing-revela') || [];
+    if (!('IntersectionObserver' in window)) { piezas.forEach(p => p.classList.add('is-visible')); return undefined; }
+    const obs = new IntersectionObserver(entradas => {
+      entradas.forEach(e => { if (e.isIntersecting) { e.target.classList.add('is-visible'); obs.unobserve(e.target); } });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+    piezas.forEach(p => obs.observe(p));
+    return () => obs.disconnect();
+  }, [raizRef]);
+}
+
+function Telefono() {
+  return (
+    <figure className="landing-telefono" aria-label="Conversación de ejemplo por WhatsApp">
+      <div className="landing-telefono-cabeza">
+        <img src="/brand/ryu-dragon-medio.svg" alt="" width="30" height="30" />
+        <span><strong>Tu negocio</strong><small><span className="login-latido" aria-hidden="true" /> en línea</small></span>
+      </div>
+      <div className="landing-telefono-chat">
+        <p className="landing-burbuja is-cliente">Hola! ¿Tienen la campera negra en talle M?</p>
+        <p className="landing-burbuja">¡Hola! Sí, en M nos quedan pocas 🙌 ¿Te paso el link para comprarla?</p>
+        <p className="landing-burbuja is-cliente">Dale, porfa</p>
+        <div className="landing-burbuja landing-burbuja-link">
+          <span className="landing-burbuja-pago"><Icon name="shoppingBag" /> Campera negra · talle M</span>
+          <span>Te dejo el link de pago. Apenas se acredite te aviso y coordinamos el envío.</span>
+        </div>
+        <span className="landing-evento"><Icon name="checkCircle" /> Pedido confirmado</span>
+      </div>
+      <figcaption>Conversación de ejemplo</figcaption>
+    </figure>
+  );
+}
+
+function ChatIA() {
+  return (
+    <figure className="landing-ia-chat" aria-label="Ejemplo de pregunta a un asistente de IA conectado a Ryu Hub">
+      <p className="landing-burbuja is-cliente">¿Qué chats están esperando respuesta y qué reclamos quedan abiertos?</p>
+      <div className="landing-ia-herramienta"><img src="/brand/ryu-dragon-medio.svg" alt="" width="16" height="16" /> Consultando Ryu Hub…</div>
+      <div className="landing-burbuja landing-ia-respuesta">
+        <span>Te armé el resumen:</span>
+        <ul>
+          <li><Icon name="messages" /> Los chats que esperan, del más viejo al más nuevo</li>
+          <li><Icon name="flag" /> Cada reclamo abierto con lo que pidió el cliente</li>
+          <li><Icon name="send" /> ¿Querés que le responda a alguno?</li>
+        </ul>
+      </div>
+      <figcaption>Conversación de ejemplo</figcaption>
+    </figure>
+  );
+}
+
 export default function Landing() {
+  const raizRef = useRef(null);
   const heroeRef = useRef(null);
   const pulsoRef = useRef(null);
   const guardianRef = useRef(null);
@@ -55,18 +130,20 @@ export default function Landing() {
     raiz.style.colorScheme = 'dark';
     return () => { raiz.style.colorScheme = previo; };
   }, []);
+  useRevelar(raizRef);
 
   const pulso = (fuerza) => { pulsoRef.current?.(fuerza); guardianRef.current?.(fuerza); };
 
   return (
-    <div className="landing">
+    <div className="landing" ref={raizRef}>
       <Fondo anclaRef={heroeRef} pulsoRef={pulsoRef} />
 
       <header className="landing-barra">
         <Marca />
         <nav className="landing-nav">
           <a href="#funciones">Qué hace</a>
-          <a href="#como">Cómo funciona</a>
+          <a href="#ia">Con tu IA</a>
+          <a href="#preguntas">Preguntas</a>
           <Link to="/login" className="landing-ingresar">Ingresar</Link>
           <Comprar />
         </nav>
@@ -81,14 +158,45 @@ export default function Landing() {
             y te avisa cuando hace falta alguien de tu equipo.
           </p>
           <div className="landing-acciones" onPointerEnter={() => pulso(0.6)}>
-            <Comprar grande />
-            <a href="#funciones" className="landing-secundario">Ver qué hace</a>
+            <Comprar grande>Quiero mi asistente</Comprar>
+            <a href="#atiende" className="landing-secundario">Ver cómo atiende</a>
           </div>
+          <ul className="landing-sellos">
+            <li><Icon name="shieldCheck" /> WhatsApp Business oficial</li>
+            <li><Icon name="store" /> Conectado a tu tienda</li>
+            <li><Icon name="headset" /> Te acompañamos</li>
+          </ul>
         </div>
         <Guardian className="landing-guardian" reaccionRef={guardianRef} />
       </section>
 
-      <section className="landing-seccion" id="funciones">
+      <section className="landing-conecta landing-revela" aria-label="Se conecta con">
+        <span>Se conecta con</span>
+        <div className="landing-cinta">
+          <div className="landing-cinta-pista">
+            {[...CONECTA, ...CONECTA].map((n, i) => <span key={i} aria-hidden={i >= CONECTA.length || undefined}>{n}</span>)}
+          </div>
+        </div>
+      </section>
+
+      <section className="landing-seccion landing-atiende landing-revela" id="atiende">
+        <div className="landing-atiende-texto">
+          <span className="landing-etiqueta">Así atiende</span>
+          <h2>Como tu mejor vendedor, <span>pero sin horario</span></h2>
+          <ul className="landing-puntos">
+            {PUNTOS_CHAT.map(([icono, titulo, texto]) => (
+              <li key={titulo}>
+                <span className="landing-funcion-icono"><Icon name={icono} /></span>
+                <span><strong>{titulo}</strong>{texto}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <Telefono />
+      </section>
+
+      <section className="landing-seccion landing-revela" id="funciones">
+        <span className="landing-etiqueta">Qué hace</span>
         <h2>Todo lo que tu asistente <span>hace por vos</span></h2>
         <div className="landing-funciones">
           {FUNCIONES.map(([icono, titulo, texto]) => (
@@ -101,7 +209,22 @@ export default function Landing() {
         </div>
       </section>
 
-      <section className="landing-seccion" id="como">
+      <section className="landing-seccion landing-ia landing-revela" id="ia">
+        <ChatIA />
+        <div className="landing-ia-texto">
+          <span className="landing-etiqueta">Nuevo</span>
+          <h2>Preguntale a tu IA <span>por tu negocio</span></h2>
+          <p>
+            Conectá Ryu Hub a la IA que ya usás y preguntale por tus ventas, tus chats, tus pedidos
+            y tus reclamos, con los datos reales. Entra con tu usuario: ve solo lo que vos ves y
+            te pregunta antes de cambiar algo.
+          </p>
+          <ul className="landing-ias">{IAS.map(n => <li key={n}><span aria-hidden="true">{n[0]}</span>{n}</li>)}</ul>
+        </div>
+      </section>
+
+      <section className="landing-seccion landing-revela" id="como">
+        <span className="landing-etiqueta">Cómo empezar</span>
         <h2>Empezar es <span>simple</span></h2>
         <ol className="landing-pasos">
           {PASOS.map(([titulo, texto], i) => (
@@ -114,12 +237,30 @@ export default function Landing() {
         </ol>
       </section>
 
-      <section className="landing-cierre">
+      <section className="landing-seccion landing-preguntas landing-revela" id="preguntas">
+        <span className="landing-etiqueta">Preguntas</span>
+        <h2>Lo que nos <span>suelen preguntar</span></h2>
+        <div className="landing-faq">
+          {PREGUNTAS.map(([pregunta, respuesta]) => (
+            <details key={pregunta}>
+              <summary>{pregunta}<Icon name="plus" /></summary>
+              <p>
+                {respuesta}
+                {pregunta.includes('seguros') && <> <Link to="/privacidad">Ver la política</Link>.</>}
+              </p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <section className="landing-cierre landing-revela">
         <h2>Planes a la medida <span>de tu negocio</span></h2>
         <p>Pocos clientes, trato directo y un asistente que trabaja por vos. Elegí tu plan y empezamos.</p>
-        <div className="landing-acciones">
+        <div className="landing-acciones" onPointerEnter={() => pulso(0.6)}>
           <Comprar grande />
-          {linkContacto && <a href={linkContacto} target="_blank" rel="noopener noreferrer" className="landing-secundario"><Icon name="message" /> Hablar con nosotros</a>}
+          {linkContacto
+            ? <Link to="/login" className="landing-secundario"><Icon name="user" /> Ya tengo cuenta</Link>
+            : null}
         </div>
       </section>
 

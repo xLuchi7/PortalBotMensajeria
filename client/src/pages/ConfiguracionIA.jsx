@@ -4,6 +4,7 @@ import { useClienteId } from '../lib/auth.jsx';
 import Icon from '../components/Icon.jsx';
 import BotSwitch from '../components/BotSwitch.jsx';
 import Aprendizajes from '../components/Aprendizajes.jsx';
+import ModeloIA from '../components/ModeloIA.jsx';
 import { ErrorCarga, PageHead, useTitulo } from '../components/ui.jsx';
 import { useAvisar } from '../components/Toasts.jsx';
 import { useConfirm } from '../components/Confirm.jsx';
@@ -21,7 +22,7 @@ const IDEAS = [
   ['Lo que no hace', 'Lo que NO tiene que hacer el bot: '],
 ];
 
-// Todo lo que define cómo responde el bot: estado, horario, avisos, contexto y aprendizajes.
+// Todo lo que define cómo responde el bot: estado, modelo, horario, avisos, contexto y aprendizajes.
 export default function ConfiguracionIA() {
   useTitulo('Configuración IA');
   const clienteId = useClienteId();
@@ -60,35 +61,39 @@ export default function ConfiguracionIA() {
     <>
       <PageHead icono="sparkles" titulo="Configuración IA" sub="Prendé o apagá el bot, contale cómo es tu negocio y enseñale qué responder para que conteste como vos." />
 
-      <section className="seccion">
+      {/* Una sola tarjeta: prendido/apagado + modelo de IA a la derecha + cómo arrancan los números nuevos. */}
+      <section className="seccion" id="modelo">
         <h2 className="seccion-titulo"><Icon name="power" /> Estado del bot</h2>
         {cliente ? (
-          <BotSwitch
-            activo={cliente.botActivo !== false}
-            onToggle={cambiarBot}
-            guardando={guardandoBot}
-            titulo={{ on: 'El bot está respondiendo', off: 'El bot está apagado' }}
-            texto={{
-              on: 'Contesta solo a todos tus chats, salvo los que pausaste desde Chats.',
-              off: 'No le responde a nadie. Los mensajes se siguen guardando y los ves en Chats.',
-            }}
-          />
-        ) : <div className="bot-switch"><span className="skeleton" style={{ width: '50%' }} /></div>}
-
-        {cliente && (
-          <div className="ajuste">
-            <div className="ajuste-texto">
-              <strong>Chats de números nuevos</strong>
-              <span>Cuando alguien escribe por primera vez, el bot arranca así en ese chat. No cambia los chats que ya existen.</span>
-            </div>
-            <div className="segmentado" role="radiogroup" aria-label="Chats de números nuevos">
-              <button type="button" role="radio" aria-checked={Boolean(cliente.botChatsNuevosActivo)}
-                      className={cliente.botChatsNuevosActivo ? 'active is-on' : ''} onClick={() => cambiarChatsNuevos(true)}>Responde</button>
-              <button type="button" role="radio" aria-checked={!cliente.botChatsNuevosActivo}
-                      className={cliente.botChatsNuevosActivo ? '' : 'active is-off'} onClick={() => cambiarChatsNuevos(false)}>No responde</button>
+          <div className={`bot-panel ${cliente.botActivo !== false ? 'is-on' : 'is-off'}`}>
+            <BotSwitch
+              activo={cliente.botActivo !== false}
+              onToggle={cambiarBot}
+              guardando={guardandoBot}
+              titulo={{ on: 'El bot está respondiendo', off: 'El bot está apagado' }}
+              texto={{
+                on: 'Contesta solo a todos tus chats, salvo los que pausaste desde Chats.',
+                off: 'No le responde a nadie. Los mensajes se siguen guardando y los ves en Chats.',
+              }}
+              extra={<ModeloIA clienteId={clienteId} />}
+            />
+            <div className="bot-panel-nuevos" title="No cambia los chats que ya existen.">
+              <Icon name="userPlus" />
+              <span>
+                <strong>Números nuevos:</strong>{' '}
+                {cliente.botChatsNuevosActivo
+                  ? 'el bot les responde desde el primer mensaje.'
+                  : 'arrancan con el bot pausado y los atendés vos.'}
+              </span>
+              <div className="segmentado segmentado-chico" role="radiogroup" aria-label="Chats de números nuevos">
+                <button type="button" role="radio" aria-checked={Boolean(cliente.botChatsNuevosActivo)}
+                        className={cliente.botChatsNuevosActivo ? 'active is-on' : ''} onClick={() => cambiarChatsNuevos(true)}>Responde</button>
+                <button type="button" role="radio" aria-checked={!cliente.botChatsNuevosActivo}
+                        className={cliente.botChatsNuevosActivo ? '' : 'active is-off'} onClick={() => cambiarChatsNuevos(false)}>No responde</button>
+              </div>
             </div>
           </div>
-        )}
+        ) : <div className="bot-panel"><div className="bot-switch"><span className="skeleton" style={{ width: '50%' }} /></div></div>}
       </section>
 
       <section className="seccion">
@@ -123,20 +128,35 @@ export default function ConfiguracionIA() {
 }
 
 // Fuera de este horario (hora de Argentina) el bot no contesta: guarda los mensajes y a la
-// hora de inicio responde todo lo que quedó pendiente, leyendo la conversación completa.
-const horarioDe = h => ({ activo: Boolean(h?.desde && h?.hasta), desde: h?.desde || '08:00', hasta: h?.hasta || '19:00' });
+// hora de inicio de cada tramo responde todo lo que quedó pendiente, leyendo la conversación completa.
+// Hasta 5 tramos (ej. de 08:00 a 13:00 y de 16:00 a 21:00); el servidor los valida y los ordena.
+const TOPE_TRAMOS = 5;
+const horarioDe = h => {
+  const tramos = h?.tramos?.length ? h.tramos : (h?.desde && h?.hasta ? [{ desde: h.desde, hasta: h.hasta }] : []);
+  return { activo: tramos.length > 0, tramos: tramos.length ? tramos : [{ desde: '08:00', hasta: '19:00' }] };
+};
+const mismoHorario = (a, b) => a.activo === b.activo && (!a.activo || JSON.stringify(a.tramos) === JSON.stringify(b.tramos));
 
 function HorarioBot({ clienteId, inicial }) {
   const [valor, setValor] = useState(() => horarioDe(inicial));
   const [guardado, setGuardado] = useState(() => horarioDe(inicial));
   const [guardando, setGuardando] = useState(false);
   const avisar = useAvisar();
-  const sucio = valor.activo !== guardado.activo || (valor.activo && (valor.desde !== guardado.desde || valor.hasta !== guardado.hasta));
+  const sucio = !mismoHorario(valor, guardado);
   const cambiar = cambio => setValor(v => ({ ...v, ...cambio }));
+  const cambiarTramo = (i, cambio) => setValor(v => ({ ...v, tramos: v.tramos.map((t, j) => (j === i ? { ...t, ...cambio } : t)) }));
+  // El tramo nuevo arranca una hora después de que termina el último.
+  const agregarTramo = () => setValor(v => {
+    const ultimo = v.tramos[v.tramos.length - 1];
+    const h = (Number((ultimo?.hasta || '19:00').slice(0, 2)) + 1) % 24;
+    const hh = n => `${String(n % 24).padStart(2, '0')}:00`;
+    return { ...v, tramos: [...v.tramos, { desde: hh(h), hasta: hh(h + 3) }] };
+  });
+  const quitarTramo = i => setValor(v => ({ ...v, tramos: v.tramos.filter((_, j) => j !== i) }));
 
   const guardar = async (e) => {
     e.preventDefault();
-    if (valor.activo && valor.desde === valor.hasta) {
+    if (valor.activo && valor.tramos.some(t => t.desde === t.hasta)) {
       avisar({ tipo: 'warning', mensaje: 'La Hora De Inicio Y De Fin No Pueden Ser Iguales' });
       return;
     }
@@ -154,18 +174,31 @@ function HorarioBot({ clienteId, inicial }) {
   return (
     <div className="card alertas-card">
       <p className="alertas-ayuda">
-        Fuera de este horario el bot no responde: los mensajes se guardan (los ves en Chats) y a la hora de inicio
-        el bot contesta todo lo que quedó pendiente, leyendo la conversación completa.
+        Fuera de estos horarios el bot no responde: los mensajes se guardan (los ves en Chats) y al empezar cada horario
+        el bot contesta todo lo que quedó pendiente, leyendo la conversación completa. Podés cargar hasta {TOPE_TRAMOS} (por ejemplo, de 08:00 a 13:00 y de 16:00 a 21:00).
       </p>
       <form onSubmit={guardar} className="horario-form">
         <div className="segmentado" role="radiogroup" aria-label="Horario del bot">
           <button type="button" role="radio" aria-checked={!valor.activo} className={valor.activo ? '' : 'active'} onClick={() => cambiar({ activo: false })}>Las 24 hs</button>
-          <button type="button" role="radio" aria-checked={valor.activo} className={valor.activo ? 'active' : ''} onClick={() => cambiar({ activo: true })}>En un horario</button>
+          <button type="button" role="radio" aria-checked={valor.activo} className={valor.activo ? 'active' : ''} onClick={() => cambiar({ activo: true })}>En horarios</button>
         </div>
         {valor.activo && (
-          <div className="horario-rango">
-            <label>De <input type="time" value={valor.desde} onChange={e => cambiar({ desde: e.target.value })} required /></label>
-            <label>a <input type="time" value={valor.hasta} onChange={e => cambiar({ hasta: e.target.value })} required /></label>
+          <div className="horario-tramos">
+            {valor.tramos.map((t, i) => (
+              <div key={i} className="horario-rango">
+                <span className="horario-num">{i + 1}</span>
+                <label>De <input type="time" value={t.desde} onChange={e => cambiarTramo(i, { desde: e.target.value })} required /></label>
+                <label>a <input type="time" value={t.hasta} onChange={e => cambiarTramo(i, { hasta: e.target.value })} required /></label>
+                {valor.tramos.length > 1 && (
+                  <button type="button" className="icon-btn danger" onClick={() => quitarTramo(i)} title="Quitar este horario" aria-label={`Quitar el horario ${i + 1}`}>
+                    <Icon name="trash" />
+                  </button>
+                )}
+              </div>
+            ))}
+            {valor.tramos.length < TOPE_TRAMOS && (
+              <button type="button" className="btn btn-outline btn-sm horario-agregar" onClick={agregarTramo}><Icon name="plus" /> Agregar horario</button>
+            )}
           </div>
         )}
         <button type="submit" className="btn btn-primary" disabled={guardando || !sucio}><Icon name="save" /> {guardando ? 'Guardando…' : 'Guardar'}</button>

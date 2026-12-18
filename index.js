@@ -192,7 +192,7 @@ app.use((err, req, res, next) => {
 });
 
 const server = app.listen(config.port, () => {
-  console.log(`Portal Mensajeria running on port ${config.port}`);
+  console.log(`RyuHub running on port ${config.port}`);
   // Las tareas periódicas (sync de Shopify, carritos abandonados, seguimiento de
   // envíos, órdenes del Dashboard) corren solo en el servidor de verdad: un `npm run dev` contra la
   // misma base mandaría mails/WhatsApp repetidos y, sin llegar a Shopify (la app

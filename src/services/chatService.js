@@ -1,5 +1,6 @@
 const { ejecutarBot, sql } = require('./db');
 const { numero: formatearNumero } = require('../viewHelpers');
+const { sinRango } = require('./rangoFechas');
 
 const PAGE_SIZE = 25;
 const MAX_MENSAJES_CHAT = 300;
@@ -47,6 +48,20 @@ function fechaCorta(local, hoy) {
   return `${pad(local.getUTCDate())}/${pad(local.getUTCMonth() + 1)}/${String(local.getUTCFullYear()).slice(2)}`;
 }
 
+// Período de las bandejas (días locales del Cliente). Si el SQL del 2026-12-15 todavía
+// no se corrió, los procedures no lo aceptan: se lista sin filtrar y se avisa una vez.
+let avisoRango = false;
+async function conRango(proc, params, rango) {
+  if (!rango) return ejecutarBot(proc, params);
+  try {
+    return await ejecutarBot(proc, { ...params, desde: [sql.Date, rango.desde], hasta: [sql.Date, rango.hasta] });
+  } catch (err) {
+    if (!sinRango(err)) throw err;
+    if (!avisoRango) { avisoRango = true; console.warn(`[chats] Falta correr el SQL del 2026-12-15 (${proc} sin @desde/@hasta): sin filtro de fecha.`); }
+    return ejecutarBot(proc, params);
+  }
+}
+
 function filtrosDe({ q, estado, bot }) {
   return {
     // Se busca por nombre (el propio o el de WhatsApp) o por número; para el número
@@ -58,9 +73,9 @@ function filtrosDe({ q, estado, bot }) {
   };
 }
 
-async function listarChats(clienteId, { page = 1, pageSize = PAGE_SIZE, q, estado, bot } = {}) {
+async function listarChats(clienteId, { page = 1, pageSize = PAGE_SIZE, q, estado, bot, rango } = {}) {
   const f = filtrosDe({ q, estado, bot });
-  const resultado = await ejecutarBot('dbo.usp_Portal_ChatsListar', {
+  const resultado = await conRango('dbo.usp_Portal_ChatsListar', {
     clienteId: [sql.Int, clienteId],
     q: [sql.NVarChar(60), f.q],
     qDigitos: [sql.NVarChar(60), f.qDigitos],
@@ -68,7 +83,7 @@ async function listarChats(clienteId, { page = 1, pageSize = PAGE_SIZE, q, estad
     bot: [sql.Bit, f.bot],
     page: [sql.Int, page],
     pageSize: [sql.Int, pageSize],
-  });
+  }, rango);
   const rowsResult = { recordset: resultado.recordsets[0] };
   const resumenResult = { recordset: resultado.recordsets[1] };
 
@@ -248,16 +263,16 @@ const ESTADOS_HUMANO_INFO = {
 
 // Bandeja de Atención Humana: las filas salen con la misma forma que listarChats
 // para que el frontend use la misma lista y la misma conversación.
-async function listarHumanoSolicitado(clienteId, { page = 1, pageSize = PAGE_SIZE, estado, q } = {}) {
+async function listarHumanoSolicitado(clienteId, { page = 1, pageSize = PAGE_SIZE, estado, q, rango } = {}) {
   const f = filtrosDe({ q });
-  const r = await ejecutarBot('dbo.usp_Portal_HumanoSolicitadoListar', {
+  const r = await conRango('dbo.usp_Portal_HumanoSolicitadoListar', {
     clienteId: [sql.Int, clienteId],
     estado: [sql.NVarChar(20), ESTADOS_HUMANO.includes(estado) ? estado : null],
     q: [sql.NVarChar(60), f.q],
     qDigitos: [sql.NVarChar(60), f.qDigitos],
     page: [sql.Int, page],
     pageSize: [sql.Int, pageSize],
-  });
+  }, rango);
   const totales = r.recordsets[0][0] || {};
   const rows = r.recordsets[1].map(row => ({
     ...row,
@@ -284,16 +299,16 @@ const ESTADOS_RECLAMO_INFO = {
   resuelto: { label: 'Resuelto', clase: 'badge-success' },
 };
 
-async function listarReclamosBandeja(clienteId, { page = 1, pageSize = PAGE_SIZE, estado, q } = {}) {
+async function listarReclamosBandeja(clienteId, { page = 1, pageSize = PAGE_SIZE, estado, q, rango } = {}) {
   const f = filtrosDe({ q });
-  const r = await ejecutarBot('dbo.usp_Portal_ReclamosBandeja', {
+  const r = await conRango('dbo.usp_Portal_ReclamosBandeja', {
     clienteId: [sql.Int, clienteId],
     estado: [sql.NVarChar(20), ESTADOS_RECLAMO_INFO[estado] ? estado : null],
     q: [sql.NVarChar(60), f.q],
     qDigitos: [sql.NVarChar(60), f.qDigitos],
     page: [sql.Int, page],
     pageSize: [sql.Int, pageSize],
-  });
+  }, rango);
   const [totalesRows, filas, reclamos] = r.recordsets;
   const t = totalesRows[0] || {};
   const rows = filas.map(row => ({

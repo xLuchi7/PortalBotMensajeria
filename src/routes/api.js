@@ -1699,7 +1699,7 @@ router.get('/clientes/:clienteId/importar/:jobId/errores.xlsx', resolveClienteAc
 
 // Bandeja: lista de chats con filtros + huella para el polling en tiempo real.
 router.get('/clientes/:clienteId/chats', resolveClienteAccess, h(async (req, res) => {
-  const filtros = { ...loteDe(req), q: texto(req.query.q, 50), estado: req.query.estado, bot: req.query.bot };
+  const filtros = { ...loteDe(req), q: texto(req.query.q, 50), estado: req.query.estado, bot: req.query.bot, rango: rangoDe(req.query.desde, req.query.hasta) };
   const { resultado, huella } = await bandejaCacheada(req, 'chats', filtros, f => chats.listarChats(req.clienteId, f));
   res.set('Cache-Control', 'no-store');
   res.json({ ...(await conNoLeidos(req, resultado)), huella, estados: chats.ESTADOS, envioHabilitado: bot.envioHabilitado(), adjuntosHabilitados: config.adjuntosActivos });
@@ -1889,7 +1889,7 @@ router.get('/clientes/:clienteId/escalamientos', resolveClienteAccess, h(async (
 // Bandeja de la página Reclamos: chats con reclamos + los reclamos de cada uno.
 // El estado de cada reclamo se cambia con POST .../escalamientos/:id/estado.
 router.get('/clientes/:clienteId/reclamos-bandeja', resolveClienteAccess, h(async (req, res) => {
-  const { resultado, huella } = await bandejaCacheada(req, 'reclamos', { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50) },
+  const { resultado, huella } = await bandejaCacheada(req, 'reclamos', { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50), rango: rangoDe(req.query.desde, req.query.hasta) },
     f => chats.listarReclamosBandeja(req.clienteId, f));
   res.set('Cache-Control', 'no-store');
   res.json({ ...(await conNoLeidos(req, resultado)), huella, envioHabilitado: bot.envioHabilitado(), adjuntosHabilitados: config.adjuntosActivos });
@@ -1912,7 +1912,7 @@ router.post('/clientes/:clienteId/escalamientos/:id/estado', resolveClienteAcces
 // La conversación se abre con las rutas de /chats/:userId (historial, enviar, bot).
 
 router.get('/clientes/:clienteId/humano-solicitado', resolveClienteAccess, h(async (req, res) => {
-  const { resultado, huella } = await bandejaCacheada(req, 'humano', { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50) },
+  const { resultado, huella } = await bandejaCacheada(req, 'humano', { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50), rango: rangoDe(req.query.desde, req.query.hasta) },
     f => chats.listarHumanoSolicitado(req.clienteId, f));
   res.set('Cache-Control', 'no-store');
   res.json({ ...(await conNoLeidos(req, resultado)), huella, envioHabilitado: bot.envioHabilitado(), adjuntosHabilitados: config.adjuntosActivos });

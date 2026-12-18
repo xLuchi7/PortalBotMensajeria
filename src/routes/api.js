@@ -10,6 +10,7 @@ const { requireAuth, requireAdmin, resolveClienteAccess, exigirPermiso, sincroni
 const permisos = require('../services/permisoService');
 const equipo = require('../services/equipoService');
 const mcpOAuth = require('../services/mcpOAuthService');
+const { PROMPT_REVISAR } = require('../services/mcpHerramientas');
 const usuarios = require('../services/usuarioService');
 const invitaciones = require('../services/invitacionService');
 const chats = require('../services/chatService');
@@ -35,6 +36,7 @@ const avisos = require('../services/avisoService');
 const logs = require('../services/logService');
 const eventos = require('../services/eventosService');
 const aprendizajes = require('../services/aprendizajeService');
+const modeloIA = require('../services/modeloIAService');
 const respuestasRapidas = require('../services/respuestaRapidaService');
 const linksCompra = require('../services/linkCompraService');
 const pedidosShopify = require('../services/pedidoShopifyService');
@@ -1184,6 +1186,8 @@ router.get('/clientes/:clienteId/claude', resolveClienteAccess, h(async (req, re
     todas,
     sinSql,
     conexiones: conexiones.map(c => ({ ...c, mia: c.usuarioId === req.session.usuario.id })),
+    // "Revisar y aprender" de Chats: el pedido que se le escribe a la IA ({dias} = días).
+    promptRevisar: PROMPT_REVISAR,
   });
 }));
 
@@ -1211,6 +1215,8 @@ router.get('/oauth/solicitud', h(async (req, res) => {
   res.json({
     ok: true,
     app: s.app.nombre || 'Tu asistente de IA',
+    // A dónde vuelve el código y si es de una IA conocida (el nombre lo pone la app: mcpOAuthService.origenDe).
+    origen: mcpOAuth.origenDe(s.app, s.redirectUri),
     cliente: cliente?.razonSocial || null,
     email: req.session.usuario.email,
     nivel,
@@ -1225,6 +1231,11 @@ router.post('/oauth/autorizar', h(async (req, res) => {
   const s = await mcpOAuth.validarSolicitud(b);
   if (s.error) return falla(res, 400, s.descripcion);
   if (b.permitir !== true) return res.json({ ok: true, redirect: mcpOAuth.urlDeVuelta(s.redirectUri, { error: 'access_denied', state: s.state }) });
+  const origen = mcpOAuth.origenDe(s.app, s.redirectUri);
+  if (origen.tipo === 'suplantacion') {
+    logs.warn('claude_suplantacion', { usuario: req.session.usuario.email, detalle: { app: s.app.nombre, clientId: s.app.clientId, destino: origen.destino } });
+    return falla(res, 403, `Conexión Bloqueada: Dice Ser ${origen.marca} Pero Devuelve A ${origen.destino}`);
+  }
   const clienteId = clienteParaClaude(req);
   if (!clienteId) return falla(res, 400, 'Elegí Un Negocio Antes De Conectar Un Asistente De IA');
   if (permisos.nivel(misPermisos(req), 'claude') < permisos.VER) return falla(res, 403, 'Tu Perfil No Tiene Permiso Para Conectar Asistentes De IA');
@@ -1236,7 +1247,7 @@ router.post('/oauth/autorizar', h(async (req, res) => {
     codeChallenge: s.codeChallenge,
     passwordMarca: req.session.passwordMarca ?? null,
   });
-  logs.info('claude_autorizado', { clienteId, detalle: { app: s.app.nombre || s.app.clientId } });
+  logs.info('claude_autorizado', { clienteId, detalle: { app: s.app.nombre || s.app.clientId, destino: origen.destino, tipo: origen.tipo } });
   res.json({ ok: true, redirect: mcpOAuth.urlDeVuelta(s.redirectUri, { code, state: s.state }) });
 }));
 
@@ -1294,17 +1305,38 @@ router.post('/clientes/:clienteId/negocio/alertas-mail/probar', resolveClienteAc
   motivo ? falla(res, 400, motivo) : ok(res, 'Reporte De Prueba Enviado');
 }));
 
-// Horario de atención del bot (hora Argentina). Sin horario = responde las 24 hs.
+// Horario de atención del bot (hora Argentina): hasta 5 tramos { desde, hasta }. Sin horario = las 24 hs.
 router.put('/clientes/:clienteId/negocio/horario', resolveClienteAccess, h(async (req, res) => {
-  const hora = v => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v ?? '')) ? String(v) : null);
   const conHorario = req.body.activo === true;
-  const desde = hora(req.body.desde);
-  const hasta = hora(req.body.hasta);
-  if (conHorario && (!desde || !hasta)) return falla(res, 400, 'Horario Inválido');
-  if (conHorario && desde === hasta) return falla(res, 400, 'La Hora De Inicio Y De Fin No Pueden Ser Iguales');
-  await clientes.setHorarioBot(req.clienteId, conHorario ? desde : null, conHorario ? hasta : null);
-  const horarioBot = conHorario ? { desde, hasta } : { desde: null, hasta: null };
+  let tramos = [];
+  if (conHorario) {
+    const v = clientes.validarTramos(req.body.tramos);
+    if (v.error) return falla(res, 400, v.error);
+    tramos = v.tramos;
+  }
+  await clientes.setHorarioBot(req.clienteId, tramos);
+  const horarioBot = { desde: tramos[0]?.desde ?? null, hasta: tramos[0]?.hasta ?? null, tramos };
   ok(res, conHorario ? 'Horario Guardado' : 'El Bot Responde Las 24 Hs', { horarioBot });
+}));
+
+// ── Modelo de IA del bot ────────────────────────────────────────────────────
+// Con qué modelo de Claude responde el bot de este negocio y cuánto sale cada respuesta.
+
+router.get('/clientes/:clienteId/negocio/modelo', resolveClienteAccess, h(async (req, res) => {
+  res.json(await modeloIA.obtener(req.clienteId));
+}));
+
+router.put('/clientes/:clienteId/negocio/modelo', resolveClienteAccess, h(async (req, res) => {
+  let modelo;
+  try {
+    modelo = await modeloIA.guardar(req.clienteId, texto(req.body.modelo, 60));
+  } catch (err) {
+    if (/campo inválido|Invalid column name 'modeloIA'/i.test(err.message || '')) return falla(res, 503, 'Falta Actualizar La Base: Avisale Al Soporte De Ryu');
+    throw err;
+  }
+  if (!modelo) return falla(res, 400, 'Elegí Uno De Los Modelos De La Lista');
+  logs.info('modelo_ia_cambiado', { clienteId: req.clienteId, usuario: req.session.usuario.email, detalle: { modelo: modelo.id } });
+  ok(res, `Listo: El Bot Ahora Responde Con ${modelo.nombre}`, { modelo: modelo.id });
 }));
 
 // ── Aprendizajes ────────────────────────────────────────────────────────────

@@ -41,6 +41,9 @@ export default function Autorizar() {
   };
 
   const puedeActuar = info?.nivel >= 2;
+  // El nombre lo pone la app al registrarse: lo que vale es a dónde vuelve (mcpOAuthService.origenDe).
+  const origen = info?.origen;
+  const bloqueada = origen?.tipo === 'suplantacion';
 
   return (
     <div className="autorizar-shell tema-noche">
@@ -73,7 +76,24 @@ export default function Autorizar() {
               {info.app} va a entrar con tu usuario, <strong>{info.email}</strong>, y con los permisos de tu perfil.
             </p>
 
-            {info.motivo ? (
+            {origen && (
+              <p className={`autorizar-destino is-${origen.tipo}`}>
+                <Icon name={origen.tipo === 'conocida' ? 'shieldCheck' : origen.tipo === 'local' ? 'link' : 'alertTriangle'} />
+                <span>Al permitir volvés a <strong>{origen.destino}</strong>{origen.tipo === 'conocida' ? <>: es de {origen.marca}.</> : '.'}</span>
+              </p>
+            )}
+
+            {bloqueada ? (
+              <div className="alert alert-error">
+                <strong>No la conectes.</strong> Dice ser {origen.marca}, pero te devuelve a <strong>{origen.destino}</strong>, que no es de {origen.marca}: alguien puede estar haciéndose pasar por tu asistente de IA para entrar a tu cuenta. Cerrá esta pestaña y conectá {origen.marca} solo desde su propia página.
+              </div>
+            ) : origen?.tipo === 'desconocida' && !info.motivo ? (
+              <div className="alert alert-warning">
+                <strong>Revisá que sea tuya.</strong> {origen.destino} no es de Claude, ChatGPT, Gemini, Grok ni Perplexity. Permití solo si vos mismo estás conectando esa app: quien reciba el permiso va a poder ver tu negocio como vos.
+              </div>
+            ) : null}
+
+            {bloqueada ? null : info.motivo ? (
               <div className="alert alert-warning">{info.motivo}</div>
             ) : (
               <ul className="autorizar-lista">
@@ -89,7 +109,7 @@ export default function Autorizar() {
               <button type="button" className="btn btn-outline" onClick={() => responder(false)} disabled={Boolean(enviando)}>
                 {enviando === 'cancelar' ? <><span className="spinner spinner-sm" /> Volviendo…</> : 'Cancelar'}
               </button>
-              {!info.motivo && (
+              {!info.motivo && !bloqueada && (
                 <button type="button" className="btn btn-primary" onClick={() => responder(true)} disabled={Boolean(enviando)}>
                   {enviando === 'permitir' ? <><span className="spinner spinner-sm" /> Conectando…</> : <><Icon name="check" /> Permitir</>}
                 </button>

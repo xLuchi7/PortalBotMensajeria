@@ -152,6 +152,11 @@ async function actualizarContexto(id, contextoNegocio) {
   await setCampo(id, 'contextoNegocio', { texto: contextoNegocio || null });
 }
 
+// Modelo de Claude del bot de este negocio (modeloIAService valida que sea uno de la lista).
+async function setModeloIA(id, modelo) {
+  await setCampo(id, 'modeloIA', { texto: modelo });
+}
+
 // Número (solo dígitos) al que Bot_Mensajeria avisa por WhatsApp cuando un chat
 // pasa a revisión humana (revisionService.alertar).
 async function obtenerTelefonoAlertas(id) {
@@ -162,18 +167,51 @@ async function setTelefonoAlertas(id, telefono) {
   await setCampo(id, 'telefonoAlertas', { texto: telefono });
 }
 
-// Horario de atención del bot ("HH:MM", hora Argentina). null/null = responde las 24 hs.
-// Fuera de horario el bot guarda los mensajes y los responde a la hora de apertura.
-async function obtenerHorarioBot(id) {
-  const fila = (await ejecutarBot('dbo.usp_Portal_ClienteHorarioBot', { id: [sql.Int, id] })).recordset[0];
-  return { desde: fila?.desde ?? null, hasta: fila?.hasta ?? null };
+// Horario de atención del bot: hasta TOPE_TRAMOS tramos [{ desde, hasta }] ("HH:MM", hora Argentina;
+// desde > hasta cruza la medianoche), en Clientes.horarioBotTramos "08:00-13:00,16:00-21:00".
+// Sin tramos = responde las 24 hs. Fuera de horario el bot guarda los mensajes y los responde al abrir
+// el tramo siguiente (horarioService del bot).
+const TOPE_TRAMOS = 5;
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+const aMin = hm => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+
+function leerTramos(texto) {
+  return String(texto || '').split(',').map(t => t.trim().split('-'))
+    .filter(([d, h]) => HORA.test(d || '') && HORA.test(h || '') && d !== h)
+    .map(([desde, hasta]) => ({ desde, hasta }));
 }
 
-async function setHorarioBot(id, desde, hasta) {
+async function obtenerHorarioBot(id) {
+  const fila = (await ejecutarBot('dbo.usp_Portal_ClienteHorarioBot', { id: [sql.Int, id] })).recordset[0];
+  const desde = fila?.desde ?? null;
+  const hasta = fila?.hasta ?? null;
+  // Sin la columna nueva (o sin cargar), el horario de un solo tramo de antes.
+  const tramos = fila?.tramos ? leerTramos(fila.tramos) : (desde && hasta ? [{ desde, hasta }] : []);
+  return { desde, hasta, tramos };
+}
+
+// Valida y ordena los tramos que manda el front. { tramos } o { error } (mensaje para el toast).
+function validarTramos(lista) {
+  if (!Array.isArray(lista) || !lista.length) return { error: 'Agregá Al Menos Un Horario' };
+  if (lista.length > TOPE_TRAMOS) return { error: `Hasta ${TOPE_TRAMOS} Horarios` };
+  const tramos = lista.map(t => ({ desde: String(t?.desde ?? ''), hasta: String(t?.hasta ?? '') }));
+  if (tramos.some(t => !HORA.test(t.desde) || !HORA.test(t.hasta))) return { error: 'Horario Inválido' };
+  if (tramos.some(t => t.desde === t.hasta)) return { error: 'La Hora De Inicio Y De Fin No Pueden Ser Iguales' };
+  const usado = new Uint8Array(24 * 60);
+  for (const t of tramos) {
+    for (let m = aMin(t.desde); m !== aMin(t.hasta); m = (m + 1) % usado.length) {
+      if (usado[m]) return { error: 'Los Horarios Se Pisan Entre Sí' };
+      usado[m] = 1;
+    }
+  }
+  return { tramos: tramos.sort((a, b) => a.desde.localeCompare(b.desde)) };
+}
+
+// tramos ya validados; [] = las 24 hs.
+async function setHorarioBot(id, tramos) {
   await ejecutarBot('dbo.usp_Portal_ClienteHorarioBotSet', {
     id: [sql.Int, id],
-    desde: [sql.VarChar(5), desde],
-    hasta: [sql.VarChar(5), hasta],
+    tramos: [sql.VarChar(60), tramos.length ? tramos.map(t => `${t.desde}-${t.hasta}`).join(',') : null],
   });
 }
 
@@ -209,10 +247,13 @@ module.exports = {
   actualizarCliente,
   obtenerContexto,
   actualizarContexto,
+  setModeloIA,
   obtenerTelefonoAlertas,
   setTelefonoAlertas,
   obtenerHorarioBot,
+  validarTramos,
   setHorarioBot,
+  TOPE_TRAMOS,
   obtenerAvisosConfig,
   setAvisosConfig,
   desactivarCliente,

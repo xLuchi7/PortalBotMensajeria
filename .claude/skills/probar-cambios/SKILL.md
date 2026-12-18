@@ -1,6 +1,6 @@
 ---
 name: probar-cambios
-description: Use to verify a change in Portal_Mensajeria without touching the production database: running the React frontend in Chrome against an in-memory fake backend, testing services against a fake DB, mocking Shopify, or smoke-testing the API.
+description: Use to verify a change in RyuHub without touching the production database: running the React frontend in Chrome against an in-memory fake backend, testing services against a fake DB, mocking Shopify, or smoke-testing the API.
 ---
 
 # Verificar cambios
@@ -24,12 +24,12 @@ En esta carpeta hay dos archivos listos:
 - `meta-stub.js` (lo carga `fake-server.js`; copialo junto): procs de Meta Ads en memoria + Graph API falsa por `global.fetch`. Cliente 1 con la cuenta `act_1234567890` (ARS) y todos los permisos, Cliente 2 sin Meta. Un creativo con "falla" en el nombre lo rechaza Meta; el objeto `555555` es de otra cuenta. `GET :3199/graph-log` lista las llamadas a Graph (`?limpiar=1`). `api-meta.js` (API: conexión, creativos, imagen y video por partes, vista previa, lanzar nueva/existente, reintento parcial, gestor, aislamiento entre Clientes) y `e2e-meta.js` (Chrome: Creativos, Lanzador, Campañas, tarjeta de Integraciones; responde las vistas previas de facebook.com con un HTML falso).
 - `equipo-stub.js` (lo carga `fake-server.js`; copialo junto): usuarios y perfiles de cada Cliente y Claude (OAuth + MCP) en memoria. El Cliente 1 trae el perfil **Vendedor** y el usuario `vendedor@test.com`/`vendedor123` con ese perfil. `api-equipo.js` (API: perfiles, invitar, anti-escalada, último acceso total, permisos por ruta, OAuth completo con PKCE, herramientas del MCP según el perfil, refresh, revocar) y `e2e-equipo.js` (Chrome: /usuarios, editor de perfiles, tarjeta Claude, pantalla /autorizar, menú y "Sin acceso" del vendedor, chips de solo lectura). Corrélos con el fake-server recién levantado.
 - `saldo-stub.js` (lo carga `fake-server.js`; copialo junto): Saldo de IA en memoria + Mercado Pago falso. Cliente 1 con cobro activo y US$ 3,20 (saldo bajo); la preferencia vuelve directo a `/saldo` con el pago aprobado y US$ 13 sale rechazado. `api-saldo.js` (API: permisos, recarga, verificar sin duplicar, webhook, rechazo, admin) y `e2e-saldo.js` (Chrome: pastilla de la barra, /saldo, recarga, celu, panel del admin). Con el fake-server recién levantado.
-- `servicios/test-fase4.js`, `test-fase5.js`, `test-fase6.js`, `test-shopify-publica.js`: servicios con DB y APIs falsas (lease de tareas, reintento de DB, Tiendanube/ML con OAuth, webhooks firmados y renovación de token, campañas con límite por tier y errores de Meta). `node servicios/test-fase5.js "D:/Mis Proyectos/Portal_Mensajeria"`; imprimen `OK`/`FAIL`.
+- `servicios/test-fase4.js`, `test-fase5.js`, `test-fase6.js`, `test-shopify-publica.js`: servicios con DB y APIs falsas (lease de tareas, reintento de DB, Tiendanube/ML con OAuth, webhooks firmados y renovación de token, campañas con límite por tier y errores de Meta). `node servicios/test-fase5.js "<raíz del repo>"`; imprimen `OK`/`FAIL`.
 
 Pasos:
 1. Copiá los dos archivos a una carpeta del scratchpad y corré `npm init -y && npm i puppeteer-core` ahí, no en el repo.
 2. En el repo, `npm run build` (el servidor sirve `client/dist`).
-3. `node fake-server.js "D:/Mis Proyectos/Portal_Mensajeria" &` y después `node e2e.js`.
+3. `node fake-server.js "<raíz del repo>" &` y después `node e2e.js`.
 4. Para reiniciar el server, buscá el PID con `netstat -ano | grep :3197` y cortalo con `taskkill //PID <pid> //F`.
 
 Tené en cuenta:

@@ -7,6 +7,8 @@ import SelectorEstado, { EstadoFijo } from '../components/SelectorEstado.jsx';
 import AprendizajeForm from '../components/AprendizajeForm.jsx';
 import { MenuRespuestasRapidas, RespuestasRapidasModal, filtrarRespuestasRapidas, useRespuestasRapidas } from '../components/RespuestasRapidas.jsx';
 import Modal from '../components/Modal.jsx';
+import RevisarConIA from '../components/RevisarConIA.jsx';
+import { LogoIA, misAsistentes } from '../lib/asistentesIA.jsx';
 import { AdjuntoMensaje, AdjuntoPrevio, GrabadorVoz, VisorFoto, prepararArchivo, textoMensaje } from '../components/ChatAdjuntos.jsx';
 import { formatoGrabacion } from '../lib/notaVoz.js';
 import { CargaFlotante, CargaRyu, PageHead, useTitulo } from '../components/ui.jsx';
@@ -82,6 +84,11 @@ export default function Chats({ modo = 'chats' }) {
   const clienteId = useClienteId();
   const [params, setParams] = useSearchParams();
   const { cliente } = useCliente();
+  // "Revisar y aprender": la IA conectada del usuario revisa los chats (RevisarConIA.jsx).
+  const puedeIA = usePermiso('claude').ver && modo === 'chats';
+  const [revisando, setRevisando] = useState(false);
+  // El botón dice con qué IA revisa ("con Claude" + su logo); sin ninguna conectada, "con IA".
+  const misIA = misAsistentes(useApi(puedeIA ? `/clientes/${clienteId}/claude` : null).data);
   // Atención Humana y Reclamos abren en "Pendientes": sin ?estado se usa el
   // default, y "Todos" queda explícito en la URL (?estado=todos).
   const TODOS = m.estadoDefault ? 'todos' : '';
@@ -171,6 +178,7 @@ export default function Chats({ modo = 'chats' }) {
           </>
         )}
       </PageHead>
+      {revisando && <RevisarConIA clienteId={clienteId} onCerrar={() => setRevisando(false)} />}
 
       {cliente && cliente.botActivo === false && (
         <div className="bot-banner">
@@ -188,6 +196,20 @@ export default function Chats({ modo = 'chats' }) {
         {/* Con la lista vacía (y ningún chat abierto) el cuerpo es una sola columna: el aviso + cómo funciona. */}
         <div className={`bandeja-cuerpo ${vacia && !chatId ? 'is-vacia' : ''}`}>
           <aside className="bandeja-lista" aria-label="Conversaciones">
+            {puedeIA && (
+              <div className="bandeja-revisar-zona">
+                <button type="button" className="bandeja-revisar" onClick={() => setRevisando(true)}
+                        title={misIA.length ? 'Lee los chats, encuentra dónde el bot respondió mal y te propone qué enseñarle.' : 'Conectá Claude o ChatGPT para que revise los chats y te proponga qué enseñarle al bot.'}>
+                  <span className="bandeja-revisar-logos">
+                    {misIA.length
+                      ? misIA.map(a => <span key={a.clave} className="bandeja-revisar-logo"><LogoIA a={a} /></span>)
+                      : <span className="bandeja-revisar-logo"><Icon name="sparkles" /></span>}
+                  </span>
+                  <strong className="bandeja-revisar-texto">Revisar y aprender con {misIA.length ? misIA.map(a => a.nombre).join(' o ') : 'tu IA'}</strong>
+                  <span className="bandeja-revisar-ir">Empezar <Icon name="chevronRight" /></span>
+                </button>
+              </div>
+            )}
             <CargaFlotante enTarjeta visible={lista.cambiando && !cargandoMas} titulo="Buscando los chats" />
             {!datos ? (
               <ListaCargando />

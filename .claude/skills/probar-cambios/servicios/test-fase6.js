@@ -1,5 +1,5 @@
 // Fase 6: campañas del portal con DB, Meta y bot falsos.
-const ROOT = process.argv[2] || 'D:/Mis Proyectos/Portal_Mensajeria';
+const ROOT = process.argv[2] || process.cwd();
 const path = require('path');
 process.env.SESSION_SECRET = 'x'.repeat(40);
 process.env.BOT_URL = 'https://bot.test';

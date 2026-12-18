@@ -203,7 +203,7 @@ async function procesar(ctx, msg) {
       const pedida = params.protocolVersion;
       return respuesta(msg.id, {
         protocolVersion: VERSIONES.includes(pedida) ? pedida : VERSION_DEFAULT,
-        capabilities: { tools: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
         serverInfo: { name: 'ryu-hub', title: 'Ryu Hub', version: VERSION_PORTAL || '1.0.0' },
         instructions: instrucciones(ctx),
       });
@@ -228,7 +228,11 @@ async function procesar(ctx, msg) {
     case 'resources/list':
       return respuesta(msg.id, { resources: [] });
     case 'prompts/list':
-      return respuesta(msg.id, { prompts: [] });
+      return respuesta(msg.id, { prompts: herramientas.listarPrompts(ctx) });
+    case 'prompts/get': {
+      const p = herramientas.obtenerPrompt(ctx, params.name, params.arguments);
+      return p ? respuesta(msg.id, p) : errorRpc(msg.id, -32602, `Prompt desconocido: ${params.name}`);
+    }
     default:
       return errorRpc(msg.id, -32601, `Método no soportado: ${method}`);
   }

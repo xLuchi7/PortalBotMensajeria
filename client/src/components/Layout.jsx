@@ -49,7 +49,9 @@ const GRUPOS = [
     { ruta: 'meta-ads', label: 'Campañas Meta', icono: 'target', claves: 'meta ads facebook instagram anuncios publicidad gestor presupuesto pausar roas' },
     { ruta: 'meta-ads/lanzar', label: 'Lanzador', icono: 'rocket', claves: 'meta ads facebook instagram anuncios publicidad lanzar subir crear campaña' },
     { ruta: 'meta-ads/creativos', label: 'Creativos', icono: 'image', claves: 'meta ads facebook instagram anuncios imagenes videos vista previa biblioteca' },
-    { ruta: 'experiencia-web', label: 'Experiencia Web', icono: 'mousePointer', claves: 'clarity microsoft friccion grabaciones mapa de calor rage clicks visitas tienda web comportamiento' },
+    // Oculta del menú y del buscador por la revisión de Meta; la pantalla sigue andando
+    // en /experiencia-web (se llega desde la tarjeta de Clarity en Integraciones).
+    { ruta: 'experiencia-web', oculto: true, label: 'Experiencia Web', icono: 'mousePointer', claves: 'clarity microsoft friccion grabaciones mapa de calor rage clicks visitas tienda web comportamiento' },
   ] },
   { titulo: 'Configuración', icono: 'ajustes', items: [
     { ruta: 'configuracion', label: 'Configuración', icono: 'settings', claves: 'logo negocio marca imagen ajustes' },
@@ -362,7 +364,7 @@ export default function Layout() {
   // Logo del negocio (Configuración): solo cuando ya se sabe que es el de este Cliente.
   const logo = cliente?.id === clienteId ? urlLogo(clienteId, cliente.logoVersion) : null;
   // Solo las secciones que el perfil del usuario puede ver (lib/permisos.js).
-  const visible = i => puedeVerPantalla(permisos, i.ruta);
+  const visible = i => !i.oculto && puedeVerPantalla(permisos, i.ruta);
   const gruposVisibles = GRUPOS.map(g => ({ ...g, items: g.items.filter(visible) })).filter(g => g.items.length);
   const itemsDe = g => g.items.map(i => ({ ...i, clave: i.ruta, to: `${base}/${i.ruta}`, end: i.ruta === 'meta-ads' || i.ruta === 'caja' }));
   // Pantalla de solo lectura: el perfil la puede ver pero no cambiar.

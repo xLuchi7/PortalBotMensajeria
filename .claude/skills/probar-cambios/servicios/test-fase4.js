@@ -1,5 +1,5 @@
 // Fase 4: tareaService (lease + paralelo) y sync de Shopify con huella, con DB y Shopify falsos.
-const ROOT = 'D:/Mis Proyectos/Portal_Mensajeria';
+const ROOT = process.argv[2] || process.cwd();
 const path = require('path');
 process.env.SESSION_SECRET = 'x'.repeat(40);
 let ok = true;

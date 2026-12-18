@@ -124,6 +124,37 @@ async function validarSolicitud(p = {}) {
   return { app, redirectUri: p.redirect_uri, codeChallenge: p.code_challenge, state };
 }
 
+// ¿A dónde vuelve el código y es de quien dice ser? El nombre lo pone la propia app al
+// registrarse (cualquiera puede registrar una llamada "Claude" que devuelve a su sitio y
+// mandarle el link a un usuario): la pantalla /autorizar muestra el sitio de vuelta,
+// avisa si no es de una IA conocida y no deja permitir si el nombre se hace pasar por una.
+// `dominios`: los de esa IA (vuelve ahí = verificada). `familia`: otros de la misma empresa
+// (no se bloquean, pero se avisa: en google.com cualquiera publica una página).
+const MARCAS = [
+  { nombre: 'Claude', palabras: ['claude', 'anthropic'], dominios: ['claude.ai', 'claude.com', 'anthropic.com'] },
+  { nombre: 'ChatGPT', palabras: ['chatgpt', 'openai'], dominios: ['chatgpt.com', 'openai.com'] },
+  { nombre: 'Gemini', palabras: ['gemini'], dominios: ['gemini.google.com'], familia: ['google.com'] },
+  { nombre: 'Grok', palabras: ['grok', 'xai'], dominios: ['grok.com', 'x.ai'], familia: ['x.com'] },
+  { nombre: 'Perplexity', palabras: ['perplexity'], dominios: ['perplexity.ai'] },
+];
+const enDominio = (host, d) => host === d || host.endsWith(`.${d}`);
+const enAlguno = (host, lista = []) => lista.some(d => enDominio(host, d));
+
+// { destino, tipo: 'conocida' | 'local' | 'desconocida' | 'suplantacion', marca }
+function origenDe(app, redirectUri) {
+  const u = new URL(redirectUri);
+  const nombre = String(app.nombre || '').toLowerCase();
+  const dice = MARCAS.find(m => m.palabras.some(p => new RegExp(`\\b${p}\\b`).test(nombre)));
+  if (u.protocol !== 'https:') {
+    // http://localhost o el esquema de una app de escritorio: un programa de esta misma computadora.
+    return { destino: u.protocol === 'http:' ? 'esta computadora' : `la app ${u.protocol.slice(0, -1)}`, tipo: 'local', marca: dice?.nombre ?? null };
+  }
+  const host = u.hostname.toLowerCase();
+  const es = MARCAS.find(m => enAlguno(host, m.dominios));
+  if (dice && dice !== es && !enAlguno(host, dice.familia)) return { destino: host, tipo: 'suplantacion', marca: dice.nombre };
+  return { destino: host, tipo: es ? 'conocida' : 'desconocida', marca: es?.nombre ?? null };
+}
+
 function urlDeVuelta(redirectUri, params) {
   const u = new URL(redirectUri);
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) u.searchParams.set(k, v);
@@ -271,6 +302,6 @@ async function revocarConexion(clienteId, id, usuarioId = null) {
 }
 
 module.exports = {
-  ErrorOAuth, ACCESS_MINUTOS, registrarApp, obtenerApp, validarSolicitud, urlDeVuelta, crearCodigo,
+  ErrorOAuth, ACCESS_MINUTOS, registrarApp, obtenerApp, validarSolicitud, origenDe, urlDeVuelta, crearCodigo,
   canjearCodigo, renovar, validarToken, olvidarCache, revocarToken, listarConexiones, revocarConexion,
 };

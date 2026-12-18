@@ -3,9 +3,10 @@ import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-rou
 import { inicioDe, useAuth } from './lib/auth.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
-// La landing pública (pages/Landing.jsx) está lista pero fuera de las rutas mientras
-// Meta revisa la app: "/" tiene que seguir llevando al login. Para volverla: ruta "/"
-// con <Raiz /> (logueado → <Inicio />, si no → <Landing />) y sacar el index del Layout.
+// La landing de venta va en /landing: mientras Meta revisa la app, "/" tiene que seguir
+// llevando al login. Para pasarla a "/": ruta "/" con <Raiz /> (logueado → <Inicio />,
+// si no → <Landing />) y sacar el index del Layout.
+import Landing from './pages/Landing.jsx';
 import Privacidad from './pages/Privacidad.jsx';
 import Soporte from './pages/Soporte.jsx';
 import Activar from './pages/Activar.jsx';
@@ -143,6 +144,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/landing" element={<Landing />} />
       <Route path="/privacidad" element={<Privacidad />} />
       <Route path="/soporte" element={<Soporte />} />
       {/* Públicas: activar la cuenta (invitación), recuperar la contraseña y el

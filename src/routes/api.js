@@ -1600,6 +1600,7 @@ router.get('/clientes/:clienteId/chats', resolveClienteAccess, h(async (req, res
       q: texto(req.query.q, 50),
       estado: req.query.estado,
       bot: req.query.bot,
+      rango: rangoDe(req.query.desde, req.query.hasta),
     }),
     huellaDe(req.clienteId),
   ]);
@@ -1787,7 +1788,7 @@ router.get('/clientes/:clienteId/escalamientos', resolveClienteAccess, h(async (
 // El estado de cada reclamo se cambia con POST .../escalamientos/:id/estado.
 router.get('/clientes/:clienteId/reclamos-bandeja', resolveClienteAccess, h(async (req, res) => {
   const [resultado, huella] = await Promise.all([
-    chats.listarReclamosBandeja(req.clienteId, { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50) }),
+    chats.listarReclamosBandeja(req.clienteId, { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50), rango: rangoDe(req.query.desde, req.query.hasta) }),
     huellaDe(req.clienteId),
   ]);
   res.set('Cache-Control', 'no-store');
@@ -1813,7 +1814,7 @@ router.post('/clientes/:clienteId/escalamientos/:id/estado', resolveClienteAcces
 
 router.get('/clientes/:clienteId/humano-solicitado', resolveClienteAccess, h(async (req, res) => {
   const [resultado, huella] = await Promise.all([
-    chats.listarHumanoSolicitado(req.clienteId, { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50) }),
+    chats.listarHumanoSolicitado(req.clienteId, { ...loteDe(req), estado: req.query.estado, q: texto(req.query.q, 50), rango: rangoDe(req.query.desde, req.query.hasta) }),
     huellaDe(req.clienteId),
   ]);
   res.set('Cache-Control', 'no-store');
